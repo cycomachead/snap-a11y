@@ -140,6 +140,7 @@ You can configure the looks and behavior of the IDE by passing it a configuratio
 |noSprites:	|bool	|hide/show the stage, corral, sprite editor|
 |noPalette:	|bool	|hide/show the palette including the categories|
 |noImports:	|bool	|disable/allow importing files via drag&drop, hides the project menu button|
+|apiOrigins:	|array	|origins of embedding pages allowed to call the API via `postMessage`, e.g. `['https://example.org']` (default: same origin only)|
 |noCloud:	|bool	|disable/enable functionalities to access the Snap! cloud|
 |noOwnBlocks:	|bool	|hide/show "make a block" and "make a category" buttons|
 |noRingify:	|bool	|disable/enable "ringify" / "unringify" in context menus|
@@ -197,6 +198,18 @@ as follows:
         '*'
     );
 
+Messages are only honored if
+
+* the embedding page's origin is trusted. By default that is only the origin Snap! itself
+  is served from. The page hosting Snap! can trust additional embedders through the
+  `apiOrigins` configuration setting, e.g. `new IDE_Morph({apiOrigins: ['https://example.org']})`.
+  The entry `'*'` trusts every origin and should only be used if Snap! doesn't share its
+  origin with anything worth protecting, such as a logged-in cloud session.
+* the selector is one of the API methods documented below (except for the message
+  listeners, whose callback functions cannot be sent across windows).
+
+The response is posted back to the window that sent the request.
+
 For instance, to get the value of a variable named "foo", you would do:
 
     document.querySelector('iframe').contentWindow.postMessage(
@@ -207,7 +220,7 @@ For instance, to get the value of a variable named "foo", you would do:
 The way to capture the return values of these messages from the page containing the iframe
 is to define an `onmessage` listener:
 
-    winndow.addEventListener('message',function(e) {
+    window.addEventListener('message',function(e) {
         console.log('the response to', e.data.selector, 'is', e.data.response);
     },false);
 

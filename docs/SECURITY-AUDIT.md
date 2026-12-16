@@ -41,6 +41,25 @@ Findings 1, 3, 4, 6, 7, 9 are in upstream Snap! code, not in the fork's
 additions. They should be reported to the Snap! team privately before this
 document is published.
 
+## Fix status
+
+Findings 1 - 3 are fixed on this branch, with regression tests in
+`tests/specs/90-security.spec.js`:
+
+- **1:** the `postMessage` handler only honors trusted origins (same origin, plus
+  the new `apiOrigins` configuration setting), only dispatches to the methods in
+  `IDE_Morph.prototype.apiSelectors` (`src/api.js`), and replies to the sender
+  only. Cross-origin embedders now have to be listed by the page hosting Snap!.
+- **2:** both fancy-text files parse the fraction notation with a small
+  hand-written parser. Archived releases that share the production origin still
+  carry the old files and need the same patch.
+- **3:** `checkURLAllowed` resolves the URL the way the browser does before
+  inspecting it, and is also applied to `cst_load` and `snd_load`. The
+  server-side control recommended below is still needed; the client check is a
+  second line of defence only.
+
+The sections below describe the code as audited, before these fixes.
+
 ## Threat model
 
 - **Attacker:** author of a shared project, library, sprite or costume; or any

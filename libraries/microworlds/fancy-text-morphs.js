@@ -757,21 +757,86 @@ FancyFraction.parse = function (aString) {
     //   enclosed by brackets and separated by commas
     // Ex: ([(2/3),+,([4,*,45]/123)]/15)
 
-    return eval(
-        aString.replace(
-            /\(/gi,
-            (match) => 'new FancyFraction' + match + ''
-        ).replaceAll(
-            '\/',
-            ','
-        ).replace(
-            /[\+\-\*·]+/gi,
-            (match) => "'" + match + "'"
-        ).replaceAll(
-            '*',
-            '×'
-        )
-    );
+    // The notation is parsed by hand, and never evaluated as JavaScript,
+    // because the text comes straight out of a block's input slot:
+    //
+    //   value    := fraction | list | number | operator | string
+    //   fraction := '(' value '/' value ')'
+    //   list     := '[' [ value { ',' value } ] ']'
+    //   number   := digits [ '.' digits ]
+    //   operator := one or more of + - * ·     ("*" is shown as "×")
+    //   string   := text in single or double quotes
+
+    var pos = 0;
+
+    function fail() {
+        throw new Error('malformed fraction: ' + aString);
+    }
+
+    function peek() {
+        while (/\s/.test(aString[pos] || '')) {
+            pos += 1;
+        }
+        return aString[pos];
+    }
+
+    function expect(char) {
+        if (peek() !== char) {
+            fail();
+        }
+        pos += 1;
+    }
+
+    function parseValue() {
+        var char = peek(),
+            rest = aString.slice(pos),
+            match, numerator, denominator, items;
+        if (char === '(') {
+            pos += 1;
+            numerator = parseValue();
+            expect('/');
+            denominator = parseValue();
+            expect(')');
+            return new FancyFraction(numerator, denominator);
+        }
+        if (char === '[') {
+            pos += 1;
+            items = [];
+            if (peek() === ']') {
+                pos += 1;
+                return items;
+            }
+            items.push(parseValue());
+            while (peek() === ',') {
+                pos += 1;
+                items.push(parseValue());
+            }
+            expect(']');
+            return items;
+        }
+        match = rest.match(/^(?:\d+(?:\.\d+)?|\.\d+)/);
+        if (match) {
+            pos += match[0].length;
+            return Number(match[0]);
+        }
+        match = rest.match(/^[+\-*·]+/);
+        if (match) {
+            pos += match[0].length;
+            return match[0].replaceAll('*', '×');
+        }
+        match = rest.match(/^'([^']*)'|^"([^"]*)"/);
+        if (match) {
+            pos += match[0].length;
+            return match[1] ?? match[2];
+        }
+        fail();
+    }
+
+    var result = parseValue();
+    if (peek() !== undefined) {
+        fail();
+    }
+    return result;
 };
 
 FancyFraction.lineWidth = function(fontSize) {

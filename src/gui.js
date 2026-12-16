@@ -87,7 +87,7 @@ HatBlockMorph, ZOOM*/
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.gui = '2026-October-26';
+modules.gui = '2026-December-16';
 
 // Declarations
 
@@ -397,20 +397,33 @@ IDE_Morph.prototype.openIn = function (world) {
     var hash, myself = this;
 
     window.onmessage = function (event) {
-        // make the API accessible from outside an iframe
-        var ide = myself;
-        if (!isNil(event.data.selector)) {
-            window.top.postMessage(
-                {
-                    selector: event.data.selector,
-                    response: ide[event.data.selector].apply(
-                        ide,
-                        event.data.params
-                    )
-                },
-                '*'
-            );
+        // make the API accessible from outside an iframe.
+        // Only messages from trusted origins are honored, and only the
+        // selectors listed in IDE_Morph.prototype.apiSelectors (api.js)
+        // can be invoked. The response goes back to the sender only.
+        var data = event.data,
+            ide = myself,
+            source = event.source;
+        if (isNil(data) ||
+            !isString(data.selector) ||
+            isNil(source) ||
+            source === window ||
+            !ide.isTrustedAPIOrigin(event.origin) ||
+            !contains(ide.apiSelectors, data.selector)
+        ) {
+            return;
         }
+        source.postMessage(
+            {
+                selector: data.selector,
+                response: ide[data.selector].apply(
+                    ide,
+                    data.params instanceof Array ? data.params : []
+                )
+            },
+            // opaque origins cannot be addressed by name
+            event.origin === 'null' ? '*' : event.origin
+        );
     };
 
     function initUser(username) {

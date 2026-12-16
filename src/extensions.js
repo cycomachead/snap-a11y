@@ -36,7 +36,7 @@ TableFrameMorph, console, Morph, MenuMorph, Rectangle*/
 
 /*jshint esversion: 11, bitwise: false*/
 
-modules.extensions = '2026-October-15';
+modules.extensions = '2026-December-16';
 
 // Global stuff
 
@@ -1335,6 +1335,7 @@ SnapExtensions.primitives.set(
         }
 
         proc.assertType(url, 'text');
+        proc.checkURLAllowed(url);
 
         let context = proc.context;
 
@@ -1520,6 +1521,7 @@ SnapExtensions.primitives.set(
         }
         
         proc.assertType(url, 'text');
+        proc.checkURLAllowed(url);
 
         let context = proc.context;
 

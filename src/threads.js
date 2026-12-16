@@ -67,7 +67,7 @@ SpeechBubbleMorph*/
 
 /*jshint esversion: 11, bitwise: false, evil: true*/
 
-modules.threads = '2026-October-23';
+modules.threads = '2026-December-16';
 
 var ThreadManager;
 var Process;
@@ -4837,7 +4837,6 @@ Process.prototype.reportLastAnswer = function () {
 Process.prototype.reportURL = function (url) {
     var response;
     url = decodeURI(url);
-    this.checkURLAllowed(url);
     if (!this.httpRequest) {
         // use the location protocol unless the user specifies otherwise
         if (url.indexOf('//') < 0 || url.indexOf('//') > 8) {
@@ -4848,6 +4847,8 @@ Process.prototype.reportURL = function (url) {
                 url = location.protocol + '//' + url;
             }
         }
+        // check the url the browser is actually going to request
+        this.checkURLAllowed(url);
         this.httpRequest = new XMLHttpRequest();
         this.httpRequest.open("GET", url, true);
         // cache-control, commented out for now
@@ -4870,20 +4871,60 @@ Process.prototype.reportURL = function (url) {
 };
 
 Process.prototype.checkURLAllowed = function (url) {
-    if ([ 'users', 'logout', 'projects', 'collections' ].some(
-        pathPart => {
-            // Check out whether we're targeting one of the remote domains
-            return Object.values(Cloud.prototype.knownDomains).filter(
-                each => each.includes('snap')
-            ).some(
-                domain => url.match(
-                    // Check only against the host -not the protocol, path or
-                    // port- of the domain
-                    new RegExp(`${(new URL(domain)).host}.*${pathPart}`, 'i'))
-            );
-        }
-    )) {
+    // Keep projects from talking to the Snap!Cloud API on behalf of the
+    // logged-in user. The url is first resolved the way the browser is
+    // going to resolve it (relative paths, letter case, stripped whitespace,
+    // percent-encoded host names etc.), and only then inspected.
+    var blocked = ['users', 'logout', 'projects', 'collections'],
+        cloudHosts = Object.values(Cloud.prototype.knownDomains).filter(
+            each => each.includes('snap')
+        ).concat(
+            [Cloud.prototype.determineCloudDomain()]
+        ).map(each => {
+            try {
+                return new URL(each, window.location.href).hostname;
+            } catch (err) {
+                return null;
+            }
+        }),
+        target, host, path, decoded, i;
+
+    function deny() {
         throw new Error('Request blocked');
+    }
+
+    try {
+        target = new URL(url, window.location.href);
+    } catch (err) {
+        return; // not a url the browser is able to request
+    }
+    if (!['http:', 'https:'].includes(target.protocol)) {
+        return;
+    }
+    host = target.hostname.replace(/\.$/, '');
+    if (!cloudHosts.includes(host)) {
+        return;
+    }
+
+    // undo (nested) percent-encoding before looking at the path
+    path = target.pathname + target.search;
+    for (i = 0; i < 5; i += 1) {
+        try {
+            decoded = decodeURIComponent(path);
+        } catch (err) {
+            deny();
+        }
+        if (decoded === path) {break; }
+        path = decoded;
+    }
+    if (decoded !== path) {
+        deny();
+    }
+    path = path.toLowerCase();
+    if (/(^|[\/\\])api([\/\\?#]|$)/.test(path) ||
+        blocked.some(each => path.includes(each))
+    ) {
+        deny();
     }
 };
 

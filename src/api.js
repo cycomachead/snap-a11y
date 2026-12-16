@@ -46,7 +46,62 @@ VariableFrame*/
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.api = '2026-August-09';
+modules.api = '2026-December-16';
+
+// IDE_Morph cross-origin access (postMessage)
+/*
+    The API can be reached from a page embedding Snap! in a cross-origin
+    iframe via postMessage(), see docs/API.md. For that channel:
+
+    - only the methods listed in "apiSelectors" can be invoked
+    - only messages from the same origin as Snap! itself are honored, unless
+      the page hosting Snap! lists additional embedder origins in the
+      configuration dictionary, e.g.
+
+            new IDE_Morph({apiOrigins: ['https://example.org']})
+
+      The special entry '*' trusts every origin. Only use it for
+      deployments that don't share their origin with anything worth
+      protecting (such as a logged-in cloud session).
+*/
+
+IDE_Morph.prototype.apiSelectors = [
+    'getScenes',
+    'getCurrentScene',
+    'switchTo',
+    'isRunning',
+    'stop',
+    'broadcast',
+    'getMessages',
+    'getVarNames',
+    'getVar',
+    'setVar',
+    'newList',
+    'getProjectXML',
+    'loadProjectXML',
+    'getSpriteScriptsXML',
+    'loadSpriteScriptsXML',
+    'flashSpriteScripts',
+    'flashSpriteScriptAt',
+    'unflashSpriteScripts',
+    'flashSpriteScriptOutlineAt',
+    'unflashSpriteScriptsOutline',
+    'showScriptBalloonAt',
+    'closePopUps',
+    'unsavedChanges',
+    'resetUnsavedChanges',
+    'setTranslation'
+];
+
+IDE_Morph.prototype.isTrustedAPIOrigin = function (origin) {
+    var trusted = this.config.apiOrigins;
+    if (!isString(origin)) {return false; }
+    if (origin !== 'null' && origin === window.location.origin) {
+        return true;
+    }
+    return trusted instanceof Array &&
+        (trusted.includes('*') || trusted.includes(origin));
+};
 
 // IDE_Morph external communication API
 /*

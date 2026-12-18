@@ -109,11 +109,19 @@
             '../codepane/dock.js',
             '../codepane/languages.js',
             '../codepane/editor.js',
+            '../codepane/monaco.js',
             '../codepane/pane.js',
             '../codepane/project.js',
             'python.js'
         ]
     };
+
+    // what the language-neutral pane needs to know
+    window.CodePane = window.CodePane || {};
+    window.CodePane.config = Object.assign(window.CodePane.config || {}, {
+        editor: SnapPython.config.editor,
+        monacoURL: SnapPython.config.monacoURL
+    });
 
     // loading ////////////////////////////////////////////////////////////
 

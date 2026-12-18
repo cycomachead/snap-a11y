@@ -335,6 +335,10 @@
                 ['F6', tr('next area: Snap!, editor, console')],
                 ['Shift+F6', tr('previous area')],
                 ['Escape, Tab', tr('leave the editor (Tab alone indents)')],
+                ['Ctrl+M', tr('editor: switch Tab between indenting and ' +
+                    'moving focus')],
+                ['F8', tr('editor: go to the next problem')],
+                ['Alt+F1', tr('editor: accessibility help')],
                 ['Ctrl+Enter', tr('run the program (in the editor)')],
                 ['Ctrl+.', tr('stop')],
                 [tr('Left / Right'), tr('move within the toolbar and the tabs')],
@@ -663,7 +667,13 @@
             this.panel.removeAttribute('aria-labelledby');
         }
         if (!this.editor) {return; }
-        this.editor.setValue(doc ? doc.text || '' : '');
+        // a document switch starts a fresh undo history; an update of the
+        // document that is already showing stays undoable
+        this.editor.setValue(
+            doc ? doc.text || '' : '',
+            {reset: this.shownId !== (doc ? doc.id : null)}
+        );
+        this.shownId = doc ? doc.id : null;
         this.editor.setReadOnly(!doc || !!doc.readOnly);
         this.editor.setLabel(this.editorLabel(doc));
         this.editor.setMarkers(doc && doc.markers ? doc.markers : []);
@@ -707,6 +717,7 @@
         var language = CodePane.languages.current(),
             doc = this.activeDocument();
         if (this.editorReady) {return this.editorReady; }
+        this.editorHost.setAttribute('aria-busy', 'true');
         this.editorReady = CodePane.editor.create(this.editorHost, {
             value: doc ? doc.text || '' : '',
             label: this.editorLabel(doc),
@@ -715,6 +726,16 @@
             theme: this.isDark() ? 'dark' : 'bright'
         }).then(editor => {
             this.editor = editor;
+            this.editorHost.removeAttribute('aria-busy');
+            if (CodePane.editor.fellBackFrom) {
+                // the richer editor could not be loaded (offline?)
+                this.setStatus(
+                    tr('Using the plain text editor') + ' (' +
+                        CodePane.editor.fellBackFrom + ' ' +
+                        tr('could not be loaded') + ')',
+                    'warning'
+                );
+            }
             editor.onChange(text => {
                 var active = this.activeDocument();
                 if (!active) {return; }

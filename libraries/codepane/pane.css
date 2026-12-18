@@ -283,6 +283,19 @@ html.codepane-docked body {
     outline-offset: -2px;
 }
 
+.cp-monaco {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+}
+
+/* the text that belongs to the block under the pointer / focus */
+.cp-block-highlight {
+    background: rgba(250, 200, 80, 0.38);
+    outline: 1px solid rgba(190, 120, 0, 0.9);
+    border-radius: 2px;
+}
+
 .cp-problems {
     flex: 0 0 auto;
     max-height: 30%;

@@ -33,7 +33,11 @@
 
         editor.kind                 'textarea' | 'monaco'
         editor.getValue()
-        editor.setValue(text)       does not fire onChange
+        editor.setValue(text, {reset})
+                                    does not fire onChange. With reset the
+                                    undo history starts over (another
+                                    document is shown); without it the
+                                    change is one undoable step
         editor.onChange(fn)         fn(text) after the *user* edited
         editor.onCursor(fn)         fn({line, column, offset}) 1-based line/col
         editor.getCursor()
@@ -107,11 +111,48 @@
             ).catch(err => {
                 if (index + 1 >= candidates.length) {throw err; }
                 myself.lastError = err;
+                myself.fellBackFrom = impl.kind;
                 host.textContent = '';
                 return attempt(index + 1);
             });
         }
         return attempt(0);
+    };
+
+    editor.tabbables = function (root) {
+        // the elements of `root` that Tab stops at, in order
+        return Array.from(root.querySelectorAll(
+            'a[href], button, input, select, textarea, [tabindex]'
+        )).filter(node =>
+            node.tabIndex >= 0 && !node.disabled && !node.hidden &&
+                !node.closest('[hidden], [inert]') &&
+                node.getClientRects().length > 0);
+    };
+
+    editor.leave = function (host, backwards) {
+        // move focus to the control after / before the editor, the way Tab
+        // would if the editor did not use it for indenting. Used by editors
+        // that swallow the Tab key themselves.
+        var pane = host.closest('.codepane') || document.body,
+            stops = this.tabbables(pane).filter(node => !host.contains(node)),
+            target;
+        // (the constants are read from the element: morphic.js replaces the
+        // global `Node` with its own class)
+        if (backwards) {
+            target = stops.filter(node =>
+                host.compareDocumentPosition(node) &
+                    host.DOCUMENT_POSITION_PRECEDING).pop();
+        } else {
+            target = stops.find(node =>
+                host.compareDocumentPosition(node) &
+                    host.DOCUMENT_POSITION_FOLLOWING);
+        }
+        if (target) {
+            target.focus();
+        } else if (CodePane.dock) {
+            CodePane.dock.focusWorld(); // nothing left in the pane
+        }
+        return target || null;
     };
 
     editor.offsetToPosition = function (text, offset) {
@@ -271,13 +312,19 @@
         return this.area.value;
     };
 
-    TextareaEditor.prototype.setValue = function (text) {
+    TextareaEditor.prototype.setValue = function (text, options) {
         var area = this.area,
+            reset = !!(options && options.reset),
             start = area.selectionStart,
             end = area.selectionEnd,
             top = area.scrollTop;
-        if (area.value === text) {return; }
-        area.value = text;
+        if (area.value === text && !reset) {return; }
+        area.value = text; // (a text area cannot keep this in its undo stack)
+        if (reset) {
+            area.setSelectionRange(0, 0);
+            area.scrollTop = 0;
+            return;
+        }
         // keep the caret roughly where it was instead of jumping to the end
         if (document.activeElement === area) {
             area.setSelectionRange(

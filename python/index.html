@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snap! + Python</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+<header>
+  <h1>Snap! <span>+</span> Python</h1>
+  <button id="view" aria-pressed="false">Python only</button>
+  <button id="blocks" disabled>Python → blocks</button>
+  <button id="source" disabled>Blocks → Python</button>
+  <strong id="status" role="status">Starting Python…</strong>
+</header>
+<main>
+  <iframe title="Snap! project editor" src="../snap.html"></iframe>
+  <section aria-label="Python workspace">
+    <div class="bar">
+      <select aria-label="Current Python file" id="files"><option>main.py</option></select>
+      <input id="open" type="file" multiple accept=".py" hidden>
+      <button id="choose">Open .py</button>
+      <button id="save">Download</button>
+      <button id="run" disabled>▶ Run</button>
+      <button id="reset">Stop &amp; reset</button>
+    </div>
+    <label for="editor">Python source</label>
+    <textarea id="editor" spellcheck="false" autocapitalize="off" wrap="off" aria-describedby="hint">from turtle import forward, right
+
+squares = [n ** 2 for n in range(6)]
+double = lambda n: n * 2
+print(squares)
+
+for _ in range(4):
+    forward(double(40))
+    right(90)
+</textarea>
+    <small id="hint">Ctrl / ⌘ + Enter runs · Tab moves focus · Use spaces to indent</small>
+    <div class="results">
+      <div>
+        <div class="bar"><label for="output">Console</label><button id="clear">Clear</button></div>
+        <pre id="output" tabindex="0" role="log" aria-label="Python console"></pre>
+      </div>
+      <figure>
+        <figcaption>Turtle</figcaption>
+        <canvas width="480" height="360" role="img" aria-label="Empty turtle drawing"></canvas>
+      </figure>
+    </div>
+    <form class="bar">
+      <label for="prompt">&gt;&gt;&gt;</label>
+      <input id="prompt" aria-label="Interactive Python" autocomplete="off" spellcheck="false">
+      <button id="send" disabled>Enter</button>
+    </form>
+  </section>
+</main>
+</html>

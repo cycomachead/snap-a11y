@@ -1,6 +1,6 @@
 # Plan 01 — Foundation: extension skeleton, dock, accessible pane shell, CI
 
-*Status: planned.* Requirements touched: R3, R9, R10, R11, R12, R17.
+*Status: done.* Requirements touched: R3, R9, R10, R11, R12, R17.
 
 ## Why first
 
@@ -78,3 +78,52 @@ already tested.
 ## Out of scope here
 
 The editor itself (step 2), any Python (steps 3+), persistence (step 9).
+
+## Outcome
+
+Delivered as planned, in `libraries/codepane/` (`dock.js`, `pane.js`,
+`pane.css`, `editor.js`, `languages.js`, `project.js`) and
+`libraries/python/` (`init.js`, `python.js`), with `libraries/python.xml`,
+`python.html`, the workflow and two spec files (46 tests).
+
+What turned out differently from the plan, and why:
+
+* **The splitter lives inside the pane**, as its first child, instead of
+  being a separate element between canvas and pane. Everything the dock adds
+  to the page is then inside the pane's landmark, which is what axe's
+  `region` rule wants, and the Tab order is still canvas → splitter → pane.
+* **Snap!'s accessibility layer had to be told about foreign DOM.** Its
+  document-level `keydown` handler assumes every key belongs to the Morphic
+  world: with a morph holding the accessibility focus, Tab, Enter, Space and
+  the arrow keys typed into the pane were claimed by that morph (Space in
+  the editor pressed a Snap! button). `dock.js` wraps
+  `WorldMorph.prototype.handleA11yKeydown` to ignore events whose target is
+  outside the world's own DOM, and releases the world's focus when focus
+  enters the pane. *Recommendation:* move that guard into
+  `src/accessibility.js`; any page that embeds Snap! next to other controls
+  needs it.
+* **The canvas was a silent Tab stop.** `accessibility.js` sets
+  `aria-hidden="true"` on the canvas but leaves `tabindex="0"`. axe does
+  not report this on `snap.html` only because the full-window overlay makes
+  it believe a modal is open; with the pane docked it is reported
+  (`aria-hidden-focus`). The dock sets `tabindex="-1"` on the canvas while
+  a panel is docked and restores it on close. *Recommendation:* same as
+  above, fix at the source.
+* **The stage needed managing.** Snap! shrinks the stage when its world
+  gets narrow, but only until 200 px are left for the scripts, and it does
+  not grow it back. In the split view the pane caps the stage at 30 % of the
+  world's width and restores the previous scale when it closes.
+* **A project-settings menu entry** ("Python code pane", below the other
+  project settings) exists once the extension is loaded, so the pane can be
+  re-opened after closing it. `snap.html` itself is untouched.
+* **Language registry and project controller are separate files.**
+  `project.js` already contains the generic blocks ⇄ text plumbing
+  (debounced regeneration on Snap!'s user-edit hook, debounced parsing of
+  typed text, "keep the user's formatting until the blocks really change")
+  so that steps 3 and 5 only have to provide `generate` and `parse`.
+* The plain `<textarea>` editor from the plan's fallback is the only editor
+  in this step; Monaco arrives in step 2 behind the same interface.
+
+Not done here: `actionlint` is not available in the development
+environment; the workflow file was checked for valid YAML only and will
+show its first real result on GitHub.

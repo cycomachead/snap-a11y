@@ -1,0 +1,55 @@
+# The Python code pane (libraries/codepane, libraries/python)
+
+Plans, decisions and per-step outcomes are in `docs/python/`. This file is
+only the hard-won, non-obvious part.
+
+## Loading
+
+- `snap.html` does not load any of it. The extension comes in through the
+  library `libraries/python.xml` (hidden global variable
+  `__module__python__` → `IDE_Morph.prototype.autoLoadExtensions`), through
+  `python.html`, or through a project that carries that variable.
+- `python.html` duplicates `snap.html`'s script list. A test compares the
+  two — when you bump a `?version=` in `snap.html`, bump it in
+  `python.html` too.
+- New files under `libraries/python/` or `libraries/codepane/` must be
+  added to `SnapPython.files` (`init.js`, load order matters) **and** to the
+  precache list in `sw.js` (a test checks the latter; a missing file makes
+  the whole service-worker install fail).
+
+## Living next to Morphic
+
+- Morphic's world wants the whole window. `dock.js` wraps
+  `WorldMorph.prototype.fillPage`; with a panel docked it sizes canvas and
+  world itself. Anything that needs the window size must go through
+  `CodePane.dock`.
+- Morphic listens for `drop` on `window` and imports whatever is dropped.
+  The pane stops propagation of its own `drop` events.
+- A click on the canvas takes keyboard focus back, but only on the *next
+  world cycle* (`onNextStep`). Tests must poll.
+- `accessibility.js` handles every `keydown` in the document. `dock.js`
+  wraps `handleA11yKeydown` so keys typed in foreign DOM are ignored — if
+  you add focusable DOM outside the pane, check `dock.isForeign`.
+- `IDE_Morph.prototype.setExtent` rewrites `stageRatio` / `isSmallStage`
+  whenever the world narrows and does not restore them; the pane does
+  (`pane.fitStage`).
+- `ide.refreshIDE()` (theme switch) rebuilds panes and re-opens the project:
+  sprites are new objects afterwards. Never keep sprite references in the
+  pane; look them up by name (`project.targetFor`).
+
+## axe
+
+- Scan `#codepane` for the pane; a whole-page scan must filter the known
+  `region` finding of plain Snap! (see `70-axe.spec.js`).
+- axe treats an element covering most of the viewport as an open modal and
+  then downgrades some findings to "incomplete". That is why
+  `aria-hidden-focus` on the canvas never showed up on `snap.html`.
+
+## Tests
+
+- `helpers/python.js`: `loadPython(page, {config, query})` serves Pyodide
+  and Monaco from `tests/node_modules`. Use `{config: {editor: 'textarea'}}`
+  for anything that is not about Monaco — it is faster and has plain
+  `toHaveValue` semantics.
+- The fixtures in `tests/fixtures` are cloud exports (`<snapdata>`), open
+  them with `ide.droppedText(xml, name, '')`, not `loadProjectXML`.

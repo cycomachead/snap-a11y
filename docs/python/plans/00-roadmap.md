@@ -95,7 +95,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | Step | Plan | Deliverable | Status |
 |---|---|---|---|
 | 0 | this file, `DECISIONS.md` | roadmap, architecture, decision log | done |
-| 1 | `01-foundation.md` | extension skeleton, dock, accessible pane shell, `python.html`, library entry, CI workflow, first axe tests | planned |
+| 1 | `01-foundation.md` | extension skeleton, dock, accessible pane shell, `python.html`, library entry, CI workflow, first axe tests | done |
 | 2 | `02-editor.md` | Monaco editor (lazy, pinned), textarea fallback, keyboard escape hatch, themes | planned |
 | 3 | `03-blocks-to-python.md` | block map + generator, live Python view of the current sprite, block ⇄ text highlighting | planned |
 | 4 | `04-runtime.md` | Pyodide runtime, scheduler (run / stop / yield), console output, `snap` API bridge, events, real tracebacks | planned |

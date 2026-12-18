@@ -2,6 +2,34 @@
 
 ## in development:
 
+### 2026-12-18 — Snap! + Python side by side, step 1: the code pane
+* plans and decisions for the whole prototype are in docs/python/
+  (plans/00-roadmap.md, DECISIONS.md); each step has its own plan file with
+  an "Outcome" section
+* new libraries/codepane/: a language-neutral code pane docked next to the
+  canvas as ordinary DOM - dock.js (wraps WorldMorph.prototype.fillPage so
+  the world fills what the dock leaves free; a keyboard-operable splitter),
+  pane.js / pane.css (landmark region with toolbar, document tabs, editor
+  host, status line, console; light and dark; F6 cycles between Snap!, the
+  editor and the console), editor.js (editor interface + a plain textarea
+  implementation), languages.js (registry for text languages), project.js
+  (keeps documents and Snap! project in step)
+* new libraries/python/: init.js is a standard Snap! extension entry point
+  (autoloaded through a hidden "__module__python__" variable), python.js
+  registers the language and adds "Python code pane" to the project
+  settings menu once the extension is loaded
+* new library "Python (side by side)" (libraries/python.xml) and launcher
+  page python.html (= snap.html + the extension; ?view=code for the
+  Python-only view). snap.html is unchanged and loads none of this
+* the dock keeps Snap!'s accessibility layer and the pane apart: keys
+  typed in the pane are no longer claimed by the morph holding the a11y
+  focus, and the aria-hidden canvas is not a Tab stop while docked
+* tests: tests/specs/90-python-pane.spec.js and 91-python-a11y.spec.js
+  (axe in both themes, roles, keyboard); Pyodide and Monaco are pinned
+  devDependencies served from tests/node_modules
+* CI: .github/workflows/tests.yml runs the whole suite
+* sw.js: precache list extended, cache version 12.3.6-a11y.3
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

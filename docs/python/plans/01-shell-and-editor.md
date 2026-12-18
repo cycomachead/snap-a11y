@@ -50,4 +50,13 @@ Views (radio group in the toolbar, `?view=` in the URL, persisted):
 
 ## Status
 
-_Not started._
+Implemented: `python.html`, `python/app.{css,js}`, `python/editor.js`,
+`python/console.js`, `python/config.js`, `python/languages.js`.
+
+Notes from implementation:
+
+* Snap!'s accessibility overlay and keyboard textarea are re-parented
+  into the "Snap! blocks" landmark (`app.adoptSnapElements`); they are
+  positioned in document coordinates, so no ancestor of the pane may be
+  a positioned element.
+* If Monaco cannot be loaded the editor falls back to a `<textarea>`.

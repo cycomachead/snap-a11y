@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Snap! + Python</title>
+        <link rel="icon" href="src/favicon.ico" type="image/x-icon">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="stylesheet" href="python/app.css?version=2026-12-18">
+
+        <!-- stock Snap!, unmodified: the same scripts as snap.html -->
+        <script src="src/morphic.js?version=2026-10-26"></script>
+        <script src="src/accessibility.js?version=2026-10-26"></script>
+        <script src="src/symbols.js?version=2026-10-19"></script>
+        <script src="src/widgets.js?version=2026-10-26"></script>
+        <script src="src/blocks.js?version=2026-10-24"></script>
+        <script src="src/threads.js?version=2026-10-23"></script>
+        <script src="src/objects.js?version=2026-10-24"></script>
+        <script src="src/scenes.js?version=2026-10-16"></script>
+        <script src="src/gui.js?version=2026-10-26"></script>
+        <script src="src/paint.js?version=2026-10-10"></script>
+        <script src="src/lists.js?version=2026-10-02"></script>
+        <script src="src/byob.js?version=2026-10-20"></script>
+        <script src="src/tables.js?version=2026-08-17"></script>
+        <script src="src/sketch.js?version=2023-05-24"></script>
+        <script src="src/video.js?version=2019-06-27"></script>
+        <script src="src/maps.js?version=2021-06-15"></script>
+        <script src="src/extensions.js?version=2026-10-15"></script>
+        <script src="src/xml.js?version=2021-07-05"></script>
+        <script src="src/store.js?version=2026-10-16"></script>
+        <script src="src/locale.js?version=2026-10-20"></script>
+        <script src="src/cloud.js?version=2023-04-12"></script>
+        <script src="src/api.js?version=2026-08-09"></script>
+        <script src="src/execution-log.js?version=2026-10-24"></script>
+        <script src="src/embroider.js?version=2024-05-09"></script>
+        <script src="src/sha512.js?version=2019-06-27"></script>
+        <script src="src/FileSaver.min.js?version=2019-06-27"></script>
+
+        <!-- Snap! + Python -->
+        <script src="python/config.js?version=2026-12-18"></script>
+        <script src="python/languages.js?version=2026-12-18"></script>
+        <script src="python/editor.js?version=2026-12-18"></script>
+        <script src="python/console.js?version=2026-12-18"></script>
+        <script src="python/runtime.js?version=2026-12-18"></script>
+        <script src="python/bridge.js?version=2026-12-18"></script>
+        <script src="python/translate/mapping.js?version=2026-12-18"></script>
+        <script src="python/translate/blocks-to-python.js?version=2026-12-18"></script>
+        <script src="python/translate/python-to-blocks.js?version=2026-12-18"></script>
+        <script src="python/sync.js?version=2026-12-18"></script>
+        <script src="python/project.js?version=2026-12-18"></script>
+        <script src="python/python-language.js?version=2026-12-18"></script>
+        <script src="python/app.js?version=2026-12-18"></script>
+    </head>
+    <body>
+        <nav class="skip-links" aria-label="Skip links">
+            <a href="#editor-pane">Skip to Python editor</a>
+            <a href="#console-pane">Skip to console</a>
+            <a href="#blocks-pane">Skip to Snap! blocks</a>
+        </nav>
+
+        <header id="app-header">
+            <h1>Snap<em>!</em> + Python</h1>
+
+            <div id="run-controls" role="toolbar" aria-label="Run">
+                <button type="button" id="run-button" class="primary"
+                        aria-keyshortcuts="Control+Enter Meta+Enter"
+                        title="Run the Python file (Ctrl+Enter)">
+                    <span aria-hidden="true">&#9654;</span> Run
+                </button>
+                <button type="button" id="stop-button" disabled
+                        aria-keyshortcuts="Control+. Meta+."
+                        title="Stop Python and all Snap! scripts (Ctrl+.)">
+                    <span aria-hidden="true">&#9632;</span> Stop
+                </button>
+            </div>
+
+            <fieldset id="view-switch">
+                <legend>View</legend>
+                <label><input type="radio" name="view" value="split">
+                    <span>Side by side</span></label>
+                <label><input type="radio" name="view" value="python">
+                    <span>Python only</span></label>
+                <label><input type="radio" name="view" value="blocks">
+                    <span>Blocks only</span></label>
+            </fieldset>
+
+            <div id="file-controls" role="toolbar" aria-label="Files">
+                <button type="button" id="new-file-button">New file</button>
+                <button type="button" id="open-button">Open…</button>
+                <button type="button" id="download-button">Download</button>
+                <button type="button" id="help-button"
+                        aria-haspopup="dialog">Help</button>
+                <input type="file" id="open-input" accept=".py,.pyw,.txt,text/x-python"
+                       multiple hidden aria-label="Open Python files">
+            </div>
+
+            <p id="run-status" role="status" aria-live="polite">Starting…</p>
+        </header>
+
+        <main id="app-main">
+            <section id="blocks-pane" aria-label="Snap! blocks" tabindex="-1">
+                <canvas id="world" tabindex="0"></canvas>
+            </section>
+
+            <div id="main-splitter" class="splitter vertical" role="separator"
+                 tabindex="0" aria-orientation="vertical"
+                 aria-label="Resize blocks and Python panes"
+                 aria-controls="blocks-pane"
+                 aria-valuemin="15" aria-valuemax="85" aria-valuenow="55"></div>
+
+            <div id="text-pane">
+                <section id="editor-pane" aria-label="Python editor"
+                         tabindex="-1">
+                    <div id="file-bar">
+                        <div id="file-tabs" role="tablist" aria-label="Files"></div>
+                    </div>
+                    <p id="sync-status" role="status" aria-live="polite"></p>
+                    <div id="editor" role="tabpanel"></div>
+                </section>
+
+                <div id="console-splitter" class="splitter horizontal"
+                     role="separator" tabindex="0" aria-orientation="horizontal"
+                     aria-label="Resize editor and console"
+                     aria-controls="editor-pane"
+                     aria-valuemin="15" aria-valuemax="85" aria-valuenow="62"></div>
+
+                <section id="console-pane" aria-labelledby="console-heading"
+                         tabindex="-1">
+                    <div id="console-bar">
+                        <h2 id="console-heading">Console</h2>
+                        <button type="button" id="clear-console-button">Clear</button>
+                    </div>
+                    <div id="console-output" role="log" aria-live="polite"
+                         aria-label="Program output" tabindex="0"></div>
+                    <form id="console-form" autocomplete="off">
+                        <label id="console-prompt" for="console-input">&gt;&gt;&gt;</label>
+                        <textarea id="console-input" rows="1" spellcheck="false"
+                                  autocapitalize="off" autocorrect="off"
+                                  aria-describedby="console-hint"></textarea>
+                        <button type="submit" id="console-submit">Enter</button>
+                    </form>
+                    <p id="console-hint" class="visually-hidden">
+                        Interactive Python. Enter runs the line, Up and Down
+                        arrows recall earlier lines.
+                    </p>
+                </section>
+            </div>
+        </main>
+
+        <dialog id="help-dialog" aria-labelledby="help-heading">
+            <h2 id="help-heading">Keyboard and screen reader help</h2>
+            <table>
+                <caption class="visually-hidden">Keyboard shortcuts</caption>
+                <thead>
+                    <tr><th scope="col">Keys</th><th scope="col">Action</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd></td>
+                        <td>Run the current Python file</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>+<kbd>.</kbd></td>
+                        <td>Stop Python and all Snap<em>!</em> scripts</td></tr>
+                    <tr><td><kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd></td>
+                        <td>Move to the next / previous pane (blocks, editor,
+                            console)</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd> in the editor</td>
+                        <td>Toggle whether <kbd>Tab</kbd> indents or moves
+                            focus out of the editor</td></tr>
+                    <tr><td><kbd>Alt</kbd>+<kbd>F1</kbd> in the editor</td>
+                        <td>Editor accessibility help</td></tr>
+                    <tr><td><kbd>F8</kbd> in the editor</td>
+                        <td>Go to the next error</td></tr>
+                    <tr><td><kbd>↑</kbd> / <kbd>↓</kbd> in the console input</td>
+                        <td>Recall earlier lines</td></tr>
+                    <tr><td><kbd>←</kbd> / <kbd>→</kbd> on the file tabs</td>
+                        <td>Switch file; <kbd>Delete</kbd> removes a file,
+                            <kbd>F2</kbd> renames it</td></tr>
+                    <tr><td>Arrow keys on a splitter</td>
+                        <td>Resize the panes</td></tr>
+                </tbody>
+            </table>
+            <p>On macOS use <kbd>⌘</kbd> instead of <kbd>Ctrl</kbd> for Run
+                and Stop. On macOS the editor's tab toggle is
+                <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd>.</p>
+            <p>A file named after a sprite (for example
+                <code>Sprite.py</code>) is linked to that sprite's blocks:
+                editing either side updates the other. Other files are plain
+                Python.</p>
+            <form method="dialog">
+                <button type="submit" id="help-close">Close</button>
+            </form>
+        </dialog>
+    </body>
+</html>

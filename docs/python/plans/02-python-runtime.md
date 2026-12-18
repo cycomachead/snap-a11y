@@ -41,4 +41,14 @@
 
 ## Status
 
-_Not started._
+Implemented: `python/worker.js`, `python/runtime.js`,
+`python/py/snapide.py`.
+
+Notes from implementation:
+
+* Pyodide 314 only supports **module** workers; the worker imports
+  `pyodide.mjs` dynamically from the configured URL.
+* Stop is two-stage: a polite `stop` message (a waiting program unwinds
+  at once), then after 500 ms `terminate()` and a fresh worker.
+* Output is rendered once per animation frame and capped at 2000 lines;
+  a program that floods stdout is throttled to the page's frame rate.

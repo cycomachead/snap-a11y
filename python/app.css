@@ -1,0 +1,558 @@
+/* Snap! + Python - page shell
+   Colours are custom properties so the light, dark and high-contrast
+   themes only redefine variables. All text/background pairs meet WCAG AA. */
+
+:root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --bg-alt: #f2f3f5;
+    --fg: #1b1f24;
+    --fg-muted: #4b5563;
+    --border: #8a929c;
+    --accent: #0b5cad;
+    --accent-fg: #ffffff;
+    --focus: #0b5cad;
+    --error: #b3261e;
+    --input-echo: #0b5cad;
+    --result: #1b6e2d;
+    --system: #5b4b8a;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono",
+        monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg: #1e1f22;
+        --bg-alt: #2a2c30;
+        --fg: #eceef1;
+        --fg-muted: #b8bec7;
+        --border: #7c8591;
+        --accent: #8ec2ff;
+        --accent-fg: #0d1b2a;
+        --focus: #8ec2ff;
+        --error: #ff9c94;
+        --input-echo: #8ec2ff;
+        --result: #8fdd9f;
+        --system: #c9b8ff;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root {
+        --border: CanvasText;
+        --fg-muted: CanvasText;
+    }
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    height: 100%;
+    margin: 0;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    font-size: 0.9375rem;
+    overflow: hidden;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* --- focus ------------------------------------------------------------- */
+
+:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
+section:focus-visible {
+    outline-offset: -3px;
+}
+
+/* --- skip links -------------------------------------------------------- */
+
+.skip-links a {
+    position: absolute;
+    left: 0.5rem;
+    top: -10rem;
+    z-index: 100;
+    padding: 0.5rem 0.75rem;
+    background: var(--bg);
+    color: var(--accent);
+    border: 2px solid var(--accent);
+    border-radius: 0.25rem;
+    font-weight: 600;
+}
+
+.skip-links a:focus {
+    top: 0.5rem;
+}
+
+/* --- header / toolbar -------------------------------------------------- */
+
+#app-header {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    padding: 0.4rem 0.75rem;
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+}
+
+#app-header h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    white-space: nowrap;
+}
+
+#app-header [role="toolbar"] {
+    display: flex;
+    gap: 0.4rem;
+}
+
+button {
+    font: inherit;
+    min-height: 2rem;
+    padding: 0.25rem 0.7rem;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+    cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+button:disabled {
+    color: var(--fg-muted);
+    cursor: default;
+    opacity: 0.75;
+}
+
+button.primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+    font-weight: 600;
+}
+
+#view-switch {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+#view-switch legend {
+    float: left;
+    padding: 0 0.5rem 0 0;
+    color: var(--fg-muted);
+}
+
+#view-switch label {
+    position: relative;
+    display: inline-flex;
+}
+
+#view-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+#view-switch span {
+    display: inline-block;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--border);
+    margin-left: -1px;
+    background: var(--bg);
+}
+
+#view-switch label:first-of-type span {
+    border-radius: 0.3rem 0 0 0.3rem;
+    margin-left: 0;
+}
+
+#view-switch label:last-of-type span {
+    border-radius: 0 0.3rem 0.3rem 0;
+}
+
+#view-switch input:checked + span {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border-color: var(--accent);
+    font-weight: 600;
+}
+
+#view-switch input:focus-visible + span {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+    position: relative;
+    z-index: 1;
+}
+
+#run-status {
+    margin: 0 0 0 auto;
+    color: var(--fg-muted);
+    min-width: 8rem;
+    text-align: right;
+}
+
+/* --- main layout -------------------------------------------------------- */
+
+#app-main {
+    flex: 1 1 0;
+    display: flex;
+    min-height: 0;
+    min-width: 0;
+}
+
+#blocks-pane {
+    flex: 0 0 55%;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--bg-alt);
+}
+
+#world {
+    display: block;
+}
+
+#text-pane {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+}
+
+body[data-view="blocks"] #text-pane,
+body[data-view="blocks"] #main-splitter {
+    display: none;
+}
+
+body[data-view="blocks"] #blocks-pane {
+    flex-basis: 100%;
+}
+
+body[data-view="python"] #blocks-pane {
+    order: 3;
+}
+
+body[data-view="python"] #main-splitter {
+    order: 2;
+}
+
+/* --- splitters ---------------------------------------------------------- */
+
+.splitter {
+    flex: 0 0 auto;
+    background: var(--border);
+    position: relative;
+    touch-action: none;
+}
+
+.splitter.vertical {
+    width: 7px;
+    cursor: col-resize;
+}
+
+.splitter.horizontal {
+    height: 7px;
+    cursor: row-resize;
+}
+
+.splitter:hover,
+.splitter:focus-visible {
+    background: var(--accent);
+}
+
+.splitter:focus-visible {
+    outline-offset: 0;
+    z-index: 2;
+}
+
+/* --- editor pane -------------------------------------------------------- */
+
+#editor-pane {
+    flex: 0 0 62%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#file-bar {
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+}
+
+#file-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 4px 4px 0;
+    min-width: 0;
+}
+
+#file-tabs [role="tab"] {
+    border-radius: 0.3rem 0.3rem 0 0;
+    border-bottom: 0;
+    min-height: 1.9rem;
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    color: var(--fg-muted);
+    background: var(--bg-alt);
+}
+
+#file-tabs [role="tab"][aria-selected="true"] {
+    background: var(--bg);
+    color: var(--fg);
+    font-weight: 700;
+    box-shadow: inset 0 3px 0 var(--accent);
+}
+
+#file-tabs .linked-badge {
+    font-family: var(--sans);
+    font-weight: 400;
+    font-size: 0.75rem;
+    margin-left: 0.4rem;
+    padding: 0 0.3rem;
+    border: 1px solid currentColor;
+    border-radius: 0.6rem;
+}
+
+#sync-status {
+    margin: 0;
+    padding: 0.15rem 0.6rem;
+    min-height: 1.5rem;
+    font-size: 0.8rem;
+    color: var(--fg-muted);
+    border-bottom: 1px solid var(--border);
+}
+
+#sync-status[data-state="error"] {
+    color: var(--error);
+    font-weight: 600;
+}
+
+#editor {
+    flex: 1 1 0;
+    min-height: 0;
+    position: relative;
+}
+
+#editor > textarea.fallback-editor {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    padding: 0.5rem;
+    resize: none;
+    font-family: var(--mono);
+    font-size: 0.9rem;
+    color: var(--fg);
+    background: var(--bg);
+    tab-size: 4;
+}
+
+/* --- console ------------------------------------------------------------ */
+
+#console-pane {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#console-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.15rem 0.5rem;
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+}
+
+#console-bar h2 {
+    margin: 0;
+    font-size: 0.9rem;
+}
+
+#console-bar button {
+    min-height: 1.6rem;
+    padding: 0 0.5rem;
+    font-size: 0.8rem;
+}
+
+#console-output {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    margin: 0;
+    padding: 0.4rem 0.6rem;
+    font-family: var(--mono);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#console-output > div {
+    min-height: 1.4em;
+}
+
+#console-output .stderr {
+    color: var(--error);
+}
+
+#console-output .echo {
+    color: var(--input-echo);
+}
+
+#console-output .result {
+    color: var(--result);
+}
+
+#console-output .system {
+    color: var(--system);
+    font-style: italic;
+}
+
+#console-output button.traceback-link {
+    min-height: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--error);
+    text-decoration: underline;
+    border: 1px solid transparent;
+    background: none;
+}
+
+#console-form {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg-alt);
+}
+
+#console-prompt {
+    font-family: var(--mono);
+    font-weight: 700;
+    padding-top: 0.3rem;
+    white-space: pre;
+    max-width: 50%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#console-input {
+    flex: 1 1 0;
+    min-width: 0;
+    font-family: var(--mono);
+    font-size: 0.875rem;
+    line-height: 1.4;
+    padding: 0.25rem 0.4rem;
+    color: var(--fg);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 0.3rem;
+    resize: none;
+    tab-size: 4;
+}
+
+body[data-waiting-for-input] #console-form {
+    box-shadow: inset 0 3px 0 var(--accent);
+}
+
+/* --- help dialog -------------------------------------------------------- */
+
+#help-dialog {
+    max-width: min(44rem, 92vw);
+    color: var(--fg);
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 0.5rem;
+    line-height: 1.5;
+}
+
+#help-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+#help-dialog h2 {
+    margin-top: 0;
+}
+
+#help-dialog table {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+#help-dialog th,
+#help-dialog td {
+    text-align: left;
+    padding: 0.3rem 0.6rem 0.3rem 0;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+
+kbd {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    padding: 0.05rem 0.35rem;
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    background: var(--bg-alt);
+}
+
+/* --- small screens: stack the panes ------------------------------------- */
+
+@media (max-width: 700px) {
+    #run-status {
+        margin-left: 0;
+        text-align: left;
+    }
+}
+
+@media (forced-colors: active) {
+    #view-switch input:checked + span,
+    button.primary,
+    #file-tabs [role="tab"][aria-selected="true"] {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    }
+}

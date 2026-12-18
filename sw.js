@@ -7,10 +7,11 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.3',
+var snapVersion = '12.3.6-a11y.4',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
+        'python.html',
 
         // program
         'src/morphic.js',
@@ -37,6 +38,12 @@ var snapVersion = '12.3.6-a11y.3',
         'src/api.js',
         'src/execution-log.js',
         'src/extension-api.js',
+        'src/python/snap-python.css',
+        'src/python/transpiler.js',
+        'src/python/runtime.js',
+        'src/python/monaco-loader.js',
+        'src/python/workspace.js',
+        'src/python/ide-pane.js',
         'src/embroider.js',
         'src/sha512.js',
         'src/FileSaver.min.js',

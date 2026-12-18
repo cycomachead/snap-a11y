@@ -12,6 +12,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
     "@playwright/test": "^1.62.1",
+    "monaco-editor": "^0.58.0",
     "pyodide": "^0.29.5"
   }
 }

@@ -1,0 +1,447 @@
+/*
+    src/python/snap-python.css
+    WCAG 2.1 AA accessible stylesheet for the Snap! + Python Side-by-Side
+    and Python-Only development environment (Dark, Light, and High-Contrast).
+*/
+
+.snap-ext-dock {
+    --py-bg: #1e1e1e;
+    --py-bg-header: #252526;
+    --py-bg-elevated: #2d2d30;
+    --py-bg-console: #181818;
+    --py-fg: #f3f3f3;
+    --py-fg-muted: #cccccc;
+    --py-border: #3c3c3c;
+    --py-accent: #0e639c;
+    --py-accent-hover: #1177bb;
+    --py-run-bg: #1b7f3b;
+    --py-run-hover: #219647;
+    --py-focus: #4fc1ff;
+    --py-error-fg: #ff8a8a;
+    --py-error-bg: #3a1d1d;
+    --py-ok-fg: #7ee787;
+    --py-prompt-fg: #6cb6ff;
+    --py-btn-bg: #333337;
+    --py-btn-hover: #434348;
+    --py-tab-active-bg: #1e1e1e;
+    --py-tab-inactive-bg: #2d2d30;
+
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    line-height: 1.4;
+    background-color: var(--py-bg);
+    color: var(--py-fg);
+}
+
+.snap-ext-dock[data-theme="light"] {
+    --py-bg: #ffffff;
+    --py-bg-header: #f3f3f3;
+    --py-bg-elevated: #e8e8e8;
+    --py-bg-console: #fafafa;
+    --py-fg: #1a1a1a;
+    --py-fg-muted: #444444;
+    --py-border: #c8c8c8;
+    --py-accent: #0b57d0;
+    --py-accent-hover: #0842a0;
+    --py-run-bg: #146c2e;
+    --py-run-hover: #0f5223;
+    --py-focus: #0b57d0;
+    --py-error-fg: #b31412;
+    --py-error-bg: #fce8e6;
+    --py-ok-fg: #137333;
+    --py-prompt-fg: #0b57d0;
+    --py-btn-bg: #e4e4e7;
+    --py-btn-hover: #d4d4d8;
+    --py-tab-active-bg: #ffffff;
+    --py-tab-inactive-bg: #eaeaea;
+}
+
+.snap-ext-dock[data-theme="hc"] {
+    --py-bg: #000000;
+    --py-bg-header: #000000;
+    --py-bg-elevated: #0a0a0a;
+    --py-bg-console: #000000;
+    --py-fg: #ffffff;
+    --py-fg-muted: #ffffff;
+    --py-border: #6fc3df;
+    --py-accent: #004b66;
+    --py-accent-hover: #00668c;
+    --py-run-bg: #0f5c27;
+    --py-run-hover: #147a34;
+    --py-focus: #ffff00;
+    --py-error-fg: #ff9e9e;
+    --py-error-bg: #2b0000;
+    --py-ok-fg: #8aff98;
+    --py-prompt-fg: #ffff00;
+    --py-btn-bg: #141414;
+    --py-btn-hover: #262626;
+    --py-tab-active-bg: #000000;
+    --py-tab-inactive-bg: #121212;
+}
+
+/* Visible keyboard focus ring across all interactive elements */
+.snap-ext-dock :focus-visible,
+.snap-ext-splitter:focus-visible {
+    outline: 2px solid var(--py-focus) !important;
+    outline-offset: -2px;
+}
+
+.snap-ext-splitter:hover,
+.snap-ext-splitter:focus-visible {
+    background-color: var(--py-focus) !important;
+}
+
+.snap-py-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    background-color: var(--py-bg);
+    color: var(--py-fg);
+}
+
+/* Top Toolbar */
+.snap-py-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 10px;
+    background-color: var(--py-bg-header);
+    border-bottom: 1px solid var(--py-border);
+    flex: 0 0 auto;
+}
+
+.snap-py-toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.snap-py-title {
+    font-weight: 700;
+    font-size: 13px;
+    margin-right: 4px;
+    color: var(--py-fg);
+    white-space: nowrap;
+}
+
+.snap-py-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: 4px;
+    border: 1px solid var(--py-border);
+    background-color: var(--py-btn-bg);
+    color: var(--py-fg);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.snap-py-btn:hover {
+    background-color: var(--py-btn-hover);
+}
+
+.snap-py-btn[aria-pressed="true"] {
+    background-color: var(--py-accent);
+    color: #ffffff;
+    border-color: var(--py-focus);
+}
+
+.snap-py-btn-run {
+    background-color: var(--py-run-bg);
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 600;
+}
+
+.snap-py-btn-run:hover {
+    background-color: var(--py-run-hover);
+}
+
+.snap-py-select {
+    padding: 3px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--py-border);
+    background-color: var(--py-btn-bg);
+    color: var(--py-fg);
+    font-size: 12px;
+}
+
+/* File Tabs Bar */
+.snap-py-files-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background-color: var(--py-bg-header);
+    border-bottom: 1px solid var(--py-border);
+    padding: 0 6px;
+    min-height: 33px;
+    flex: 0 0 auto;
+    gap: 6px;
+}
+
+.snap-py-tablist {
+    display: flex;
+    align-items: stretch;
+    overflow-x: auto;
+    gap: 2px;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.snap-py-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: none;
+    border-top: 2px solid transparent;
+    border-right: 1px solid var(--py-border);
+    background-color: var(--py-tab-inactive-bg);
+    color: var(--py-fg-muted);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.snap-py-tab:hover {
+    color: var(--py-fg);
+}
+
+.snap-py-tab[aria-selected="true"] {
+    background-color: var(--py-tab-active-bg);
+    color: var(--py-fg);
+    border-top-color: var(--py-focus);
+    font-weight: 600;
+}
+
+.snap-py-tab-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 8px;
+    background-color: var(--py-accent);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+.snap-py-file-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    padding: 2px 0;
+}
+
+/* Status & Sync Banner */
+.snap-py-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 3px 10px;
+    font-size: 11.5px;
+    background-color: var(--py-bg-elevated);
+    border-bottom: 1px solid var(--py-border);
+    color: var(--py-fg-muted);
+    flex: 0 0 auto;
+}
+
+.snap-py-status-bar[data-error="true"] {
+    background-color: var(--py-error-bg);
+    color: var(--py-error-fg);
+}
+
+/* Main Workspace Body (Editor + Optional Stage Preview in Python-Only Mode) */
+.snap-py-main {
+    display: flex;
+    flex: 1 1 60%;
+    min-height: 160px;
+    min-width: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+.snap-py-editor-panel {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.snap-py-editor-mount {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 140px;
+    position: relative;
+}
+
+.snap-py-fallback-textarea {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border: none;
+    resize: none;
+    background-color: var(--py-bg);
+    color: var(--py-fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 13px;
+    line-height: 1.5;
+    tab-size: 4;
+}
+
+/* Stage / Turtle Graphics Preview Pane (for Python-Only View) */
+.snap-py-stage-preview {
+    width: 340px;
+    flex: 0 0 340px;
+    border-left: 1px solid var(--py-border);
+    background-color: var(--py-bg-header);
+    display: flex;
+    flex-direction: column;
+    padding: 8px;
+    box-sizing: border-box;
+    gap: 6px;
+}
+
+.snap-py-stage-preview[hidden] {
+    display: none !important;
+}
+
+.snap-py-stage-preview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+.snap-py-stage-canvas {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background-color: #ffffff;
+    border: 1px solid var(--py-border);
+    border-radius: 4px;
+    display: block;
+}
+
+/* Bottom Interactive REPL & Output Console */
+.snap-py-console {
+    flex: 0 0 34%;
+    min-height: 145px;
+    max-height: 55%;
+    display: flex;
+    flex-direction: column;
+    border-top: 2px solid var(--py-border);
+    background-color: var(--py-bg-console);
+}
+
+.snap-py-console-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    background-color: var(--py-bg-header);
+    border-bottom: 1px solid var(--py-border);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.snap-py-console-log {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 8px 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-size: 12.5px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--py-fg);
+}
+
+.snap-py-log-entry {
+    margin: 0 0 3px 0;
+}
+
+.snap-py-log-stderr {
+    color: var(--py-error-fg);
+}
+
+.snap-py-log-meta {
+    color: var(--py-fg-muted);
+    font-style: italic;
+}
+
+.snap-py-log-input {
+    color: var(--py-prompt-fg);
+    font-weight: 600;
+}
+
+.snap-py-err-jump {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    border: 1px solid var(--py-error-fg);
+    background: transparent;
+    color: var(--py-error-fg);
+    font-family: inherit;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+
+.snap-py-err-jump:hover {
+    background-color: var(--py-error-bg);
+}
+
+.snap-py-repl-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-top: 1px solid var(--py-border);
+    background-color: var(--py-bg-header);
+    flex: 0 0 auto;
+}
+
+.snap-py-repl-prompt {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 700;
+    color: var(--py-prompt-fg);
+    user-select: none;
+}
+
+.snap-py-repl-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 5px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--py-border);
+    background-color: var(--py-bg);
+    color: var(--py-fg);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 12.5px;
+}
+
+.snap-py-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

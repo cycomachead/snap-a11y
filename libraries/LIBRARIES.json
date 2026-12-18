@@ -1,5 +1,14 @@
 [
   {
+    "fileName": "python.xml",
+    "name": "Python (side by side)",
+    "description": "See, edit and run this project as Python code next to its blocks, in an accessible code pane with a console",
+    "searchData": [],
+    "categories": [
+      "Python"
+    ]
+  },
+  {
     "fileName": "code2blocks_module.xml",
     "name": "Code to Blocks to Code",
     "description": "Translate text code to blocks and vice-versa",

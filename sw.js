@@ -7,10 +7,24 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.2',
+var snapVersion = '12.3.6-a11y.3',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
+
+        // Snap! + Python side by side (docs/python/). The editor component
+        // and the Python runtime themselves come from a CDN (or wherever
+        // SnapPythonConfig points) and are cached by the browser, not here.
+        'python.html',
+        'libraries/python.xml',
+        'libraries/python/init.js',
+        'libraries/python/python.js',
+        'libraries/codepane/dock.js',
+        'libraries/codepane/editor.js',
+        'libraries/codepane/languages.js',
+        'libraries/codepane/pane.css',
+        'libraries/codepane/pane.js',
+        'libraries/codepane/project.js',
 
         // program
         'src/morphic.js',

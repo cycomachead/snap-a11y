@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>Snap! Python mode (prototype)</title>
+        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <link rel="icon" href="src/favicon.ico" type="image/x-icon">
+        <link rel="stylesheet" href="python/css/python-mode.css?version=2026-12-18">
+        <!-- Snap! itself, unchanged (same files and order as snap.html) -->
+        <script src="src/morphic.js?version=2026-10-26"></script>
+        <script src="src/accessibility.js?version=2026-12-18"></script>
+        <script src="src/symbols.js?version=2026-10-19"></script>
+        <script src="src/widgets.js?version=2026-10-26"></script>
+        <script src="src/blocks.js?version=2026-10-24"></script>
+        <script src="src/threads.js?version=2026-10-23"></script>
+        <script src="src/objects.js?version=2026-10-24"></script>
+        <script src="src/scenes.js?version=2026-10-16"></script>
+        <script src="src/gui.js?version=2026-10-26"></script>
+        <script src="src/paint.js?version=2026-10-10"></script>
+        <script src="src/lists.js?version=2026-10-02"></script>
+        <script src="src/byob.js?version=2026-10-20"></script>
+        <script src="src/tables.js?version=2026-08-17"></script>
+        <script src="src/sketch.js?version=2023-05-24"></script>
+        <script src="src/video.js?version=2019-06-27"></script>
+        <script src="src/maps.js?version=2021-06-15"></script>
+        <script src="src/extensions.js?version=2026-10-15"></script>
+        <script src="src/xml.js?version=2021-07-05"></script>
+        <script src="src/store.js?version=2026-10-16"></script>
+        <script src="src/locale.js?version=2026-10-20"></script>
+        <script src="src/cloud.js?version=2023-04-12"></script>
+        <script src="src/api.js?version=2026-08-09"></script>
+        <script src="src/execution-log.js?version=2026-10-24"></script>
+        <script src="src/python-mode.js?version=2026-12-18"></script>
+        <script src="src/sha512.js?version=2019-06-27"></script>
+        <script src="src/FileSaver.min.js?version=2019-06-27"></script>
+        <script>var world; SnapPython.isPythonPage = true;</script>
+        <script type="module" src="python/js/app.js?version=2026-12-18"></script>
+    </head>
+    <body data-view="split">
+        <a class="skip-link" href="#editor-region">Skip to the Python editor</a>
+        <header class="app-header">
+            <h1>Snap<em>!</em> <span aria-hidden="true">⇄</span><span class="visually-hidden"> and </span> Python
+                <span class="badge">prototype</span></h1>
+            <div class="toolbar" role="toolbar" aria-label="Python mode" aria-controls="editor-region">
+                <button type="button" id="run-button" class="primary"
+                    aria-keyshortcuts="F5 Control+Enter"
+                    title="Run the Python program (F5 or Ctrl+Enter)">
+                    <span aria-hidden="true">▶</span> Run</button>
+                <button type="button" id="stop-button"
+                    aria-keyshortcuts="Shift+F5 Control+."
+                    title="Stop the Python program (Shift+F5 or Ctrl+.)">
+                    <span aria-hidden="true">■</span> Stop</button>
+                <span class="separator" role="separator" aria-orientation="vertical"></span>
+                <button type="button" id="to-blocks-button"
+                    title="Turn the Python text into blocks now">Python <span aria-hidden="true">→</span><span class="visually-hidden">to</span> blocks</button>
+                <button type="button" id="to-python-button"
+                    title="Turn the blocks into Python text now">Blocks <span aria-hidden="true">→</span><span class="visually-hidden">to</span> Python</button>
+                <button type="button" id="auto-sync-button" aria-pressed="true"
+                    title="Keep blocks and Python in sync as you edit">Auto sync</button>
+                <span class="separator" role="separator" aria-orientation="vertical"></span>
+                <button type="button" id="open-button" aria-keyshortcuts="Control+Shift+O"
+                    title="Open .py files (Ctrl+Shift+O)">Open .py…</button>
+                <button type="button" id="open-folder-button"
+                    title="Open a folder of .py files">Open folder…</button>
+                <button type="button" id="save-button"
+                    title="Download the current file as .py">Save .py</button>
+                <button type="button" id="new-file-button"
+                    title="Add a Python module to the project">New module…</button>
+                <span class="separator" role="separator" aria-orientation="vertical"></span>
+                <button type="button" id="help-button" aria-keyshortcuts="Alt+H"
+                    aria-haspopup="dialog">Help</button>
+                <button type="button" id="back-button"
+                    title="Continue with this project in the regular Snap! editor">Back to Snap<em>!</em></button>
+            </div>
+            <fieldset class="view-switcher">
+                <legend>View</legend>
+                <label><input type="radio" name="view" value="split" checked
+                    aria-keyshortcuts="Alt+1"> Side by side</label>
+                <label><input type="radio" name="view" value="python"
+                    aria-keyshortcuts="Alt+2"> Python only</label>
+                <label><input type="radio" name="view" value="blocks"
+                    aria-keyshortcuts="Alt+3"> Blocks only</label>
+            </fieldset>
+        </header>
+
+        <main class="workspace">
+            <nav class="files-region" id="files-region" aria-labelledby="files-heading" tabindex="-1">
+                <h2 id="files-heading">Files</h2>
+                <div role="tablist" id="file-tabs" aria-labelledby="files-heading"
+                    aria-orientation="vertical"></div>
+                <p class="hint" id="files-hint">Each sprite is a Python module. Other
+                    modules can be imported by sprite modules.</p>
+            </nav>
+
+            <section class="editor-region" id="editor-region" aria-labelledby="editor-heading" tabindex="-1">
+                <h2 id="editor-heading">Python editor: <span id="editor-file-name">Sprite.py</span></h2>
+                <div id="editor" class="editor" role="tabpanel" aria-labelledby="editor-heading"></div>
+                <div class="problems" id="problems-region" aria-labelledby="problems-heading">
+                    <h3 id="problems-heading" class="visually-hidden">Problems</h3>
+                    <ul id="problems" aria-labelledby="problems-heading"></ul>
+                </div>
+            </section>
+
+            <section class="blocks-region" id="blocks-region" aria-labelledby="blocks-heading" tabindex="-1">
+                <h2 id="blocks-heading" class="visually-hidden">Snap! blocks and stage</h2>
+                <div id="snap-container" class="snap-container"></div>
+            </section>
+        </main>
+
+        <section class="console-region" id="console-region" aria-labelledby="console-heading" tabindex="-1">
+            <div class="console-header">
+                <h2 id="console-heading">Console</h2>
+                <button type="button" id="clear-console-button">Clear</button>
+            </div>
+            <div id="output" class="output" role="log" aria-live="polite"
+                aria-labelledby="console-heading" tabindex="0"></div>
+            <form id="repl-form" class="repl" autocomplete="off">
+                <span id="repl-prompt" class="repl-prompt" aria-hidden="true">&gt;&gt;&gt;</span>
+                <textarea id="repl-input" rows="1" spellcheck="false"
+                    aria-label="Python shell: type a statement and press Enter"></textarea>
+            </form>
+        </section>
+
+        <footer class="status-bar">
+            <p id="status" role="status" aria-live="polite">Loading Snap! and Python…</p>
+            <p id="runtime-state" class="runtime-state">Python: <span id="runtime-state-text">loading</span></p>
+        </footer>
+
+        <input type="file" id="file-input" accept=".py,text/x-python" multiple hidden>
+        <input type="file" id="folder-input" webkitdirectory multiple hidden>
+
+        <dialog id="help-dialog" aria-labelledby="help-title">
+            <h2 id="help-title">Python mode help</h2>
+            <p>Every sprite is a Python module. Edit the Python text or the
+            blocks — with <strong>Auto sync</strong> on, the other side follows
+            as soon as your edit is complete (Python that does not parse leaves
+            the blocks alone and shows the error under the editor).</p>
+            <h3>Keyboard</h3>
+            <table>
+                <caption class="visually-hidden">Keyboard shortcuts</caption>
+                <thead><tr><th scope="col">Keys</th><th scope="col">Action</th></tr></thead>
+                <tbody>
+                    <tr><td><kbd>F5</kbd> or <kbd>Ctrl</kbd>+<kbd>Enter</kbd></td><td>Run the Python program</td></tr>
+                    <tr><td><kbd>Shift</kbd>+<kbd>F5</kbd> or <kbd>Ctrl</kbd>+<kbd>.</kbd></td><td>Stop the program</td></tr>
+                    <tr><td><kbd>F6</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd></td><td>Move between toolbar, files, editor, blocks and console</td></tr>
+                    <tr><td><kbd>Alt</kbd>+<kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></td><td>Side by side, Python only, blocks only</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd></td><td>Open .py files</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save the project (Snap! saves the Python files with it)</td></tr>
+                    <tr><td><kbd>Alt</kbd>+<kbd>H</kbd></td><td>This help</td></tr>
+                    <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd> (editor)</td><td>Toggle whether Tab indents or moves focus</td></tr>
+                    <tr><td><kbd>Alt</kbd>+<kbd>F1</kbd> (editor)</td><td>The editor's own accessibility help</td></tr>
+                    <tr><td><kbd>Up</kbd> / <kbd>Down</kbd> (console)</td><td>Previous / next line typed into the Python shell</td></tr>
+                </tbody>
+            </table>
+            <p>More: <a href="docs/python/manual/index.md">the Python mode chapter of the manual</a>.</p>
+            <form method="dialog"><button type="submit" autofocus>Close</button></form>
+        </dialog>
+
+        <dialog id="new-file-dialog" aria-labelledby="new-file-title">
+            <form method="dialog" id="new-file-form">
+                <h2 id="new-file-title">New Python module</h2>
+                <p><label for="new-file-name">File name</label>
+                <input id="new-file-name" name="name" type="text" required
+                    pattern="[A-Za-z_][A-Za-z0-9_]*(\.py)?" aria-describedby="new-file-help"
+                    value="helpers.py"></p>
+                <p id="new-file-help" class="hint">A Python identifier, e.g. <code>helpers.py</code>. Import it with <code>import helpers</code>.</p>
+                <p class="dialog-buttons"><button type="submit" value="ok">Create</button>
+                <button type="submit" value="cancel" formnovalidate>Cancel</button></p>
+            </form>
+        </dialog>
+    </body>
+</html>

@@ -27,7 +27,7 @@ module.exports = defineConfig({
         }
     ],
     webServer: {
-        command: `python3 -m http.server ${PORT} --bind 127.0.0.1 --directory ..`,
+        command: `python3 serve.py ${PORT} --bind 127.0.0.1 --directory ..`,
         url: `http://127.0.0.1:${PORT}/snap.html`,
         reuseExistingServer: !process.env.CI,
         timeout: 30 * 1000

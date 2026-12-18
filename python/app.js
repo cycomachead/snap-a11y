@@ -12,7 +12,11 @@ let current = 'main.py';
 let worker, busy, continuation, lines;
 
 let snap, pending;
+let initialLoad = true;
 function attach() {
+    for (const type of ['pointerdown', 'keydown']) {
+        frame.contentWindow.addEventListener(type, () => initialLoad = false, {once: true});
+    }
     snap = connect(frame.contentWindow, message => {
         if (!busy) submit({action: 'event', message});
     }, () => get('source').click());
@@ -97,6 +101,12 @@ function reset() {
         if (data.text !== undefined) log(data.text);
         if (data.event) display(data.event);
         if (data.error) log(data.error);
+        // Snap! focuses its canvas on startup. Restore the skip-link tab order
+        // unless the user has already started working inside the frame.
+        if (data.ready && initialLoad && document.activeElement === frame) {
+            document.querySelector('header').focus({preventScroll: true});
+        }
+        if (data.ready) initialLoad = false;
         if (data.ready || data.done) {
             try {
                 finishTransfer(data.result);

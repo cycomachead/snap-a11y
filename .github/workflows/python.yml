@@ -1,0 +1,19 @@
+name: Snap and Python
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix python
+      - run: npm ci --prefix tests
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests
+      - run: npm test -- python.spec.js --workers=2
+        working-directory: tests

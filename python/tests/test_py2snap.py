@@ -333,3 +333,14 @@ def test_existing_local_block_specs_are_preserved():
     assert '<input type="%n">' in result.xml
     assert '<custom-block s="draw square of size %n" scope="local">' in \
         result.xml
+
+
+def test_calling_a_local_variable_inside_an_event_handler():
+    sels = selectors('''
+    @when_flag_clicked
+    def go():
+        add = lambda a, b: a + b
+        print(add(1, 2))
+    ''')
+    assert 'evaluate' in sels
+    assert 'python expression %s' not in sels

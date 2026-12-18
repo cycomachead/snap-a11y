@@ -24,7 +24,9 @@ npx playwright install chromium   # one-time browser download
 npm test                          # starts a local server automatically
 ```
 
-The config serves the repository root with `python3 -m http.server` and
+The config serves the repository root with `tests/serve.py` (a
+`python3 -m http.server` that also sends `Cache-Control: no-store`, and the
+cross-origin isolation headers the Python mode needs) and
 blocks Snap!'s service worker so the working tree is always what's tested.
 `loadSnap` also dismisses the "CAUTION! Development Version" dialog that
 dev builds open at startup (pass `{ keepNag: true }` to keep it).
@@ -53,6 +55,18 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/90-python-page.spec.js` | passing | Python mode (`python.html`): landmarks, labels, toolbar/tab keyboard model, F6 regions, view shortcuts, help dialog, axe scans of every view (+ with output, errors, the textarea fallback) |
+| `specs/91-python-sync.spec.js` | passing | Python ⇄ blocks live sync: debounced text → blocks, syntax errors leave blocks alone, Snap! edits → text, no clobbering of unsynced typing, manual buttons, one module per sprite |
+| `specs/92-python-runtime.spec.js` | passing | CPython in the browser: stdlib, real tracebacks, the `snap` module and `turtle` drawing on the stage, `input()`, Stop (KeyboardInterrupt / worker restart), REPL, events & broadcasts, `py_eval` from blocks |
+| `specs/93-python-projects.spec.js` | passing | `.py` open/save, modules, Python files inside the project XML, stale-text detection, Ctrl+S, the `snap.html` ⇄ `python.html` hand-over |
+
+The Python-mode specs (tagged `@python`) download Pyodide (~10 MB per
+worker) and Monaco from the jsDelivr CDN on first use; `helpers/python.js`
+keeps a copy of every CDN response in `tests/.cdn-cache/` (git-ignored,
+cached in CI), so later runs work offline. Run only them with
+`npx playwright test --grep @python`, or skip them with
+`--grep-invert @python`. The transpiler and the runtime's Python modules
+have their own browser-free suite: `cd python && python -m pytest`.
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

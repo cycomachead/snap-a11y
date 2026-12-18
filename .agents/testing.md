@@ -68,3 +68,21 @@ Three real projects of increasing size, opened via
 
 `05-fixtures.spec.js` keeps all three loading successfully and keeps
 `tests.html` itself accessible.
+
+## The Python mode (python.html)
+
+- Two Pyodide workers boot per page (language service + runtime). Specs
+  share one page per file (`test.describe.configure({mode: 'serial'})` +
+  `beforeAll`) instead of reloading for every test.
+- `tests/serve.py` sends COOP/COEP only for `/python.html` and
+  `/python/...`; append `?isolate=0` to test the non-isolated fallbacks
+  (Stop restarts the worker, `input()` explains why it can't wait).
+- Pyodide ≥ 314 refuses classic workers ("Classic web workers are not
+  supported") – the workers are module workers.
+- Playwright's desktop Chrome profile has a *Windows* user agent, so Monaco
+  defaults to CRLF; the editor adapter forces LF.
+- `getByRole('status')` is ambiguous (Snap!'s parallel DOM has its own live
+  region): use `#status`. Same for Snap!'s own "Stop" button: use ids.
+- `ide.rawOpenScriptsOnlyString` and some other edit paths don't call
+  `recordUnsavedChanges`; the page polls the sprite fingerprint every 2 s
+  as a safety net, so sync assertions should use `expect.poll`.

@@ -1,0 +1,22 @@
+version: 1
+project:
+  id: snap-python-manual
+  title: "Snap! and Python Side-by-Side"
+  subtitle: "Bidirectional Block & Text Programming, Turtle Graphics, Interactive REPL, and Multi-File Projects"
+  description: "JupyterBook 2 (MyST Markdown) chapter set for the Snap! Manual covering the accessible Snap! + Python 3 side-by-side environment."
+  keywords:
+    - Snap!
+    - Python
+    - Pyodide
+    - Turtle Graphics
+    - Blocks
+    - Accessibility
+  toc:
+    - file: index.md
+    - file: bidirectional-editing.md
+    - file: turtle-and-repl.md
+    - file: projects-and-cloud.md
+    - file: accessibility.md
+site:
+  template: book-theme
+  title: "Snap! + Python Manual"

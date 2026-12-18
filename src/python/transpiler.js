@@ -4870,6 +4870,9 @@ if (typeof modules !== 'undefined') {
 
         // Synchronize sprite scripts!
         sprite.synchScriptsFrom(result.scriptsXML);
+        if (sprite.scripts && typeof sprite.scripts.cleanUp === 'function') {
+            sprite.scripts.cleanUp();
+        }
         if (ide.flushPaletteCache) {
             ide.flushPaletteCache();
         }

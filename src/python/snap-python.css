@@ -4,6 +4,10 @@
     and Python-Only development environment (Dark, Light, and High-Contrast).
 */
 
+.snap-ext-dock [hidden] {
+    display: none !important;
+}
+
 .snap-ext-dock {
     --py-bg: #1e1e1e;
     --py-bg-header: #252526;

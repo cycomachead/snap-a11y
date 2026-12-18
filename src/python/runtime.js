@@ -308,9 +308,16 @@ def _build_turtle_module():
             self._fillcolor = "black"
             self._filling = False
             self._fill_path = []
+            self._initialized_pen = False
             self._screen = Screen()
             if not visible:
                 self.hideturtle()
+
+        def _ensure_pen_default(self):
+            if not self._initialized_pen:
+                self._initialized_pen = True
+                import __snap_bridge__
+                __snap_bridge__.setPenDown(True, self._sprite_name)
 
         def _record_fill_point(self):
             if self._filling:
@@ -318,6 +325,7 @@ def _build_turtle_module():
 
         def forward(self, distance):
             import __snap_bridge__
+            self._ensure_pen_default()
             self._record_fill_point()
             __snap_bridge__.forward(float(distance), self._sprite_name)
             self._record_fill_point()
@@ -346,6 +354,7 @@ def _build_turtle_module():
             import __snap_bridge__
             if y is None and isinstance(x, (tuple, list)):
                 x, y = x[0], x[1]
+            self._ensure_pen_default()
             self._record_fill_point()
             __snap_bridge__.gotoXY(float(x), float(y), self._sprite_name)
             self._record_fill_point()
@@ -453,6 +462,7 @@ def _build_turtle_module():
 
         def pendown(self):
             import __snap_bridge__
+            self._initialized_pen = True
             __snap_bridge__.setPenDown(True, self._sprite_name)
 
         pd = pendown
@@ -460,6 +470,7 @@ def _build_turtle_module():
 
         def penup(self):
             import __snap_bridge__
+            self._initialized_pen = True
             __snap_bridge__.setPenDown(False, self._sprite_name)
 
         pu = penup
@@ -467,6 +478,7 @@ def _build_turtle_module():
 
         def isdown(self):
             import __snap_bridge__
+            self._ensure_pen_default()
             return bool(__snap_bridge__.isPenDown(self._sprite_name))
 
         def pensize(self, width=None):

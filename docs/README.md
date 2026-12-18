@@ -42,6 +42,10 @@ The screen-reader / keyboard accessibility roadmap for this fork, and the
 proposal for the hooks Snap! and Morphic should expose so that work can be
 an extension rather than a set of source patches.
 
+### [PYTHON-ARCHITECTURE.md](./PYTHON-ARCHITECTURE.md) and [Snap! + Python Manual (`manual-python/`)](./manual-python/index.md)
+
+Architecture guide for the Snap! + Python Side-by-Side prototype and multi-language extension API (`SnapExtensions.events`, `SnapExtensions.domRoots`, `SnapExtensions.dock`, `SnapExtensions.languages`), bidirectional Python 3 <-> Snap! transpiler, client-side Pyodide + Stage `turtle` runtime, `<python-workspace>` Snap!Cloud XML format, and JupyterBook 2 (MyST Markdown) chapters for the Snap! Manual.
+
 ---
 
 ### [Migrating.md](./Migrating.md)

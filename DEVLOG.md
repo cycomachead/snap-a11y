@@ -2,6 +2,40 @@
 
 ## in development:
 
+### 2026-12-18 — Snap! + Python Side-by-Side prototype & multi-language extension API
+* new general extension surface in `src/extension-api.js` (`SnapExtensions.events`,
+  `SnapExtensions.languages`, `SnapExtensions.domRoots`, `SnapExtensions.dock`),
+  allowing docked text IDEs to cooperate with Morphic's parallel-DOM accessibility
+  layer (`handleA11yKeydown` / `handleA11yBlur`) and laying the foundation for
+  future client-side/WASM languages (JavaScript, Ruby, Lua, Pyret) without
+  altering default `snap.html` startup
+* new bidirectional Python 3 <-> Snap! transpiler (`src/python/transpiler.js`)
+  and `libraries/python_module.xml` block library supporting event hats
+  (`@snap.when_*`), motion/pen/looks/sound/sensing/control, automatic 0-based <->
+  1-based list index translation, `lambda` <-> `RingMorph`, list comprehensions
+  <-> `map`/`keep`, custom `def` blocks, and lossless round-tripping of full
+  Python OOP `class` definitions and custom `@decorators`, plus live Monaco
+  cursor-to-`BlockMorph` outline highlighting
+* new client-side Python 3 runtime (`src/python/runtime.js`) powered by Pyodide
+  (WebAssembly CPython + standard library with zero server execution), rendering
+  procedural and OOP `turtle` graphics (including polygon fills) directly onto
+  the Snap! `StageMorph`, exposing a shared-namespace interactive `>>>` REPL,
+  non-blocking `py_*` extension primitives, and authentic CPython tracebacks
+  with clickable line-and-block jump buttons
+* new accessible Monaco Editor workspace (`src/python/monaco-loader.js`,
+  `src/python/workspace.js`, `src/python/ide-pane.js`, `src/python/snap-python.css`,
+  `python.html`) with WCAG 2.1.2 Tab Focus Mode (`Ctrl+M`), WCAG AA Dark/Light/
+  High-Contrast themes, multi-file `*.py` upload/download and cross-file imports,
+  Side-by-Side and Python-Only views (with a live 480x360 Stage/Turtle preview
+  canvas), and backwards-compatible `<python-workspace>` Snap!Cloud `<scene>` XML
+  persistence
+* tests & CI: `tests/specs/90-python-a11y.spec.js` (`@axe-core/playwright` WCAG
+  2.0/2.1 A/AA verification), `tests/specs/95-python-prototype.spec.js`, and
+  `.github/workflows/tests.yml`
+* documentation: `docs/PYTHON-ARCHITECTURE.md`, step plans `docs/plans/01..06`,
+  and JupyterBook 2 (MyST Markdown) manual chapters + high-DPI screenshots in
+  `docs/manual-python/`; bumped PWA cache version to `12.3.6-a11y.4`
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

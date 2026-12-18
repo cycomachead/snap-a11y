@@ -50,6 +50,9 @@
         app.on('text-changed', (file, text) => this.textChanged(file, text));
         app.on('activate', (file, options) => this.fileActivated(file, options));
         app.on('files-restored', () => this.relink(true));
+        if (!app.project) {
+            app.on('project-loaded', () => this.relink(true));
+        }
         this.relink(true);
         setInterval(() => this.poll(), POLL_INTERVAL);
     };
@@ -266,6 +269,7 @@
                 }
                 if (text === file.canonical) {return; }
                 file.canonical = text;
+                file.declared = this.declaredIn(text);
                 if (app.editor.getText(file.name) !== text) {
                     app.editor.setText(file.name, text);
                     file.text = text;

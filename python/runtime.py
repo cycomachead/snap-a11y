@@ -114,6 +114,10 @@ def run(request):
 def dispatch(payload):
     request = json.loads(payload)
     try:
+        if request['action'] == 'blocks':
+            return json.dumps(to_blocks(request['source']))
+        if request['action'] == 'source':
+            return json.dumps(to_source(request['stacks']))
         if request['action'] == 'line':
             return json.dumps(console.push(request['line']))
         if request['action'] == 'event':

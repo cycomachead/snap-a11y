@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 <header>
+  <a href="#editor">Skip to Python source</a>
   <h1>Snap! <span>+</span> Python</h1>
   <button id="view" aria-pressed="false">Python only</button>
   <button id="blocks" disabled>Python → blocks</button>
@@ -24,15 +25,17 @@
       <button id="reset">Stop &amp; reset</button>
     </div>
     <label for="editor">Python source</label>
-    <textarea id="editor" spellcheck="false" autocapitalize="off" wrap="off" aria-describedby="hint">from turtle import forward, right
+    <textarea id="editor" spellcheck="false" autocapitalize="off" wrap="off" aria-describedby="hint">import turtle
 
 squares = [n ** 2 for n in range(6)]
 double = lambda n: n * 2
 print(squares)
+turtle.pensize(4)
+turtle.color("teal")
 
 for _ in range(4):
-    forward(double(40))
-    right(90)
+    turtle.forward(double(65))
+    turtle.right(90)
 </textarea>
     <small id="hint">Ctrl / ⌘ + Enter runs · Tab moves focus · Use spaces to indent</small>
     <div class="results">

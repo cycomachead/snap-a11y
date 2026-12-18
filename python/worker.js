@@ -8,6 +8,7 @@ async function start() {
     const response = await fetch('runtime.py');
     if (!response.ok) throw Error('Missing runtime.py');
     py.runPython(await response.text());
+    py.runPython(await (await fetch('translate.py')).text());
     const dispatch = py.globals.get('dispatch');
     onmessage = ({data}) => {
         try {

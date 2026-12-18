@@ -1,3 +1,5 @@
+import {connect} from './snap.js';
+
 const get = id => document.getElementById(id);
 const frame = document.querySelector('iframe');
 const editor = get('editor');
@@ -9,6 +11,46 @@ const files = new Map([['main.py', editor.value]]);
 let current = 'main.py';
 let worker, busy, continuation, lines;
 
+let snap, pending;
+function attach() {
+    snap = connect(frame.contentWindow, message => {
+        if (!busy) submit({action: 'event', message});
+    }, () => get('source').click());
+}
+frame.addEventListener('load', attach);
+if (frame.contentWindow.world) attach();
+
+function transfer(action) {
+    try {
+        if (!snap) throw Error('Wait for Snap! to load');
+        const request = action === 'blocks' ? {action, source: editor.value} :
+            {action, stacks: snap.read()};
+        pending = {action, current, text: editor.value, sprite: snap.sprite};
+        submit(request);
+    } catch (error) {
+        log(error.message);
+        status('See console');
+    }
+}
+
+function finishTransfer(result) {
+    const previous = pending;
+    pending = null;
+    if (!previous || result?.failed || result === undefined) return;
+    if (current !== previous.current || editor.value !== previous.text || snap.sprite !== previous.sprite) {
+        throw Error('File or sprite changed during transfer. Try again.');
+    }
+    if (previous.action === 'blocks') snap.write(result);
+    else if (result !== editor.value && (!editor.value || confirm('Replace ' + current + ' with the selected sprite’s scripts?'))) {
+        editor.value = result;
+        files.set(current, result);
+        editor.focus();
+    }
+}
+
+get('blocks').onclick = () => transfer('blocks');
+get('source').onclick = () => transfer('source');
+
 function log(text) {
     output.textContent = (output.textContent + text + '\n').slice(-50000);
     output.scrollTop = output.scrollHeight;
@@ -17,7 +59,7 @@ function log(text) {
 function display([action, x, y, endX, endY, color, width]) {
     if (action === 'say') {
         log(x);
-        frame.contentWindow.world.children[0].currentSprite.bubble(x);
+        snap?.sprite.bubble(x);
         return;
     }
     if (action === 'clear') {
@@ -43,6 +85,7 @@ function status(message, locked = false) {
 
 function reset() {
     worker?.terminate();
+    pending = null;
     continuation = false;
     status('Starting Python…', true);
     worker = new Worker('worker.js');
@@ -55,6 +98,13 @@ function reset() {
         if (data.event) display(data.event);
         if (data.error) log(data.error);
         if (data.ready || data.done) {
+            try {
+                finishTransfer(data.result);
+            } catch (error) {
+                log(error.message);
+                status('See console');
+                return;
+            }
             continuation = data.result === true;
             status(data.error || data.result?.failed ? 'See console' :
                 continuation ? 'Continue input…' : 'Ready');

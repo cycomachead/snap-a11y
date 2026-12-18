@@ -14,3 +14,8 @@ node_modules/
 # See bin/compress in @snap-cloud/snapCloud
 *.gz
 *.br
+
+# Python mode prototype
+__pycache__/
+*.pyc
+.pytest_cache/

@@ -1,6 +1,6 @@
 # Step 1 — Transpiler (`python/py/snap_python/`)
 
-**Status:** planned
+**Status:** implemented (see "Outcome" below)
 
 ## Scope
 
@@ -50,3 +50,36 @@
 * round-trip: `snap2py(py2snap(src)) == src` for canonical sources, and
   idempotence `py2snap ∘ snap2py ∘ py2snap` for others;
 * error reporting: syntax errors return a diagnostic and no XML.
+
+## Outcome
+
+* Implemented in `python/py/snap_python/` (`ir.py`, `mapping.py`,
+  `py2snap.py`, `snap2py.py`); 83 pytest tests in `python/tests/`
+  (`cd python && python -m pytest`).
+* **snap2py emits through `ast.unparse`**, so the canonical style is
+  CPython's (single-quoted strings, one blank line between top-level
+  chunks). Opaque Python is spliced back verbatim via line markers, so
+  comments *inside* opaque code survive. Comments elsewhere don't (the AST
+  drops them) — but the text is only regenerated when blocks change, not
+  after typing (see step 3).
+* Round-trip guarantees, both enforced by tests: canonical Python →
+  blocks → Python is identical; for any Python, blocks → Python → blocks
+  is identical after the first conversion (idempotence).
+* Variable declarations: module-level `name = literal` lines at the top
+  (the *prologue*) declare sprite variables with initial values; names
+  assigned by top-level code don't need a declaration line, so snap2py
+  omits it for them. `global` names used only inside event handlers keep
+  a declaration line.
+* Sprite-local custom blocks are called with `scope="local"` (Snap!'s
+  serializer needs this). Existing local blocks with Snap!-style specs
+  (`draw square of size %n`) keep their spec when their Python twin
+  (`draw_square_of_size`) is edited — the page passes them as
+  `known_blocks`.
+* Added beyond the plan: `[x, *xs]` ⇄ `in front of`, `[*a, *b]` ⇄
+  `append`, `xs[1:]` ⇄ `all but first`, `next((x for x in xs if c), '')`
+  ⇄ `find first`, `with warp():` ⇄ `warp`, `block("selector", …)` /
+  `snap_xml("…")` fallbacks for Snap!-only blocks.
+* Known lossy spots (documented in the reference): `letter i of s` and
+  `item i of xs` both become `s[i - 1]` (→ `item`); `length of text` and
+  `length of list` both become `len()`; tuples become lists; hat function
+  names are regenerated (`on_green_flag`, …).

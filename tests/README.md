@@ -53,6 +53,8 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/90-python-a11y.spec.js` | passing | axe-core WCAG 2.0/2.1 A/AA + best-practice scans and keyboard navigation (splitter, tabs, Monaco Tab Focus Mode) across `python.html` and `snap.html#python` |
+| `specs/95-python-prototype.spec.js` | passing | Snap! + Python side-by-side & Python-only end-to-end suite: bidirectional sync (events, lambdas, list comprehensions, OOP/decorators), client-side Pyodide stdlib, stage turtle graphics, real tracebacks, REPL, multi-file `.py`, and Snap!Cloud XML persistence |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

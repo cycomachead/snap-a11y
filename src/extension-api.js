@@ -574,6 +574,7 @@ modules.extensionApi = '2026-December-18';
                 container.style.display = 'none';
                 syncA11ySuspension(world, false);
                 if (world) {
+                    world.worldCanvas.tabIndex = 0;
                     world.worldCanvas.style.visibility = '';
                     world.worldCanvas.style.pointerEvents = '';
                     world.fillPage();
@@ -598,6 +599,7 @@ modules.extensionApi = '2026-December-18';
                 splitter.style.display = 'block';
                 syncA11ySuspension(world, false);
                 if (world) {
+                    world.worldCanvas.tabIndex = -1;
                     world.worldCanvas.style.visibility = '';
                     world.worldCanvas.style.pointerEvents = '';
                     world.fillPage();
@@ -618,6 +620,7 @@ modules.extensionApi = '2026-December-18';
             splitter.style.display = 'none';
             syncA11ySuspension(world, true);
             if (world) {
+                world.worldCanvas.tabIndex = -1;
                 world.fillPage();
             }
         }

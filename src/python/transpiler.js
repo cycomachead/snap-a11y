@@ -4824,6 +4824,18 @@ if (typeof modules !== 'undefined') {
             });
         }
 
+        function installGlobalBlocksXML(blocksXmlString) {
+            const loaded = ide.serializer.loadBlocks(blocksXmlString, stage);
+            const globals = (loaded && loaded.global) ? loaded.global : [];
+            globals.forEach(def => {
+                def.receiver = stage;
+                stage.globalBlocks.push(def);
+                if (typeof stage.replaceDoubleDefinitionsFor === 'function') {
+                    stage.replaceDoubleDefinitionsFor(def);
+                }
+            });
+        }
+
         // Install Python helper blocks if needed and not already present
         if (result.needsPythonModule && stage) {
             const hasPyClass = (stage.globalBlocks || []).some(
@@ -4831,28 +4843,29 @@ if (typeof modules !== 'undefined') {
                     d.blockSpec() === PYTHON_HELPER_SPECS.CLASS
             );
             if (!hasPyClass) {
-                ide.serializer.loadBlocks(PYTHON_MODULE_BLOCKS_XML, stage, true);
-                stage.globalBlocks.forEach(def => {
-                    if (def && !def.receiver) {
-                        def.receiver = stage;
-                    }
-                });
+                installGlobalBlocksXML(PYTHON_MODULE_BLOCKS_XML);
             }
         }
 
         // Install or update user `def` custom blocks
         if (result.blocksXML && stage) {
-            // Remove stale definitions with matching semanticSpec so body updates take effect
-            const newSpecs = new Set(result.customBlockSpecs.map(s => s.semanticSpec));
-            stage.globalBlocks = (stage.globalBlocks || []).filter(
-                d => !d || typeof d.blockSpec !== 'function' || !newSpecs.has(d.blockSpec())
-            );
-            ide.serializer.loadBlocks(result.blocksXML, stage, true);
-            stage.globalBlocks.forEach(def => {
-                if (def && !def.receiver) {
-                    def.receiver = stage;
-                }
-            });
+            installGlobalBlocksXML(result.blocksXML);
+        }
+
+        // SnapSerializer.loadBlocks() resets `serializer.scene = new Scene()` (whose `.stage`
+        // is a fresh empty StageMorph), and `SpriteMorph.prototype.synchScriptsFrom` only sets
+        // `scene.stage` if `!this.scene.stage`. Bind `serializer.scene` to the live `stage`
+        // so `<custom-block>` references resolve against `stage.globalBlocks`.
+        if (ide.serializer && stage) {
+            if (typeof Scene === 'function') {
+                ide.serializer.scene = new Scene(stage);
+            } else if (ide.scene) {
+                ide.serializer.scene = ide.scene;
+            }
+            if (ide.serializer.scene) {
+                ide.serializer.scene.stage = stage;
+                ide.serializer.scene.targetStage = stage;
+            }
         }
 
         // Synchronize sprite scripts!

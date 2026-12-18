@@ -193,6 +193,41 @@ if (typeof modules !== 'undefined') {
         }
         providersRegistered = true;
 
+        // Define WCAG 2.1 AA contrast-compliant themes (vanilla Monaco vs-dark
+        // uses #608b4e for comments, which is 4.2:1 < 4.5:1 on #1e1e1e).
+        if (monaco.editor && typeof monaco.editor.defineTheme === 'function') {
+            monaco.editor.defineTheme('snap-py-dark', {
+                base: 'vs-dark',
+                inherit: true,
+                rules: [
+                    { token: 'comment', foreground: '85b872' },
+                    { token: 'comment.python', foreground: '85b872' }
+                ],
+                colors: {
+                    'editor.background': '#1e1e1e',
+                    'editorLineNumber.foreground': '#9da5b4',
+                    'editorLineNumber.activeForeground': '#f3f3f3'
+                }
+            });
+            monaco.editor.defineTheme('snap-py-light', {
+                base: 'vs',
+                inherit: true,
+                rules: [
+                    { token: 'comment', foreground: '006600' },
+                    { token: 'comment.python', foreground: '006600' },
+                    { token: 'keyword', foreground: '0000b3' },
+                    { token: 'keyword.python', foreground: '0000b3' },
+                    { token: 'number', foreground: '075e3b' },
+                    { token: 'string', foreground: '9e1c1c' }
+                ],
+                colors: {
+                    'editor.background': '#ffffff',
+                    'editorLineNumber.foreground': '#555555',
+                    'editorLineNumber.activeForeground': '#1a1a1a'
+                }
+            });
+        }
+
         monaco.languages.registerCompletionItemProvider('python', {
             triggerCharacters: ['.', '@'],
             provideCompletionItems(model, position) {
@@ -295,12 +330,12 @@ if (typeof modules !== 'undefined') {
 
     function monacoThemeFor(themeName) {
         if (themeName === 'light') {
-            return 'vs';
+            return 'snap-py-light';
         }
         if (themeName === 'hc') {
             return 'hc-black';
         }
-        return 'vs-dark';
+        return 'snap-py-dark';
     }
 
     async function createCodeEditor(mountEl, options) {

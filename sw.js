@@ -183,6 +183,7 @@ var snapVersion = '12.3.6-a11y.4',
         'libraries/pixel_module.xml',
         'libraries/plot_bars_module.xml',
         'libraries/presentations_module.xml',
+        'libraries/python_module.xml',
         'libraries/replace_letters_module.xml',
 
         // Snap4Arduino

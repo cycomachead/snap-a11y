@@ -101,26 +101,28 @@ function monacoEditor (monaco, container, options) {
         theme: 'vs'
     });
     const model = editor.getModel();
+    // Python files use \n everywhere (Monaco defaults to \r\n on Windows)
+    model.setEOL(monaco.editor.EndOfLineSequence.LF);
     let silent = false;
 
     const adapter = {
         kind: 'monaco',
         monaco,
         editor,
-        getValue: () => model.getValue(),
+        getValue: () => model.getValue(monaco.editor.EndOfLinePreference.LF),
         setValue (text) {
-            if (text === model.getValue()) {return; }
+            if (text === adapter.getValue()) {return; }
             const position = editor.getPosition();
             silent = true;
             try {
-                // an undoable edit, so Ctrl+Z gets back what was there
-                editor.pushUndoStop();
-                editor.executeEdits('snap-sync', [{
+                // a raw, undoable model edit (Ctrl+Z gets back what was
+                // there); editor-level edits would apply auto-indentation
+                model.pushStackElement();
+                model.pushEditOperations([], [{
                     range: model.getFullModelRange(),
-                    text,
-                    forceMoveMarkers: true
-                }]);
-                editor.pushUndoStop();
+                    text
+                }], () => null);
+                model.pushStackElement();
                 if (position) {editor.setPosition(position); }
             } finally {
                 silent = false;

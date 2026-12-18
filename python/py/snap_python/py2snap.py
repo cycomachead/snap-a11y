@@ -350,8 +350,11 @@ class _Translator:
             hat = Block(selector, [cond])
         self.block_count += 1
         self.in_function = None
-        self.scope_locals = set()
+        # script variables may hold rings, so calling them is "call"
+        self.scope_locals = set(_assigned_names(node.body,
+                                                skip_loop_vars=True))
         body = self._with_script_variables(node.body, set(), globals_)
+        self.scope_locals = set()
         return Script([hat] + body)
 
     def _with_script_variables(self, body, params, globals_):

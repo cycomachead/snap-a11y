@@ -64,8 +64,8 @@ class PythonMode {
     // -- startup ---------------------------------------------------------------
 
     async start () {
-        const {ide, world} = embedSnap($('snap-container'), {},
-            $('blocks-region'));
+        const {ide, world} = embedSnap($('snap-container'),
+            {preserveTitle: true}, $('blocks-region'));
         this.ide = ide;
         this.world = world;
         this.announce('Loading Snap!…');
@@ -121,6 +121,14 @@ class PythonMode {
             this.fatal(error);
             return;
         }
+        // safety net for edits that bypass recordUnsavedChanges (e.g.
+        // importing scripts): compare the current sprite's fingerprint
+        setInterval(() => {
+            if (this.autoSync && !this.textDirty && !this.blockTimer &&
+                    document.visibilityState === 'visible') {
+                this.maybeSyncBlocksToText();
+            }
+        }, 2000);
         document.body.dataset.ready = 'true';
         await this.openSpriteModule(ide.currentSprite, {announce: false});
         this.announce('Ready. Python ' + (this.languageService.pythonVersion ||
@@ -143,8 +151,14 @@ class PythonMode {
             origFireKey = StageMorph.prototype.fireKeyEvent,
             origInteraction = SpriteMorph.prototype.receiveUserInteraction,
             origStageInteraction = StageMorph.prototype.receiveUserInteraction,
-            origLog = Process.prototype.log;
+            origLog = Process.prototype.log,
+            origSetName = IDE_Morph.prototype.setProjectName;
 
+        IDE_Morph.prototype.setProjectName = function () {
+            const result = origSetName.apply(this, arguments);
+            if (this === ide) {mode.updateTitle(); }
+            return result;
+        };
         IDE_Morph.prototype.recordUnsavedChanges = function (spriteName) {
             const result = origRecord.apply(this, arguments);
             if (this === ide && !mode.suspendBlockEvents) {
@@ -231,8 +245,15 @@ class PythonMode {
 
     // -- files -----------------------------------------------------------------
 
+    updateTitle () {
+        const name = this.ide.getProjectName();
+        document.title = (name ? name + ' – ' : '') +
+            'Snap! Python mode (prototype)';
+    }
+
     loadFilesFromScene () {
         const scene = this.ide.scene;
+        this.updateTitle();
         this.files = new Map();
         this.applied = new Map();
         SnapPython.filesOf(scene).forEach(file => {
@@ -275,7 +296,7 @@ class PythonMode {
                 file.text = DEFAULT_SOURCE;
                 file.hash = null;
                 this.showFile(file.name);
-                await this.syncTextToBlocks({announce: false});
+                await this.syncTextToBlocks({announce: false, force: true});
             } else {
                 file.text = await this.blocksToText(sprite);
                 file.hash = fp;
@@ -493,7 +514,10 @@ class PythonMode {
     async doSyncTextToBlocks (options) {
         const file = this.currentFile(),
             sprite = this.currentSprite();
+        clearTimeout(this.textTimer);
+        this.textTimer = null;
         if (!file || !sprite) {return; }
+        if (!this.textDirty && !options.force) {return; } // nothing new
         const source = this.editor.getValue(),
             result = await this.languageService.toBlocks(
                 source, translationContext(this.ide, sprite));
@@ -538,8 +562,10 @@ class PythonMode {
 
     blocksChanged (spriteName) {
         clearTimeout(this.blockTimer);
-        this.blockTimer = setTimeout(() => this.maybeSyncBlocksToText(),
-            BLOCK_SYNC_DELAY);
+        this.blockTimer = setTimeout(() => {
+            this.blockTimer = null;
+            this.maybeSyncBlocksToText();
+        }, BLOCK_SYNC_DELAY);
     }
 
     async maybeSyncBlocksToText (force = false) {
@@ -752,7 +778,7 @@ class PythonMode {
                     this.current + ' is a plain module.', true);
                 return;
             }
-            this.syncTextToBlocks();
+            this.syncTextToBlocks({force: true});
         });
         $('to-python-button').addEventListener('click',
             () => this.maybeSyncBlocksToText(true));

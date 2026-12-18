@@ -40,7 +40,7 @@
 */
 
 /*global modules, Scene, SnapSerializer, IDE_Morph, MenuMorph, SnapExtensions,
-List, XML_Element, localize, isNil, Process, sessionStorage, window,
+List, XML_Element, localize, isNil, Process, localStorage, window,
 location, detect*/
 
 /*jshint esversion: 11*/
@@ -54,7 +54,10 @@ var SnapPython = {
     pageURL: 'python.html',
     workerBase: 'python/worker/',
     runtimeProvider: null, // python.html installs its runtime here
-    _runtime: null
+    _runtime: null,
+    // remember now: Snap! rewrites the URL hash while it starts up
+    pendingHandOff: typeof location !== 'undefined' &&
+        location.hash === '#python-handoff'
 };
 
 // Python files in scenes /////////////////////////////////////////////////
@@ -124,9 +127,12 @@ SnapPython.filesFromXML = function (element) {
 // handing projects between snap.html and python.html /////////////////////
 
 SnapPython.handOff = function (ide, url) {
-    // store the current project for the other page and go there
+    // store the current project for the other page and go there.
+    // (localStorage, not sessionStorage: python.html is cross-origin
+    // isolated, and switching browsing-context groups may not carry
+    // sessionStorage along. The entry is removed as soon as it is read.)
     try {
-        sessionStorage.setItem(SnapPython.handoffKey, ide.getProjectXML());
+        localStorage.setItem(SnapPython.handoffKey, ide.getProjectXML());
     } catch (err) {
         ide.inform('Python mode', 'Could not hand the project over:\n' + err);
         return;
@@ -138,9 +144,10 @@ SnapPython.handOff = function (ide, url) {
 SnapPython.takeHandOff = function (ide) {
     // answer true if a handed-over project was opened
     var xml;
-    if (location.hash !== '#python-handoff') {return false; }
-    xml = sessionStorage.getItem(SnapPython.handoffKey);
-    sessionStorage.removeItem(SnapPython.handoffKey);
+    if (!SnapPython.pendingHandOff) {return false; }
+    SnapPython.pendingHandOff = false;
+    xml = localStorage.getItem(SnapPython.handoffKey);
+    localStorage.removeItem(SnapPython.handoffKey);
     if (window.history && window.history.replaceState) {
         window.history.replaceState(null, '', location.pathname);
     }
@@ -167,7 +174,7 @@ SnapPython.takeHandOff = function (ide) {
                 }
                 SnapPython.takeHandOff(this);
             };
-        if (location.hash === '#python-handoff') {
+        if (SnapPython.pendingHandOff) {
             setTimeout(check, 0);
         }
         return result;

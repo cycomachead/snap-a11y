@@ -26,7 +26,7 @@ import _snap_bridge as bridge
 import snap
 import turtle
 
-PROJECT = '/home/pyodide/project'
+PROJECT = os.environ.get('SNAP_PYTHON_PROJECT', '/home/pyodide/project')
 
 _namespace = {'__name__': '__main__', '__builtins__': __builtins__}
 _main_module = None
@@ -74,9 +74,13 @@ def _write_files(files):
         with open(path, 'w') as f:
             f.write(text)
         if name.endswith('.py'):
-            _user_modules.add(name[:-3].replace('/', '.'))
-    if PROJECT not in sys.path:
-        sys.path.insert(1, PROJECT)
+            module = name[:-3].replace('/', '.')
+            _user_modules.add(module)
+            sys.modules.pop(module, None)  # project files shadow the rest
+    # like `python3 main.py`: the program's directory comes first
+    if PROJECT in sys.path:
+        sys.path.remove(PROJECT)
+    sys.path.insert(0, PROJECT)
     os.chdir(PROJECT)
 
 

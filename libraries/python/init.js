@@ -112,7 +112,10 @@
             '../codepane/monaco.js',
             '../codepane/pane.js',
             '../codepane/project.js',
-            'python.js'
+            'blockmap.js',
+            'generate.js',
+            'python.js',
+            'highlight.js'
         ]
     };
 

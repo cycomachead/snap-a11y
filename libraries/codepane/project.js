@@ -262,6 +262,8 @@
             }
             state.generated = result.text;
             state.map = result.map || [];
+            state.mapText = result.text; // the text the map describes
+            state.items = result.items || [];
         });
         // forget documents that no longer exist
         Array.from(this.states.keys()).forEach(id => {
@@ -395,7 +397,11 @@
                 if (language.generate) {
                     generated = language.generate(target, this.ide);
                     state.generated = generated.text;
+                    // the parser's own map describes the user's text; the
+                    // generator's describes the text it would write
                     state.map = result.map || generated.map || [];
+                    state.mapText = result.map ? text : generated.text;
+                    state.items = generated.items || [];
                 }
                 pane.setStatus(tr('Blocks are up to date'), 'ok');
                 this.changed();

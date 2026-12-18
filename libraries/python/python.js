@@ -61,7 +61,12 @@ localize*/
         fileExtensions: ['.py', '.pyw'],
         editorLanguage: 'python',
         prompt: '>>> ',
-        continuationPrompt: '... '
+        continuationPrompt: '... ',
+
+        // blocks -> text (generate.js)
+        generate: function (target, ide) {
+            return SnapPython.generate(target, ide);
+        }
     });
 
     // the settings menu //////////////////////////////////////////////////

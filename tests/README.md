@@ -14,6 +14,9 @@ automated — instead these tests verify the layers that determine them:
 - **Accessibility tree** — full Chromium AX-tree dumps over CDP and
   Playwright ARIA snapshots (`60-aria-snapshot`, `helpers/snap.js`).
 - **WCAG rules** — axe-core scans (`70-axe`).
+- **The Python code pane** — a DOM panel next to the canvas
+  (`docs/python/`): layout, semantics, keyboard, axe (`90`–`9x`,
+  `helpers/python.js`).
 
 ## Running
 
@@ -26,6 +29,10 @@ npm test                          # starts a local server automatically
 
 The config serves the repository root with `python3 -m http.server` and
 blocks Snap!'s service worker so the working tree is always what's tested.
+The Python code pane's third-party components (Pyodide, Monaco) are
+`devDependencies` and are loaded from `tests/node_modules`, so a test run
+needs no network once `npm install` has finished. GitHub Actions runs the
+same command (`.github/workflows/tests.yml`).
 `loadSnap` also dismisses the "CAUTION! Development Version" dialog that
 dev builds open at startup (pass `{ keepNag: true }` to keep it).
 
@@ -53,6 +60,8 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/90-python-pane.spec.js` | passing | the Python code pane (`libraries/codepane`, `libraries/python`): the three ways in, `snap.html` untouched, docking geometry, document tabs |
+| `specs/91-python-a11y.spec.js` | passing | accessibility of the pane: axe in both themes, roles and names, toolbar / tabs / separators / F6 with the keyboard, coexistence with Snap!'s own a11y layer |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

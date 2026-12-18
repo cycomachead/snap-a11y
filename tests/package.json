@@ -2,7 +2,7 @@
   "name": "snap-a11y-tests",
   "version": "0.1.0",
   "private": true,
-  "description": "Accessibility test harness for Snap! (roles, labels, focus, accessibility tree)",
+  "description": "Test harness for Snap! accessibility and the Python code pane (roles, labels, focus, accessibility tree, axe)",
   "type": "commonjs",
   "scripts": {
     "test": "playwright test",
@@ -11,6 +11,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@playwright/test": "^1.62.1"
+    "@playwright/test": "^1.62.1",
+    "monaco-editor": "0.58.0",
+    "pyodide": "314.0.8"
   }
 }

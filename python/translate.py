@@ -7,7 +7,20 @@ MOTION = {'forward': 'forward', 'right': 'turn', 'left': 'turnLeft',
 METHODS = {value: key for key, value in MOTION.items()}
 
 
+OPERATORS = {
+    ast.Add: ('reportVariadicSum', '+'), ast.Sub: ('reportDifference', '-'),
+    ast.Mult: ('reportVariadicProduct', '*'), ast.Div: ('reportQuotient', '/'),
+    ast.Lt: ('reportVariadicLessThan', '<'), ast.Gt: ('reportVariadicGreaterThan', '>'),
+    ast.Eq: ('reportVariadicEquals', '==')
+}
+SYMBOLS = dict(OPERATORS.values())
+
+
 def expression(node):
+    if isinstance(node, ast.BinOp) and type(node.op) in OPERATORS:
+        return [OPERATORS[type(node.op)][0], expression(node.left), expression(node.right)]
+    if isinstance(node, ast.Compare) and len(node.ops) == 1 and type(node.ops[0]) in OPERATORS:
+        return [OPERATORS[type(node.ops[0])][0], expression(node.left), expression(node.comparators[0])]
     if isinstance(node, ast.Lambda):
         return ['pyLambda', ast.unparse(node.args), ast.unparse(node.body)]
     if isinstance(node, ast.ListComp):
@@ -47,7 +60,9 @@ def statement(node):
             return ['doRepeat', iterator[6:-1], body]
         return ['pyFor', ast.unparse(node.target), iterator, body]
     if isinstance(node, ast.If) and not node.orelse:
-        return ['pyIf', expression(node.test), [statement(item) for item in node.body]]
+        condition = expression(node.test)
+        native = isinstance(condition, list) and condition[0] in SYMBOLS and isinstance(node.test, ast.Compare)
+        return ['doIf' if native else 'pyIf', condition, [statement(item) for item in node.body]]
     # Include decorators, which ast.get_source_segment(FunctionDef) omits.
     return ['pyCode', ast.unparse(node)]
 
@@ -68,6 +83,7 @@ def event(node):
 
 
 def to_blocks(source):
+    compile(source, "<editor>", "exec")
     lines = source.splitlines()
     stacks, stack = [], []
     end = 0
@@ -106,11 +122,16 @@ def render(block):
     if isinstance(block, str):
         return block
     selector, *args = block
+    if selector in SYMBOLS:
+        if len(args) < 2:
+            raise ValueError('An operator needs at least two inputs')
+        separator = f' {SYMBOLS[selector]} '
+        return '(' + separator.join(render(arg) for arg in args) + ')'
     if selector in METHODS:
         return f"turtle.{METHODS[selector]}({render(args[0]) if args else ''})"
     if selector in ('bubble', 'doBroadcast'):
         method = 'say' if selector == 'bubble' else 'broadcast'
-        return f"snap.{method}({args[0]!r})"
+        return f"snap.{method}({render(args[0]) if isinstance(args[0], list) else repr(args[0])})"
     if selector == 'pyCode':
         return args[0]
     if selector == 'pyPrint':
@@ -123,7 +144,7 @@ def render(block):
         return f'[{args[0]} {args[1]}]'
     if selector == 'pyMove':
         return f'turtle.{args[0]}({render(args[1])})'
-    if selector in ('doRepeat', 'pyFor', 'pyIf'):
+    if selector in ('doRepeat', 'pyFor', 'pyIf', 'doIf'):
         if selector == 'doRepeat':
             header = f'for _ in range({render(args[0])})'
         elif selector == 'pyFor':

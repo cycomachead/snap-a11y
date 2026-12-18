@@ -12,7 +12,10 @@ const specs = {
 };
 const native = {
     receiveGo: 0, receiveMessage: 1, doBroadcast: 1, bubble: 1,
-    forward: 1, turn: 1, turnLeft: 1, down: 0, up: 0, clear: 0, doRepeat: 2
+    forward: 1, turn: 1, turnLeft: 1, down: 0, up: 0, clear: 0, doRepeat: 2,
+    reportDifference: 2, reportQuotient: 2, reportVariadicSum: 1,
+    reportVariadicProduct: 1, reportVariadicLessThan: 1,
+    reportVariadicGreaterThan: 1, reportVariadicEquals: 1, doIf: 2
 };
 
 export function connect(win, sendEvent, transfer) {
@@ -59,15 +62,30 @@ export function connect(win, sendEvent, transfer) {
         }
     }
     listen();
+    // A stack containing Python syntax must run in CPython. Don't also
+    // launch it as a native Snap! process when its ordinary hat fires.
+    for (const prototype of [proto, win.StageMorph.prototype]) {
+        const hats = prototype.allHatBlocksFor;
+        prototype.allHatBlocksFor = function (message) {
+            return hats.call(this, message).filter(hat =>
+                !hat.allChildren().some(item => Object.hasOwn(specs, item.selector)));
+        };
+    }
+    const greenFlag = win.StageMorph.prototype.fireGreenFlagEvent;
+    win.StageMorph.prototype.fireGreenFlagEvent = function () {
+        sendEvent('green flag');
+        return greenFlag.call(this);
+    };
 
     function build([selector, ...args]) {
         const block = proto.blockForSelector(selector, true);
-        const inputs = block.inputs();
+        const multi = selector.startsWith('reportVariadic') && block.inputs()[0];
+        const inputs = multi ? multi.inputs() : block.inputs();
         args.forEach((value, index) => {
             const slot = inputs[index];
             if (typeof value === 'string') slot.setContents(value);
             else if (Array.isArray(value[0])) slot.nestedBlock(stack(value));
-            else block.replaceInput(slot, build(value));
+            else (multi || block).replaceInput(slot, build(value));
         });
         return block;
     }
@@ -87,18 +105,23 @@ export function connect(win, sendEvent, transfer) {
             throw Error('Unsupported block: ' + key);
         }
         const slots = block.inputs();
+        if (key.startsWith('reportVariadic')) {
+            return [key, ...slots[0].inputs().map(readInput)];
+        }
         const count = native[key] ?? slots.length;
         if (slots.length > count && slots[count].inputs().length) {
-            throw Error('Message payloads and targeted broadcasts are unsupported');
+            throw Error('Unsupported optional inputs on ' + key);
         }
-        const values = slots.slice(0, count).map(slot => {
-            if (slot instanceof win.ReporterBlockMorph) return read(slot);
-            if (slot instanceof win.CommandSlotMorph) return readStack(slot.nestedBlock());
-            const value = slot.evaluate();
-            if (Array.isArray(value)) throw Error('Choose a literal message');
-            return String(value);
-        });
-        return [key, ...values];
+        return [key, ...slots.slice(0, count).map(readInput)];
+    }
+
+    function readInput(slot) {
+        if (slot instanceof win.ReporterBlockMorph) return read(slot);
+        if (slot instanceof win.CommandSlotMorph) return readStack(slot.nestedBlock());
+        const value = slot.evaluate();
+        if (Array.isArray(value)) throw Error('Choose a literal message');
+        if (typeof value === 'boolean') return value ? 'True' : 'False';
+        return String(value);
     }
 
     function readStack(block) {

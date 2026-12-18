@@ -56,7 +56,8 @@ get('blocks').onclick = () => transfer('blocks');
 get('source').onclick = () => transfer('source');
 
 function log(text) {
-    output.textContent = (output.textContent + text + '\n').slice(-50000);
+    output.append(document.createTextNode(text + '\n'));
+    while (output.childNodes.length > 500) output.firstChild.remove();
     output.scrollTop = output.scrollHeight;
 }
 

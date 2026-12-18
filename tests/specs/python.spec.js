@@ -81,6 +81,10 @@ def on_message():
     await execute(page, 'run');
     await expect(page.locator('#output')).toContainText('42');
     await page.click('#clear');
+    await page.frames()[1].evaluate(() => world.children.find(child => child instanceof IDE_Morph).runScripts());
+    await expect(page.locator('#output')).toContainText('42');
+    await expect(page.locator('#status')).toHaveText('Ready');
+    await page.click('#clear');
     await page.frames()[1].evaluate(() => world.children.find(child => child instanceof IDE_Morph).broadcast('hello'));
     await expect(page.locator('#output')).toContainText('42');
 });
@@ -114,4 +118,21 @@ test('diagnostics preserve blocks and reset recovers from an infinite loop', asy
     await page.click('#run');
     await page.click('#reset');
     await expect(page.locator('#status')).toHaveText('Ready', {timeout: 15000});
+});
+
+test('native comparisons and arithmetic round-trip and unsupported blocks preserve text', async ({page}) => {
+    await page.fill('#editor', 'x = (3 + 2) * 4\nif x > 10:\n    print(x - 2)');
+    await execute(page, 'blocks');
+    await execute(page, 'source');
+    await execute(page, 'run');
+    await expect(page.locator('#output')).toContainText('18');
+    const text = await page.locator('#editor').inputValue();
+    await page.frames()[1].evaluate(() => {
+        const ide = world.children.find(child => child instanceof IDE_Morph);
+        const sprite = ide.currentSprite;
+        sprite.scripts.add(sprite.blockForSelector('doForever'));
+    });
+    await page.click('#source');
+    await expect(page.locator('#output')).toContainText('Unsupported block');
+    await expect(page.locator('#editor')).toHaveValue(text);
 });

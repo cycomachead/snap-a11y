@@ -18,6 +18,7 @@ automated — instead these tests verify the layers that determine them:
 ## Running
 
 ```sh
+npm ci --prefix python            # local Pyodide runtime for python.spec.js
 cd tests
 npm install
 npx playwright install chromium   # one-time browser download
@@ -53,6 +54,7 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/python.spec.js` | passing | Python editor, worker, Snap! transfers, turtle, files, events, keyboard and axe |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

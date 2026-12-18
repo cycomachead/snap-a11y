@@ -11,6 +11,8 @@ inspired by Scratch
 written by Jens Mönig and Brian Harvey
 jens@moenig.org, bh@cs.berkeley.edu
 
+Try the [side-by-side Snap! and Python prototype](docs/python/index.md) with local browser execution.
+
 ## Snap<em>!</em> Community
 
 This repository contains the source code for Snap<em>!</em> IDE. If you have

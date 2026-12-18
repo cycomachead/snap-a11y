@@ -72,7 +72,7 @@
 // Global settings ////////////////////////////////////////////////////////
 
 if (typeof modules !== 'undefined') {
-    modules.accessibility = '2026-08-15';
+    modules.accessibility = '2026-12-18';
 }
 
 // monotonic id source for elements that need a stable DOM id (e.g. menu items
@@ -861,6 +861,11 @@ WorldMorph.prototype.handleA11yKeydown = function (event) {
     this.lastInputWasKeyboard = true;
     if (!this.accessibilityEnabled) {return; }
 
+    // when the world is embedded in a larger page (e.g. python.html, which
+    // puts a text editor next to Snap!), keys typed into the page's own
+    // widgets are none of our business
+    if (!this.a11yOwnsKeyEvent(event)) {return; }
+
     // while editing text, defer to the textarea / CursorMorph path - but ONLY
     // while the hidden textarea actually holds focus; once focus has moved to a
     // real a11y element, navigation keys belong to that element.
@@ -958,6 +963,20 @@ WorldMorph.prototype.handleA11yKeydown = function (event) {
         this.activateAccessible(focused, event);
         event.preventDefault();
     }
+};
+
+WorldMorph.prototype.a11yOwnsKeyEvent = function (event) {
+    // answer whether a keydown is aimed at this world: its canvas, its hidden
+    // keyboard textarea, its parallel DOM, or nothing in particular (body).
+    // Elements that belong to the host page are left alone.
+    var target = event && event.target;
+    if (!target || target === document.body ||
+            target === document.documentElement || target === document) {
+        return true;
+    }
+    return target === this.worldCanvas ||
+        target === this.keyboardHandler ||
+        !!(this.a11yRoot && this.a11yRoot.contains(target));
 };
 
 // --- the focus-visible ring ---------------------------------------------

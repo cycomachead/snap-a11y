@@ -77,6 +77,14 @@ colouring, no inline diagnostics).
 documented escape: `Esc` then `Tab` / `Shift+Tab` leaves the editor; `F6`
 cycles between Snap<em>!</em> and the pane's regions.
 
+**Amended in step 2.** Monaco's *AMD* build is used, not the ESM build: the
+ESM build imports CSS files and consists of several hundred modules, so it
+needs a bundler, and this repository has no build step. The AMD loader's
+global `define.amd` flag is removed after loading so UMD libraries loaded
+later by other Snap<em>!</em> extensions still create their globals. One
+Monaco model is shared by all documents (same interface as the text area);
+the price is that undo history does not survive switching tabs.
+
 ## D4 — Pyodide (CPython compiled to WebAssembly) on the main thread
 
 **Context.** "As much of the stdlib as possible in the browser", "Python

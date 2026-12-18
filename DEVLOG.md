@@ -30,6 +30,17 @@
 * CI: .github/workflows/tests.yml runs the whole suite
 * sw.js: precache list extended, cache version 12.3.6-a11y.3
 
+### 2026-12-18 — Snap! + Python side by side, step 2: Monaco
+* new libraries/codepane/monaco.js: the Monaco editor behind the pane's
+  editor interface, loaded lazily from a pinned URL (AMD build, no build
+  step), falling back to the plain text area when it cannot be loaded
+* same keyboard contract in both editors: Tab indents, Escape then
+  Tab / Shift+Tab leaves, F6 cycles the areas; Monaco's own Ctrl+M, F8 and
+  Alt+F1 are listed in the keyboard help
+* LF line endings are enforced (Monaco defaults to CRLF on Windows), the
+  AMD "define.amd" flag is removed after loading
+* tests: tests/specs/92-python-editor.spec.js
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

@@ -62,6 +62,7 @@ npm run report                    # open the HTML report
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
 | `specs/90-python-pane.spec.js` | passing | the Python code pane (`libraries/codepane`, `libraries/python`): the three ways in, `snap.html` untouched, docking geometry, document tabs |
 | `specs/91-python-a11y.spec.js` | passing | accessibility of the pane: axe in both themes, roles and names, toolbar / tabs / separators / F6 with the keyboard, coexistence with Snap!'s own a11y layer |
+| `specs/92-python-editor.spec.js` | passing | the Monaco editor in the pane: name / description, typing, undo, Tab / Escape contract, markers, themes, axe, fallback to the text area |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

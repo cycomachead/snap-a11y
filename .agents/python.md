@@ -37,6 +37,19 @@ only the hard-won, non-obvious part.
   sprites are new objects afterwards. Never keep sprite references in the
   pane; look them up by name (`project.targetFor`).
 
+- **morphic.js replaces the global `Node`.** `Node.DOCUMENT_POSITION_*`,
+  `Node.ELEMENT_NODE` etc. are `undefined`; read DOM constants from an
+  element (`el.DOCUMENT_POSITION_FOLLOWING`).
+
+## Monaco
+
+- Its accessible text box is a 1 px `div.native-edit-context`
+  (`role=textbox`). Assert names / descriptions on it, but click
+  `.cp-editor-host` in tests.
+- It defaults to CRLF under a Windows user agent (Playwright's Desktop
+  Chrome profile!). `monaco.js` forces LF; never call `model.getValue()`
+  directly, use `editor.getValue()`.
+
 ## axe
 
 - Scan `#codepane` for the pane; a whole-page scan must filter the known

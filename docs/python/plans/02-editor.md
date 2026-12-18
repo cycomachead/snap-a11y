@@ -1,6 +1,6 @@
 # Plan 02 — The editor: Monaco, with the text area as fallback
 
-*Status: planned.* Requirements touched: R3 (a fully accessible text IDE).
+*Status: done.* Requirements touched: R3 (a fully accessible text IDE).
 
 ## Why now
 
@@ -64,3 +64,31 @@ tested against the component users will actually have.
 Language intelligence beyond syntax colouring (completion of the `snap`
 API, hovers) — possible later through Monaco's provider API, not needed for
 the prototype.
+
+## Outcome
+
+`libraries/codepane/monaco.js` implements the interface; `editor.js` gained
+`setValue(text, {reset})` and `leave(host, backwards)`;
+`tests/specs/92-python-editor.spec.js` has 16 tests. Verified by hand that
+the default configuration loads Monaco from the pinned jsDelivr URL
+(≈ 1.4 s, workers included) as well as from `tests/node_modules`.
+
+Things worth knowing:
+
+* **Line endings.** Monaco defaults to CRLF when the user agent says
+  Windows (which is what Playwright's "Desktop Chrome" profile says, so the
+  suite caught it). Every character offset in the pane — the cursor, the
+  block ⇄ text ranges of step 3 — counts a line break as one character, so
+  the model is forced to LF and `getValue()` always answers LF text.
+* **Morphic replaces the global `Node`.** `Node.DOCUMENT_POSITION_FOLLOWING`
+  is `undefined` in a Snap! page; DOM constants have to be read from an
+  element instance. (Cost one debugging session; noted in `.agents`.)
+* **Monaco's text box is a 1 px element** (it uses the browser's
+  EditContext): it carries our name and description and is what assistive
+  technology focuses, but pointer tests have to click the editor surface.
+* **axe:** no violations in the pane with Monaco, dark and bright, with and
+  without focus, with markers.
+* **Suggestions are off by default** (`quickSuggestions: false`): pop-ups
+  on every keystroke are noisy for screen-reader users and of little use
+  without language intelligence. `Ctrl+Space` still offers the words of the
+  document.

@@ -42,4 +42,18 @@ State is tracked in Python, so queries never wait for the stage.
 
 ## Status
 
-_Not started._
+Implemented: `python/bridge.js`, `python/py/snap.py`, `python/py/turtle.py`.
+
+Notes from implementation:
+
+* A block is run for Python by replacing its inputs with variable getters
+  bound to a private frame (any Snap! value can be passed) and starting a
+  real `Process`; errors are caught by overriding `handleError` on that
+  process.
+* Key and click events are routed to Python *instead of* the hat blocks
+  while a Python program that subscribed to them runs, because the two
+  programs are translations of each other.
+* Broadcasts stay inside Python; clones made by blocks do not reach
+  Python (see limitations).
+* Task-local state (current sprite, warp depth) is saved and restored
+  around every stack switch.

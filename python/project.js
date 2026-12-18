@@ -178,13 +178,26 @@
         // import a .py file as a text variable; hand those to the editor
         var project = this,
             ide = this.app.ide,
-            droppedText = ide.droppedText;
+            droppedText = ide.droppedText,
+            droppedBinary = ide.droppedBinary;
         ide.droppedText = function (aString, name, fileType) {
             if (project.isTextFile(name) && !/^\s*</.test(aString)) {
                 project.app.importFiles([{name: name, text: aString}]);
                 return;
             }
             return droppedText.call(this, aString, name, fileType);
+        };
+        // ... and where the system does not report .py as a text type,
+        // Snap! treats the file as binary
+        ide.droppedBinary = function (anArrayBuffer, name) {
+            if (project.isTextFile(name)) {
+                project.app.importFiles([{
+                    name: name,
+                    text: new TextDecoder('utf-8').decode(anArrayBuffer)
+                }]);
+                return;
+            }
+            return droppedBinary.call(this, anArrayBuffer, name);
         };
     };
 

@@ -2,6 +2,29 @@
 
 ## in development:
 
+### 2026-12-18 - Snap! + Python side-by-side prototype
+* new page python.html: the unmodified Snap! IDE next to an accessible
+  Python editor (Monaco) and console; three views (side by side, Python
+  only with the stage, blocks only). Nothing in src/ changed
+* Python is CPython (Pyodide) in a module web worker: standard library,
+  real tracebacks, input(), an interactive prompt, multi-file projects,
+  two-stage stop. Blocking calls use WebAssembly stack switching (JSPI)
+* blocks <-> Python translation both ways with live sync, one linked
+  file per sprite: hats as decorated functions, loops, operators, lists,
+  rings as lambdas / comprehensions, custom blocks as defs. Python without
+  a blocks counterpart is kept verbatim in "Python" blocks that run
+  through the same interpreter (extension primitives py_run / py_eval)
+* `from snap import *` drives sprites (any block can be called), with
+  Snap!-like timing and interleaved event handlers; `import turtle` draws
+  on the Snap! stage
+* Python files are stored inside the project (hidden global variable), so
+  the Snap!Cloud and every other way of saving carries them
+* tests: tests/specs/90-97 (shell, axe without an allowlist, runtime,
+  stage, translators, sync, persistence, docs); the suite now runs on
+  GitHub Actions (.github/workflows/tests.yml)
+* docs: docs/python/ (MyST pages for the manual, plans and decision
+  records, proposals for the extension interface)
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

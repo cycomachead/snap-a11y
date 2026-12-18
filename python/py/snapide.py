@@ -134,7 +134,7 @@ def request(kind, **payload):
     if not can_run_sync():
         raise RuntimeError(
             "this needs a browser that supports WebAssembly stack switching "
-            "(JSPI), for example a current Chrome, Edge or Firefox"
+            "(JSPI), for example a current Chrome or Edge"
         )
     reply = json.loads(blocking(host.request(kind, json.dumps(
         payload, default=_plain

@@ -626,7 +626,7 @@
     };
 
     app.stop = function () {
-        var wasBusy = this.runtime.isBusy();
+        var wasBusy = this.runtime.isBusy() || this.replBusy > 0;
         this.console.cancelInput();
         this.emit('stop');
         if (this.ide) {this.ide.stop(); }
@@ -662,7 +662,8 @@
     };
 
     app.onRuntimeState = function (state) {
-        var busy = state === 'running' || state === 'listening';
+        var busy = state === 'running' || state === 'listening' ||
+            this.replBusy > 0;
         $('stop-button').disabled = !busy;
         $('run-button').disabled = state === 'failed';
         document.body.dataset.python = state;
@@ -821,9 +822,19 @@
             input: $('console-input'),
             prompt: $('console-prompt')
         }, {
-            onLine: line => this.runtime.repl(line).then(result => {
-                this.console.setPrompt(result && result.more ? '...' : '>>>');
-            }),
+            onLine: line => {
+                // a line typed at the prompt can run for a long time too:
+                // keep Stop available until it is done
+                this.replBusy = (this.replBusy || 0) + 1;
+                this.onRuntimeState(this.runtime.state);
+                return this.runtime.repl(line).then(result => {
+                    this.replBusy -= 1;
+                    this.onRuntimeState(this.runtime.state);
+                    this.console.setPrompt(
+                        result && result.more ? '...' : '>>>'
+                    );
+                });
+            },
             onLocate: (file, line) => this.locate(file, line),
             isProjectFile: name => !!this.file(name)
         });
@@ -854,6 +865,11 @@
         });
         this.onRuntimeState('loading');
 
+        this.on('project-loaded', () => {
+            // the program that was running belonged to the old project
+            if (this.runtime.isBusy()) {this.runtime.stop(); }
+            this.console.cancelInput();
+        });
         this.project = SnapPython.Project ? new SnapPython.Project(this) : null;
         this.sync = SnapPython.Sync ? new SnapPython.Sync(this) : null;
         if (SnapPython.installBlocks) {SnapPython.installBlocks(this); }

@@ -258,6 +258,8 @@
                 clearTimeout(timer);
                 this.stopping = null;
                 this.currentRun = null;
+                // whoever waits for a run, a prompt line or a Python
+                // block gets {stopped: true}
                 this.abandon();
                 if (this.state !== 'loading') {this.setState('idle'); }
                 resolve();

@@ -35,8 +35,8 @@ Views (radio group in the toolbar, `?view=` in the URL, persisted):
   changes go to a separate `role="status"` region.
 * `F6` / `Shift+F6` cycles the panes; `Ctrl/Cmd+Enter` runs;
   `Ctrl/Cmd+.` stops. The editor does not trap Tab forever: Monaco's
-  `Ctrl+M` toggle is announced in the editor's label, and `Esc` then
-  `Tab` leaves.
+  `Ctrl+M` toggle is announced in the editor's label, and `F6` always
+  leaves.
 * Light, dark and high-contrast themes follow `prefers-color-scheme` /
   `prefers-contrast` / `forced-colors`; AA contrast in all three.
 * No axe violations (WCAG 2.1 A/AA + best-practice) in any view.
@@ -60,3 +60,10 @@ Notes from implementation:
   positioned in document coordinates, so no ancestor of the pane may be
   a positioned element.
 * If Monaco cannot be loaded the editor falls back to a `<textarea>`.
+* Snap!'s accessibility layer handles `keydown` for the whole document;
+  the page scopes it to the blocks pane (`app.scopeSnapKeys`), otherwise
+  keys typed in the editor would operate the focused morph.
+* The canvas is `tabindex="-1"` (it is `aria-hidden`); Tab starts at the
+  skip links.
+* Run / Stop are named "Run Python" / "Stop Python" for assistive
+  technology, since Snap! has its own Stop button.

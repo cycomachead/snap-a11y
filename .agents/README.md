@@ -9,6 +9,8 @@ session or a wrong assumption.
 - [`caching.md`](caching.md) — why your change "doesn't load": the
   `?version=` convention and the service worker cache. **Read this before
   editing anything in `src/`.**
+- [`python.md`](python.md) — the Snap! + Python page (`python.html`): where
+  things live and the traps found while building it.
 - [`testing.md`](testing.md) — the Playwright harness, its quirks, the
   executable-spec pattern, and the project fixtures.
 

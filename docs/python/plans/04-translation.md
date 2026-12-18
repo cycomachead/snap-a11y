@@ -48,4 +48,20 @@ stay callable from Python.
 
 ## Status
 
-_Not started._
+Implemented: `python/translate/*.js`, `python/sync.js`,
+`python/python-blocks.js`.
+
+Changes to the plan:
+
+* Edits on the Snap! side are noticed by polling `ide.version` instead of
+  wrapping `recordUnsavedChanges`: no patching at all.
+* Verbatim Python lives in two custom blocks (*Python*, *Python value*)
+  with a multi-line code slot, whose bodies call the extension
+  primitives; the caller's variables are found through
+  `Symbol.for('caller')`.
+* Neighbouring verbatim statements share one block, and a compound
+  statement with only Python inside is kept whole.
+* Scripts are emitted in scripting-area order (not hats first), so text
+  comes back in the order it was written.
+* `name = constant` lines at the top declare variables; a file remembers
+  which names the *user* declared separately from the values last shown.

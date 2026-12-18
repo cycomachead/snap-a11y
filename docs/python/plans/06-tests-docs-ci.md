@@ -32,4 +32,10 @@ API proposals, limitations. Screenshots are produced by
 
 ## Status
 
-_Not started._
+Implemented: `tests/specs/90`-`97`, `tests/helpers/python.js`,
+`tests/scripts/python-reference.js`, `tests/scripts/python-screenshots.js`,
+`.github/workflows/tests.yml`, `docs/python/*.md`, `docs/python/myst.yml`.
+
+* The axe spec has no allowlist.
+* `97-python-docs` fails when the generated function reference is stale
+  or a page links to something that does not exist.

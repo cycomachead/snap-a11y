@@ -39,4 +39,16 @@ Gaps to be written up as proposals in `docs/python/extension-api.md`:
 
 ## Status
 
-_Not started._
+Implemented: `python/project.js`, `python/python-blocks.js`,
+`docs/python/extension-api.md`.
+
+Changes to the plan:
+
+* The variable is only created once there is something to store (a plain
+  file, or text that differs from what the blocks generate), so merely
+  opening a project in `python.html` does not modify it.
+* `?py=<url>` opens a Python file (not `#open:`, which keeps its Snap!
+  meaning).
+* The list of API gaps grew to nine after implementation; the IDE is
+  created without a configuration dictionary because any option forces a
+  new project and clears the URL hash.

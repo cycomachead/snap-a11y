@@ -467,8 +467,7 @@
                 paletteDirty = true;
             }
             existing.forEach(entry => {
-                var owner = entry.scope === 'sprite' ? sprite : stage,
-                    list = entry.scope === 'sprite' ? sprite.customBlocks :
+                var list = entry.scope === 'sprite' ? sprite.customBlocks :
                         stage.globalBlocks,
                     index = list.indexOf(entry.def);
                 if (wanted.has(entry.spec) || index < 0) {return; }
@@ -476,7 +475,6 @@
                 ide.sprites.asArray().concat([stage]).forEach(each =>
                     each.deleteAllBlockInstances(entry.def)
                 );
-                nop(owner);
                 paletteDirty = true;
             });
 

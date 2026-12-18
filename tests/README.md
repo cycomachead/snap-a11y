@@ -64,3 +64,23 @@ reminder to promote the corresponding specs.
 
 Keep contract changes in this order: `docs/ACCESSIBILITY.md` first, specs
 second, implementation third.
+
+## Snap! + Python (`python.html`)
+
+Specs `90`-`97` cover the side-by-side page (see `docs/python/`):
+
+| Spec | What it checks |
+|---|---|
+| `90-python-shell` | landmarks, views, splitters, focus order, F6, file tabs |
+| `91-python-axe` | axe-core in every view and state, no allowlist |
+| `92-python-runtime` | output, real tracebacks, stdlib, `input()`, prompt, stop |
+| `93-python-stage` | the `snap` module, timing, events, turtle graphics |
+| `94-python-translate` | table-driven blocks <-> Python round trips |
+| `95-python-sync` | two-way editing, Python blocks from the green flag |
+| `96-python-project` | files stored in the project, stock Snap! round trip |
+| `97-python-docs` | generated reference is current, doc links resolve |
+
+Pyodide and Monaco come from `node_modules` (`pyodide`, `monaco-editor`),
+so these specs need no network. Helpers are in `helpers/python.js`.
+
+The suite runs on GitHub Actions: `.github/workflows/tests.yml`.

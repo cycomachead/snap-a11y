@@ -37,6 +37,7 @@ The definitive source of how to use Snap! is the [Snap! Manual][manual].
 * [Extensions.md](docs/Extensions.md) describes the basic interface for building JavaScript extensions for Snap!
 * [Migrating.md](docs/Migrating.md) gives guidance for older extensions to migrate to Morphic 2 and Snap! v6.
 * [Offline.md](docs/Offline.md) has instructions for running Snap! as a progressive web application.
+* [python/](docs/python/README.md) describes the Snap! ⇄ Python side-by-side prototype (`python.html`).
 
 [manual]: https://docs.snap.berkeley.edu/
 

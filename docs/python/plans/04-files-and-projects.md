@@ -1,6 +1,6 @@
 # Step 4 — Files, projects, cloud and extension hooks
 
-**Status:** planned
+**Status:** implemented (see "Outcome" below)
 
 * **Open .py**: file picker (multiple files) and drag & drop; a folder
   picker (`webkitdirectory`) for multi-file projects. A file whose name
@@ -20,3 +20,13 @@
   `py_run(code)`, `py_eval(expr)` (reporter, async), `py_print(text)`,
   `py_status()` — so block programs can call Python, and libraries can be
   built on top. Menus: `py_files`.
+
+## Outcome
+
+* Implemented in `src/python-mode.js` (project XML, menu, primitives) and
+  `python/js/app.js` (files UI); tests in
+  `tests/specs/93-python-projects.spec.js` and `92-…` (`py_eval`).
+* The hand-over uses `localStorage`, not `sessionStorage` (ADR-11).
+* "Save all" was dropped: saving the project saves all files.
+* Stale-text detection works through the `hash` attribute (the sprite's
+  fingerprint when the text was saved).

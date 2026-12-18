@@ -2,6 +2,41 @@
 
 ## in development:
 
+### 2026-12-18 — prototype: Snap! and Python side by side
+* plans and decisions first: docs/python/PLAN.md (requirements matrix,
+  architecture, six steps with one plan file each, each closed with an
+  "Outcome"), docs/python/DECISIONS.md (12 ADRs)
+* new page python.html: the complete Snap! IDE embedded next to a Monaco
+  editor (screen reader mode; textarea fallback), a console with a Python
+  shell, a toolbar, a file list and three views (side by side / Python
+  only with the stage / blocks only)
+* bidirectional editing: python/py/snap_python translates Python ⇄ Snap!
+  XML on CPython's own ast (events ⇄ decorated functions, defs ⇄
+  sprite-local custom blocks, lambdas ⇄ rings, list comprehensions ⇄
+  map/keep, reduce ⇄ combine, input() ⇄ ask/answer, 0/1-based index
+  folding; classes, try, with, … kept verbatim in "python" blocks), live
+  sync in both directions with fingerprints against ping-pong and without
+  ever overwriting unsynced typing
+* real Python: Pyodide (CPython 3.14) in module workers — stdlib,
+  tracebacks, input(), REPL, Stop as KeyboardInterrupt (cross-origin
+  isolation) or worker restart; turtle and a snap module drawing with real
+  sprites on the Snap! stage; keys, clicks and broadcasts reach Python
+  event handlers and Python broadcasts start Snap! scripts
+* src/python-mode.js (loaded by snap.html too): Python files inside the
+  project XML (<python> per scene, so the Snap!Cloud just works),
+  "Python mode..." / "Back to Snap!" in the project menu, extension
+  primitives py_exec, py_eval, py_ready, py_files, py_file
+* src/accessibility.js: WorldMorph.a11yOwnsKeyEvent - an embedded world
+  no longer handles keys aimed at the host page's widgets
+* tests: python/tests (pytest, 112), tests/specs/90-93 (Playwright + axe,
+  47; no axe violations in any view), tests/serve.py (COOP/COEP), CDN
+  disk cache; .github/workflows/tests.yml runs both suites
+* docs: docs/python/manual (MyST chapters for the Jupyter Book 2 manual,
+  generated block ⇄ Python reference, screenshots from
+  tests/scripts/screenshots.js), docs/python/README.md, EXTENDING.md
+  (adding languages, nine proposed Snap! APIs)
+* sw.js precaches src/python-mode.js (cache 12.3.6-a11y.3)
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

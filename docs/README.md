@@ -42,6 +42,11 @@ The screen-reader / keyboard accessibility roadmap for this fork, and the
 proposal for the hooks Snap! and Morphic should expose so that work can be
 an extension rather than a set of source patches.
 
+### [python/](./python/README.md)
+
+The Snap! ⇄ Python side-by-side prototype (`python.html`): plan, design
+decisions, developer guide, extension points, and user manual chapters.
+
 ---
 
 ### [Migrating.md](./Migrating.md)

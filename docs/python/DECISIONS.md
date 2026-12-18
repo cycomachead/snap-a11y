@@ -26,7 +26,8 @@ full Snap! IDE (palette, cloud menu, sprites) in the blocks pane.
 ## ADR-2 — Pyodide (CPython compiled to WebAssembly) in Web Workers
 
 **Decision.** Python runs in [Pyodide](https://pyodide.org) (pinned
-version, loaded from the jsDelivr CDN) inside a dedicated Web Worker. A
+version 314.0.8 = CPython 3.14, loaded from the jsDelivr CDN) inside a
+dedicated *module* Web Worker (Pyodide ≥ 314 refuses classic workers). A
 *second* worker runs the language service (transpiler).
 
 **Alternatives.** Skulpt / Brython (JS re-implementations of Python),
@@ -56,6 +57,10 @@ in the page help. It sits behind a small adapter (`python/js/editor.js`:
 `focus`) so CodeMirror 6 (the other serious accessible candidate) or a
 plain `<textarea>` can be swapped in. If the CDN is unreachable the
 adapter falls back to an accessible `<textarea>` automatically.
+
+Pinned to Monaco 0.52.2 (the last line with the AMD loader we use from the
+CDN). The adapter forces LF line endings (Monaco defaults to CRLF on
+Windows) and applies sync updates as undoable raw model edits.
 
 **Why.** Monaco is the editor blind developers already use in VS Code;
 its screen reader mode is mature (line-by-line reading, diff/diagnostic
@@ -100,7 +105,8 @@ blocks behave like Snap!. The transpiler is about *editing*, not running.
   custom block (command if it never `return`s a value, reporter otherwise).
 * Hat-block scripts are **decorated functions**:
   `@when_flag_clicked`, `@when_key_pressed("space")`,
-  `@when_i_receive("go")`, `@when_clicked`, `@when_i_start_as_clone`.
+  `@when_i_receive("go")`, `@when_i_am("clicked")`,
+  `@when_i_start_as_clone`, `@when(lambda: condition)`.
   Their function names are generated (`on_green_flag`, `on_key_space`, …).
 * Loose scripts (no hat) are top-level statements, in script order.
 * Primitives map to functions of a `snap` module named after the block
@@ -189,3 +195,29 @@ a Snap! project with extra files.
 with screen readers (F5/Ctrl+Enter run, Shift+F5/Ctrl+. stop, F6 cycles
 panes), and is covered by axe scans in CI. Blocks stay accessible through
 this fork's parallel-DOM layer (`src/accessibility.js`).
+
+## ADR-11 — Handing projects between snap.html and python.html
+
+**Decision.** "Python mode…" stores the project XML in `localStorage`
+under a fixed key and navigates to `python.html#python-handoff`; the
+receiving page opens it once its IDE has started and deletes the key.
+"Back to Snap!" does the reverse.
+
+**Alternatives.** `sessionStorage` (first implementation), the `#open:`
+URL anchor (projects can be megabytes), `postMessage` between windows.
+
+**Why.** `python.html` is cross-origin isolated (COOP), so navigating to
+it switches browsing-context groups, and `sessionStorage` did not survive
+that in Chromium. Snap! also rewrites the URL hash during startup, so the
+`#python-handoff` flag is read when `python-mode.js` loads.
+
+## ADR-12 — Blocks win on conflict, typing is never overwritten silently
+
+**Decision.** Text → blocks happens 700 ms after typing stops, only for
+valid Python. Blocks → text happens after Snap! edits, *unless* the editor
+has typing that hasn't become blocks yet — then the text is kept and the
+status bar says so. A fingerprint of the sprite's program (stored with the
+Python file in the project) decides whether saved text is still current.
+
+**Why.** Losing what someone just typed is the worst failure of a
+two-view editor; regenerating text from blocks loses only formatting.

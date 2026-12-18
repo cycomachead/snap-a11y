@@ -1,6 +1,6 @@
 # Step 6 — Documentation and screenshots
 
-**Status:** planned
+**Status:** implemented (see "Outcome" below)
 
 * `docs/python/manual/` — MyST Markdown chapters that can be dropped into
   the Jupyter Book 2 based Snap! Manual: *Getting started*, *Blocks and
@@ -13,3 +13,13 @@
 * `docs/python/EXTENDING.md` — adding a language; the extension
   primitives; API additions we needed and would propose upstream.
 * `DEVLOG.md` entry; links from `docs/README.md`.
+
+## Outcome
+
+* `docs/python/manual/`: seven MyST chapters + `myst.yml` (Jupyter Book
+  2) — getting started, side by side, running Python, turtle, files and
+  projects, accessibility, and the generated reference.
+* Screenshots by `tests/scripts/screenshots.js` (all with alt text in the
+  figures).
+* `docs/python/README.md` (developer guide) and `EXTENDING.md` (adding
+  languages, extension primitives, nine proposed Snap! APIs).

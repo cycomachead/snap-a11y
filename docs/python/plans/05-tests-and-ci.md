@@ -1,6 +1,6 @@
 # Step 5 — Tests and CI
 
-**Status:** planned
+**Status:** implemented (see "Outcome" below)
 
 * `python/tests/` — pytest for the transpiler (no browser, plain CPython).
 * `tests/specs/90-python-*.spec.js` — Playwright:
@@ -20,3 +20,15 @@
   `SharedArrayBuffer`).
 * `.github/workflows/tests.yml` — jobs: `transpiler` (pytest) and
   `browser` (Playwright, Chromium), uploading the HTML report on failure.
+
+## Outcome
+
+* pytest: 112 tests (`python/tests/`: transpiler, round trips, runtime
+  modules under CPython, generated docs up to date).
+* Playwright: `tests/specs/90-93` (47 tests, tagged `@python`), including
+  axe scans of every view, with output/errors/dialogs, and of the textarea
+  fallback; one run without cross-origin isolation.
+* `tests/helpers/python.js` caches CDN responses (Pyodide, Monaco) on
+  disk; the workflow caches that directory.
+* `.github/workflows/tests.yml`: `transpiler` (CPython 3.12 + 3.14) and
+  `browser` (all Playwright specs) jobs.

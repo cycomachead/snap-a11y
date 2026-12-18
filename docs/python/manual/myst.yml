@@ -1,0 +1,20 @@
+# Jupyter Book 2 / MyST project for previewing the Python mode chapters on
+# their own:  cd docs/python/manual && jupyter book start
+# To include them in the Snap! Manual, add the files below to its toc.
+version: 1
+project:
+  title: Snap! and Python side by side
+  description: The Python mode prototype of Snap!
+  authors:
+    - name: The Snap! team
+  license: CC-BY-SA-4.0
+  toc:
+    - file: index.md
+    - file: side-by-side.md
+    - file: running-python.md
+    - file: turtle.md
+    - file: files-and-projects.md
+    - file: accessibility.md
+    - file: reference.md
+site:
+  template: book-theme

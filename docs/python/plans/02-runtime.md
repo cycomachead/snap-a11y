@@ -1,6 +1,6 @@
 # Step 2 — Runtime (Pyodide workers, `snap` and `turtle` modules)
 
-**Status:** planned
+**Status:** implemented (see "Outcome" below)
 
 ## Workers
 
@@ -43,3 +43,27 @@
   turtles, forwards stage keys/clicks and Snap! broadcasts back as events.
 * REPL: `pyodide.console.PyodideConsole` semantics (`>>>`/`...`, incomplete
   input, `_`, real tracebacks), sharing the same globals as the last run.
+
+## Outcome
+
+* Implemented as planned in `python/worker/` and `python/py/runtime/`;
+  CPython-side tests in `python/tests/test_runtime.py`, browser tests in
+  `tests/specs/92-python-runtime.spec.js`.
+* **Module workers.** Pyodide 314 refuses classic workers, so both
+  workers are ES modules (`new Worker(url, {type: 'module'})`) and import
+  `pyodide.mjs`.
+* **One loader, two workers.** `pyodide-loader.js` copies the Python
+  sources into the virtual file system; the runtime worker loads the
+  transpiler too, so `py_eval` & co. need no third worker.
+* The REPL is `code.InteractiveConsole` (not `pyodide.console`): exactly
+  CPython's prompt logic and messages, synchronous, and it shares the
+  last program's namespace.
+* Tracebacks: the runner's and `code.py`'s frames are stripped, so a
+  traceback starts at the user's file like `python3 file.py`.
+* `time.sleep` is replaced by an interruptible sleep (Atomics.wait in 50
+  ms slices) so animations don't burn CPU and Stop is noticed.
+* Program files shadow other modules (the project directory is first on
+  `sys.path`, as for `python3 main.py`).
+* Simple module globals are mirrored into the sprite's Snap! variables
+  after a run, so variable watchers show Python's values.
+* Not done: clones from Python, `turtle.undo`, per-turtle `clear()`.

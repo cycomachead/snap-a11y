@@ -1,7 +1,8 @@
 # Snap! ⇄ Python: side-by-side prototype — plan
 
-*Status: prototype, December 2026. Ticket: "Build a complete prototype of
-Snap! and Python side-by-side".*
+*Status: prototype implemented, December 2026 (all six steps; see each
+plan's "Outcome"). Ticket: "Build a complete prototype of Snap! and
+Python side-by-side".*
 
 This is the top-level plan. Each step has its own plan file in
 [`plans/`](plans/) that is written (and committed) **before** the step is
@@ -21,7 +22,7 @@ decisions and their rationale are recorded as short ADRs in
 | R6 | Interactive Python (REPL) | Step 2/3 — `pyodide.console` based REPL pane |
 | R7 | Open `*.py` files, maybe multi-file projects | Step 4 — open/save files & folders, per-sprite modules + plain modules |
 | R8 | Python behaves like Python, real error messages | ADR-2/ADR-4 — real CPython for parsing *and* running |
-| R9 | Use Snap!'s extension interface; new APIs where needed | Step 4 — `SnapExtensions` primitives (`py_*`), `src/python-mode.js`; Step 6 — API notes |
+| R9 | Use Snap!'s extension interface; new APIs where needed | Step 4 — `SnapExtensions` primitives (`py_*`), `src/python-mode.js`; Step 6 — [EXTENDING.md](EXTENDING.md) |
 | R10 | Future languages (JS, Lua, Ruby…) | ADR-8 — language registry: *language service* + *runtime* interfaces |
 | R11 | Don't dramatically alter the main Snap! UI | ADR-1 — a second page, `python.html`; one menu item in `snap.html` |
 | R12 | Python-only view | Step 3 — view switcher: side-by-side / Python only / blocks only |
@@ -92,3 +93,17 @@ transpiler be unit-tested with `pytest` without a browser.
 * Perfect fidelity for every Snap! primitive. Unmapped blocks round-trip
   through a generic `snap.block("selector", …)` call (ADR-6).
 * Concurrency semantics of Snap! scripts in Python (Python is sequential).
+
+## Where to go next
+
+* **Classes ⇄ sprites.** A class whose methods use the `snap` vocabulary
+  could map to a sprite (methods ⇄ sprite-local blocks, instances ⇄
+  clones) instead of an opaque block.
+* **Comments.** Map Python comments to Snap! comments attached to blocks,
+  so they survive a blocks → Python rewrite.
+* **Source positions.** Keep line numbers on blocks to highlight the block
+  for the cursor's line (Snap!'s `flashSpriteScripts` API exists).
+* **Concurrency.** Run event handlers as generators/asyncio tasks so
+  several `while True` handlers can share the stage like Snap! scripts.
+* **Offline.** Self-host Pyodide and Monaco and add `python/` to `sw.js`.
+* **Upstream APIs.** See [EXTENDING.md](EXTENDING.md).

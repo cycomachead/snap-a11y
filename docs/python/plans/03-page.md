@@ -1,6 +1,6 @@
 # Step 3 — `python.html`: the side-by-side page
 
-**Status:** planned
+**Status:** implemented (see "Outcome" below)
 
 ## Layout & semantics
 
@@ -38,3 +38,22 @@ The full `IDE_Morph` is opened in a `WorldMorph` whose `fillPage` is
 overridden to fill its container (`ResizeObserver`), so the IDE resizes
 with the panes. Snap!'s `log` primitive is wrapped to also print into the
 Python console.
+
+## Outcome
+
+* Implemented in `python.html`, `python/js/*`, `python/css/`; browser
+  tests in `tests/specs/90-python-page.spec.js` (structure, keyboard,
+  axe for every view) and `91-python-sync.spec.js`.
+* Monaco 0.52.2 from jsDelivr; falls back to a `<textarea>` (and
+  `?editor=textarea`).
+* **Accessibility fixes found on the way:** the accessibility layer's
+  document-level keydown handler took Tab/Enter from the editor →
+  `WorldMorph.a11yOwnsKeyEvent` in `src/accessibility.js`; Snap!'s
+  keyboard textarea and parallel DOM are moved into the blocks landmark
+  (axe `region`, sensible Tab order); the canvas is not a Tab stop
+  (`aria-hidden-focus`). Result: no axe violations in any view.
+* Sync details that changed during implementation: an explicit sync
+  cancels the pending debounced one; no-op syncs are skipped; a 2 s
+  fingerprint poll catches edits that don't call
+  `recordUnsavedChanges`; unsynced typing is never overwritten (ADR-12).
+* `config.preserveTitle` keeps Snap! from renaming the page.

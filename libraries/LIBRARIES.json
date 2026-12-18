@@ -3359,5 +3359,23 @@
     "categories": [
       "sensing"
     ]
+  },
+  {
+    "fileName": "python_module.xml",
+    "name": "Python Integration",
+    "description": "Run Python code, classes, decorators, and expressions client-side in Snap! and synchronize bidirectionally with the Python editor.",
+    "searchData": [
+      "python class _ ( _ ) _",
+      "python decorated _ _",
+      "python import _",
+      "python print _",
+      "python exec _",
+      "python eval _",
+      "call python _ with _"
+    ],
+    "categories": [
+      "operators",
+      "other"
+    ]
   }
 ]

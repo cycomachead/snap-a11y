@@ -44,6 +44,7 @@ export function connect(win, sendEvent, transfer) {
             blocks.push('-');
             for (const selector of Object.keys(specs)) {
                 const block = this.blockForSelector(selector, true);
+                block.isDraggable = false;
                 block.isTemplate = true;
                 blocks.push(block);
             }

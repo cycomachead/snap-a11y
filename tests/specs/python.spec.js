@@ -136,3 +136,22 @@ test('native comparisons and arithmetic round-trip and unsupported blocks preser
     await expect(page.locator('#output')).toContainText('Unsupported block');
     await expect(page.locator('#editor')).toHaveValue(text);
 });
+
+test('start with a native Snap! script and a reusable Control palette', async ({page}) => {
+    const template = await page.frames()[1].evaluate(() => {
+        const ide = world.children.find(child => child instanceof IDE_Morph);
+        const sprite = ide.currentSprite;
+        const hat = sprite.blockForSelector('receiveGo');
+        const move = sprite.blockForSelector('forward', true);
+        move.inputs()[0].setContents(35);
+        hat.nextBlock(move);
+        sprite.scripts.add(hat);
+        const item = sprite.blockTemplates('control').find(block => block?.selector === 'pyLambda');
+        return [item.isTemplate, item.isDraggable];
+    });
+    expect(template).toEqual([true, false]);
+    await execute(page, 'source');
+    await expect(page.locator('#editor')).toHaveValue(/import snap, turtle.*turtle.forward\(35\)/s);
+    await execute(page, 'run');
+    await expect(page.getByRole('img')).toHaveAccessibleName(/ending at 35, 0/);
+});

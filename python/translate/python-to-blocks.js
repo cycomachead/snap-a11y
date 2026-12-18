@@ -546,13 +546,23 @@
             if (!params) {throw new Unsupported('lambda signature'); }
             inner = new Scope('ring', scope);
             params.forEach(name => inner.locals.add(name));
-            body = this.expr(node.body, inner);
+            body = this.ringBody(node.body, inner);
             return B(selector, [
                 '<autolambda>' + body + '</autolambda>',
                 LIST(params.map(name => L(name)))
             ]);
         }
         return this.expr(node, scope);
+    };
+
+    Translator.prototype.ringBody = function (node, scope) {
+        // What a ring holds is a block; a bare constant gets the smallest
+        // block that reports it: a sum / join of one item
+        var xml = this.expr(node, scope);
+        if (!/^<l>/.test(xml)) {return xml; }
+        if (xml === '<l></l>') {return ''; }
+        return B(isNumber(node) ? 'reportVariadicSum' : 'reportJoinWords',
+            [LIST([xml])]);
     };
 
     Translator.prototype.simpleParams = function (args) {
@@ -583,7 +593,9 @@
             keep = B('reportKeep', [
                 B('reifyPredicate', [
                     '<autolambda>' + (conditions.length === 1 ?
-                        conditions[0] :
+                        (/^<l>/.test(conditions[0]) ?
+                            this.ringBody(generator.ifs[0], inner) :
+                            conditions[0]) :
                         B('reportVariadicAnd', [LIST(conditions)])) +
                         '</autolambda>',
                     LIST([L(variable)])
@@ -595,7 +607,8 @@
         }
         return {map: B('reportMap', [
             B('reifyReporter', [
-                '<autolambda>' + this.expr(node.elt, inner) + '</autolambda>',
+                '<autolambda>' + this.ringBody(node.elt, inner) +
+                    '</autolambda>',
                 LIST([L(variable)])
             ]),
             list
@@ -1585,8 +1598,7 @@
             return {value: node.value};
         }
         if (node._type === 'List' && node.elts.every(each =>
-                this.constantValue(each) &&
-                !Array.isArray(this.constantValue(each).value))) {
+                this.constantValue(each))) {
             return {value: node.elts.map(each =>
                 this.constantValue(each).value)};
         }
@@ -1657,7 +1669,9 @@
                     node.targets.length === 1 && isName(node.targets[0]) &&
                     !/^__/.test(node.targets[0].id)) {
                 value = this.constantValue(node.value);
-                if (value) {
+                // (assigning to a name a second time is a statement)
+                if (value && !variables.some(each => each.name ===
+                        this.snapVariable(node.targets[0].id))) {
                     this.commentFor(node.lineno);
                     variables.push({
                         name: this.snapVariable(node.targets[0].id),

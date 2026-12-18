@@ -150,6 +150,7 @@
                         file.canonical = entry.canonical || null;
                         file.declared = app.sync ?
                             app.sync.declaredIn(entry.text) : {};
+                        file.emitted = Object.assign({}, file.declared);
                     }
                 });
                 this.lastSaved = this.variables().vars[VARIABLE].value;

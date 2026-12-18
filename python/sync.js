@@ -110,9 +110,15 @@
     };
 
     Sync.prototype.blocksModel = function (sprite, file) {
-        var declared = (file && file.declared) || {};
+        var declared = (file && file.declared) || {},
+            names = this.variableNames(sprite);
+        // a variable that was deleted in Snap! is no longer declared
+        Object.keys(declared).forEach(name => {
+            if (!names.includes(name)) {delete declared[name]; }
+        });
         return {
             sprite: sprite.name,
+            variableNames: names,
             scriptsXML: '<scripts>' +
                 this.ide.serializer.serialize(sprite.scripts) + '</scripts>',
             definitions: this.definitionsFor(sprite),
@@ -200,7 +206,8 @@
             );
             file.spriteRef = sprite;
             file.canonical = text;
-            file.declared = this.declaredIn(text);
+            file.declared = {};
+            file.emitted = this.declaredIn(text);
             changed = true;
         });
 
@@ -269,7 +276,7 @@
                 }
                 if (text === file.canonical) {return; }
                 file.canonical = text;
-                file.declared = this.declaredIn(text);
+                file.emitted = this.declaredIn(text);
                 if (app.editor.getText(file.name) !== text) {
                     app.editor.setText(file.name, text);
                     file.text = text;
@@ -369,6 +376,7 @@
                 this.applyModel(sprite, file, result.model);
                 file.syncError = null;
                 file.verbatim = result.model.verbatim;
+                app.editor.setMarkers(file.name, []);
             } catch (err) {
                 console.error(err);
                 file.syncError = {
@@ -416,11 +424,15 @@
                         value === undefined ? 0 : value));
                     paletteDirty = true;
                 } else if (value !== undefined && JSON.stringify(value) !==
-                        JSON.stringify((file.declared || {})[variable.name])) {
+                        JSON.stringify((file.emitted || {})[variable.name])) {
+                    // the constant was edited in the text
                     known.value = this.toSnap(value);
                 }
             });
+            // declared: what the text declares, emitted again even when
+            // no script uses it; emitted: the values the text last showed
             file.declared = declared;
+            file.emitted = Object.assign({}, declared);
 
             // the "Python" blocks that hold verbatim code
             if (model.verbatim &&

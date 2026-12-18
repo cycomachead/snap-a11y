@@ -8,7 +8,8 @@
 let pyodide = null,
     snapide = null,
     interruptBuffer = null,
-    requestCounter = 0;
+    requestCounter = 0,
+    stopCount = 0;
 
 const pending = new Map(), // request id -> resolve
     ready = [];
@@ -129,9 +130,13 @@ async function loadImports(sources) {
 
 const handlers = {
     async run(message) {
+        const stops = stopCount;
         if (interruptBuffer) {interruptBuffer[0] = 0; }
         snapide.write_files(JSON.stringify(message.files));
         await loadImports(Object.values(message.files));
+        if (stops !== stopCount) {
+            return; // stopped while packages were being fetched
+        }
         await promising(
             snapide.run,
             message.id,
@@ -185,6 +190,7 @@ const handlers = {
     },
 
     stop() {
+        stopCount += 1;
         snapide.stop();
         // wake every waiting task; they notice the stop and unwind
         pending.forEach(resolve => resolve('{"stopped": true}'));

@@ -526,9 +526,14 @@
             return {s: 'len(' + this.stringOf(inputs[0], ctx).s + ')',
                 p: P.ATOM};
         case 'reportTextAttribute':
-            value = this.stringOf(inputs[1], ctx);
             if (option(0) === 'length') {
-                return {s: 'len(' + value.s + ')', p: P.ATOM};
+                return {s: 'len(' + this.stringOf(inputs[1], ctx).s + ')',
+                    p: P.ATOM};
+            }
+            // .lower() / .upper() only exist on text: no str() needed
+            value = this.expr(inputs[1], ctx);
+            if (value.number !== undefined) {
+                value = {s: pyString(value.s), p: P.ATOM};
             }
             if (option(0) === 'lower case') {
                 return {s: wrap(value, P.ATOM) + '.lower()', p: P.ATOM};
@@ -689,7 +694,16 @@
         var from = this.expr(fromElement, ctx),
             to = this.expr(toElement, ctx),
             end = to.number !== undefined ? String(to.number + 1) :
-                wrap(to, P.ADD) + ' + 1';
+                wrap(to, P.ADD) + ' + 1',
+            parts;
+        if (toElement.tagName === 'block' &&
+                toElement.getAttribute('s') === 'reportDifference') {
+            // "to (n - 1)" is how range(n) arrives from Python
+            parts = inputsOf(toElement);
+            if (parts[1].tagName === 'l' && parts[1].textContent === '1') {
+                end = this.expr(parts[0], ctx).s;
+            }
+        }
         return from.number === 0 ? 'range(' + end + ')' :
             'range(' + from.s + ', ' + end + ')';
     };
@@ -1341,11 +1355,21 @@
                 +element.getAttribute('y') || 0,
                 +element.getAttribute('x') || 0
             ],
-            ordered, hats = [], loose = [], comments = [];
+            ordered, scriptSections = [], comments = [];
 
         this.moduleVariables = new Set();
         (model.variables || []).forEach(variable =>
             declared.set(variable.name, variable.value)
+        );
+        // names that exist already must not be reused for the parameters
+        // this generator invents
+        (model.variableNames || []).forEach(name => this.variable(name));
+        ((model.scriptsXML || '') + (model.definitions || [])
+            .map(def => def.xml).join('')).replace(
+            /<block var="([^"]*)"/g,
+            (match, name) => this.variable(name.replace(/&quot;/g, '"')
+                .replace(/&apos;/g, "'").replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>').replace(/&amp;/g, '&'))
         );
 
         // names of functions first, so that variables cannot shadow them
@@ -1369,11 +1393,10 @@
             }
             if (element.tagName !== 'script' || !first) {return; }
             selector = first.getAttribute('s') || '';
-            if (/^receive/.test(selector)) {
-                hats.push(this.hatScript(element));
-            } else {
-                loose.push(this.looseScript(element));
-            }
+            // in the order they appear in the scripting area, so that
+            // text written top to bottom comes back top to bottom
+            scriptSections.push(/^receive/.test(selector) ?
+                this.hatScript(element) : this.looseScript(element));
         });
         definitions = definitions.map(def => this.definition(def));
 
@@ -1398,8 +1421,7 @@
         sections.push(header);
         if (variables.length) {sections.push(variables); }
         definitions.forEach(lines => sections.push(lines));
-        hats.forEach(lines => sections.push(lines));
-        loose.filter(lines => lines.length).forEach(lines =>
+        scriptSections.filter(lines => lines.length).forEach(lines =>
             sections.push(lines));
         comments.forEach(lines => sections.push(lines));
 

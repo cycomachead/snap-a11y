@@ -92,18 +92,29 @@
         world = new WorldMorph(canvas, false);
         window.world = world; // Snap! expects this global
         this.world = world;
-        this.ide = new IDE_Morph({
-            noDevWarning: true,
-            preserveTitle: true
-        });
+        // No configuration dictionary: any option makes the IDE start
+        // with a forced new project, which would disable the #open:,
+        // #present:, #run: and #cloud: URLs that work in snap.html.
+        this.ide = new IDE_Morph();
         this.ide.openIn(world);
+        // the page keeps its own title (with the project name, below)
+        this.ide.config.preserveTitle = true;
+        this.updateTitle();
+        setInterval(() => this.updateTitle(), 1000);
         if (world.setAccessibleLabel) {
             world.setAccessibleLabel('Snap! blocks editor');
         }
         this.adoptSnapElements();
+        this.scopeSnapKeys();
         new ResizeObserver(() => this.fitWorld()).observe($('blocks-pane'));
         this.fitWorld();
         requestAnimationFrame(loop);
+    };
+
+    app.updateTitle = function () {
+        var name = this.ide.getProjectName(),
+            title = (name ? name + ' - ' : '') + 'Snap! + Python';
+        if (document.title !== title) {document.title = title; }
     };
 
     app.adoptSnapElements = function () {
@@ -119,6 +130,27 @@
                 pane.appendChild(element);
             }
         });
+    };
+
+    app.scopeSnapKeys = function () {
+        // Snap!'s accessibility layer listens for keys on the whole
+        // document, because in snap.html the world *is* the document. Here
+        // it must only see keys that are typed inside the blocks pane -
+        // otherwise Tab, Enter and Space pressed in the editor or on a
+        // toolbar button would also operate the focused Snap! morph.
+        var world = this.world,
+            pane = $('blocks-pane'),
+            original = world._a11yKeydownListener,
+            scoped;
+        if (!original) {return; }
+        scoped = event => {
+            if (pane.contains(event.target)) {
+                original(event);
+            }
+        };
+        document.removeEventListener('keydown', original, true);
+        document.addEventListener('keydown', scoped, true);
+        world._a11yKeydownListener = scoped;
     };
 
     app.sizeCanvas = function (canvas) {
@@ -849,6 +881,14 @@
                     language.starter || '',
                     {activate: true}
                 );
+            }
+            // Snap! takes the keyboard focus when it starts; give it back
+            // so that Tab begins at the top of the page (skip links)
+            if (document.activeElement === this.world.keyboardHandler) {
+                // (focusing something first moves the browser's starting
+                // point for Tab; blur() alone would leave it in Snap!)
+                document.querySelector('.skip-links').focus();
+                document.activeElement.blur();
             }
             document.body.dataset.ready = 'true';
             this.emit('ready');

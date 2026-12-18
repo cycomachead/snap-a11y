@@ -52,7 +52,7 @@
         <script src="python/app.js?version=2026-12-18"></script>
     </head>
     <body>
-        <nav class="skip-links" aria-label="Skip links">
+        <nav class="skip-links" aria-label="Skip links" tabindex="-1">
             <a href="#editor-pane">Skip to Python editor</a>
             <a href="#console-pane">Skip to console</a>
             <a href="#blocks-pane">Skip to Snap! blocks</a>
@@ -65,12 +65,14 @@
                 <button type="button" id="run-button" class="primary"
                         aria-keyshortcuts="Control+Enter Meta+Enter"
                         title="Run the Python file (Ctrl+Enter)">
-                    <span aria-hidden="true">&#9654;</span> Run
+                    <span aria-hidden="true">&#9654;</span> Run<span
+                        class="visually-hidden"> Python</span>
                 </button>
                 <button type="button" id="stop-button" disabled
                         aria-keyshortcuts="Control+. Meta+."
                         title="Stop Python and all Snap! scripts (Ctrl+.)">
-                    <span aria-hidden="true">&#9632;</span> Stop
+                    <span aria-hidden="true">&#9632;</span> Stop<span
+                        class="visually-hidden"> Python</span>
                 </button>
             </div>
 
@@ -99,7 +101,7 @@
 
         <main id="app-main">
             <section id="blocks-pane" aria-label="Snap! blocks" tabindex="-1">
-                <canvas id="world" tabindex="0"></canvas>
+                <canvas id="world" tabindex="-1"></canvas>
             </section>
 
             <div id="main-splitter" class="splitter vertical" role="separator"
@@ -164,7 +166,8 @@
                             console)</td></tr>
                     <tr><td><kbd>Ctrl</kbd>+<kbd>M</kbd> in the editor</td>
                         <td>Toggle whether <kbd>Tab</kbd> indents or moves
-                            focus out of the editor</td></tr>
+                            focus out of the editor (<kbd>F6</kbd> always
+                            leaves it)</td></tr>
                     <tr><td><kbd>Alt</kbd>+<kbd>F1</kbd> in the editor</td>
                         <td>Editor accessibility help</td></tr>
                     <tr><td><kbd>F8</kbd> in the editor</td>

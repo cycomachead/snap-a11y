@@ -1,0 +1,38 @@
+# Jupyter Book 2 / MyST configuration for the Snap! + Python pages.
+#
+# The pages are plain MyST Markdown so that this folder can be dropped into
+# the Snap! Manual (which is built with Jupyter Book 2): copy the folder,
+# then add the `toc` entries below to the manual's own myst.yml.
+# To preview on its own:  cd docs/python && npx mystmd start
+version: 1
+project:
+  title: Snap! + Python
+  description: Blocks and Python side by side, in the browser
+  keywords: [Snap!, Python, blocks, accessibility, turtle]
+  toc:
+    - file: index.md
+    - title: Using it
+      children:
+        - file: getting-started.md
+        - file: blocks-and-python.md
+        - file: snap-functions.md
+        - file: turtle.md
+        - file: console.md
+        - file: files-and-projects.md
+        - file: accessibility.md
+        - file: limitations.md
+    - title: For developers
+      children:
+        - file: architecture.md
+        - file: extension-api.md
+        - file: plans/README.md
+          children:
+            - file: plans/00-overview-and-decisions.md
+            - file: plans/01-shell-and-editor.md
+            - file: plans/02-python-runtime.md
+            - file: plans/03-stage-bridge-and-turtle.md
+            - file: plans/04-translation.md
+            - file: plans/05-persistence-and-extensions.md
+            - file: plans/06-tests-docs-ci.md
+site:
+  template: book-theme

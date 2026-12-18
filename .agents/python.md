@@ -41,6 +41,22 @@ only the hard-won, non-obvious part.
   `Node.ELEMENT_NODE` etc. are `undefined`; read DOM constants from an
   element (`el.DOCUMENT_POSITION_FOLLOWING`).
 
+## Blocks and the serializer
+
+- `sprite.synchScriptsFrom(xml)` (and `serializer.loadScripts`) look up
+  custom blocks through `serializer.scene`. After a library import that is
+  a brand-new empty scene, so custom blocks load as "Undefined!". Set
+  `serializer.scene = new Scene(ide.stage)` first, reset it afterwards
+  (what `loadScriptModel` does).
+- A reporter dropped on a variadic slot's arrows is an `ArgLabelMorph`
+  only for slots with a `collapse` label (sum, product, comparisons...).
+  For the others (`join`, `list`, `with inputs`) the bare reporter sits
+  where the `MultiArgMorph` was — check the slot kind from the spec.
+- A boolean literal cannot live in an "any" slot (`setContents(true)`
+  makes the text "true"); Snap! uses the `<true>` block there.
+- `SpriteMorph.prototype.blockForSelector` applies `blockMigrations`:
+  asking for `reportCostumes` gives a `reportGet` block.
+
 ## Monaco
 
 - Its accessible text box is a 1 px `div.native-edit-context`

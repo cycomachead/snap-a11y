@@ -41,6 +41,25 @@
   AMD "define.amd" flag is removed after loading
 * tests: tests/specs/92-python-editor.spec.js
 
+### 2026-12-18 — Snap! + Python side by side, step 3: blocks → Python
+* new libraries/python/blockmap.js: the one table - a Python name for
+  every primitive (overloads by number of inputs, derived names for
+  anything unlisted), slot kinds taken from Snap!'s labelParts, identifier
+  mangling in both directions
+* new libraries/python/generate.js: walks the block morphs and writes
+  Python - scripts as decorated functions, custom blocks as def (with type
+  hints from the slot types), control flow, operators with correct
+  precedence, list idioms with 1-based -> 0-based index shifting, rings as
+  lambda / nested def, map & keep as list comprehensions, join as
+  f-strings, comments as # lines; plus a source map from blocks to text
+* new libraries/python/highlight.js: the editor's cursor outlines the block
+  it is on; pointing at a block or moving the keyboard / accessibility
+  focus onto it highlights its text
+* the pane now shows a live, read-only Python view of every sprite, the
+  stage and the global scope
+* tests: tests/specs/93-python-generate.spec.js with the shared case table
+  tests/helpers/python-cases.js; generated code is compiled with CPython
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

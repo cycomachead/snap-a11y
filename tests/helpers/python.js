@@ -163,8 +163,102 @@ async function setBrightTheme(page, bright = true) {
         bright, { timeout: 15000 });
 }
 
+/**
+ * Replace the current sprite's scripts. `scripts` is one script's blocks
+ * (XML) or an array of them; each becomes a script of its own, top to
+ * bottom.
+ */
+function setScripts(page, scripts) {
+    const list = Array.isArray(scripts) ? scripts : [scripts];
+    const xml = '<scriptsonly app="Snap! tests" version="2">' +
+        list.map((blocks, i) =>
+            `<script x="20" y="${20 + i * 150}">${blocks}</script>`).join('') +
+        '</scriptsonly>';
+    return ideEval(page, (ide, source) => {
+        // the serializer finds custom blocks through its current scene
+        // (see SnapSerializer.prototype.loadScriptModel)
+        ide.serializer.scene = new Scene(ide.stage);
+        try {
+            ide.currentSprite.synchScriptsFrom(source);
+        } finally {
+            ide.serializer.scene = new Scene();
+        }
+    }, xml);
+}
+
+/** The Python the generator writes for the current sprite. */
+function generated(page) {
+    return ideEval(page, ide =>
+        window.SnapPython.generate(ide.currentSprite, ide).text);
+}
+
+/** The Python the generator writes for the global scope. */
+function generatedGlobal(page) {
+    return ideEval(page, ide => window.SnapPython.generate(null, ide).text);
+}
+
+/**
+ * Declare variables and load custom blocks (a <blocks> XML string) the
+ * way a project would have them.
+ */
+function prepareProject(page, { variables = {}, blocks = null } = {}) {
+    return ideEval(page, (ide, arg) => {
+        (arg.variables.global || []).forEach(name =>
+            ide.globalVariables.addVar(name, 0));
+        (arg.variables.sprite || []).forEach(name =>
+            ide.currentSprite.variables.addVar(name, 0));
+        if (arg.blocks) {
+            ide.rawOpenBlocksString(arg.blocks, '', true);
+        }
+    }, { variables, blocks });
+}
+
+/**
+ * Compile Python sources with real CPython (Pyodide from
+ * tests/node_modules) and answer the error message for each source that
+ * does not compile. `sources` is {name: text}.
+ */
+function pythonSyntaxErrors(page, sources) {
+    return page.evaluate(async ([files, url]) => {
+        if (!window.testPyodide) {
+            const module = await import(url + 'pyodide.mjs');
+            window.testPyodide = await module.loadPyodide({ indexURL: url });
+        }
+        const check = window.testPyodide.runPython(`
+def _check(name, source):
+    try:
+        compile(source, name, "exec")
+        return None
+    except SyntaxError as error:
+        return f"{name}:{error.lineno}: {error.msg}: {(error.text or '').strip()}"
+_check
+`);
+        const errors = [];
+        Object.keys(files).forEach(name => {
+            const error = check(name, files[name]);
+            if (error) { errors.push(error); }
+        });
+        return errors;
+    }, [sources, LOCAL_COMPONENTS.pyodideURL]);
+}
+
+/** Strip "@script / def script_1():" and one level of indentation. */
+function functionBody(text) {
+    const lines = text.replace(/\n$/, '').split('\n');
+    const start = lines.findIndex(line => line.startsWith('def '));
+    return lines.slice(start + 1)
+        .map(line => line.replace(/^ {4}/, ''))
+        .join('\n');
+}
+
 module.exports = {
     LOCAL_COMPONENTS,
+    setScripts,
+    generated,
+    generatedGlobal,
+    prepareProject,
+    pythonSyntaxErrors,
+    functionBody,
     AXE_TAGS,
     configurePython,
     waitForPane,

@@ -1,6 +1,6 @@
 # Plan 03 — Blocks → Python
 
-*Status: planned.* Requirements touched: R1 (the blocks → text half), R10.
+*Status: done.* Requirements touched: R1 (the blocks → text half), R10.
 
 ## Goal
 
@@ -74,3 +74,63 @@ is read-only until step 5 adds the way back.
 ## Out of scope
 
 Text → blocks (step 5), running (step 4).
+
+## Outcome
+
+`libraries/python/blockmap.js`, `generate.js` and `highlight.js`;
+`tests/specs/93-python-generate.spec.js` (23 tests) driven by the case
+table in `tests/helpers/python-cases.js` (≈ 120 block ⇄ text pairs, shared
+with the parser tests of step 5).
+
+Measured: the whole palette (255 primitives) generates in ≈ 12 ms; the
+4 MB CS10 fixture (4 documents, ≈ 1000 lines of Python) in ≈ 25 ms, so the
+controller simply regenerates every document on every recorded edit. All
+generated text compiles with CPython (`compile()` in Pyodide, in the
+tests).
+
+Decisions made while implementing (now part of D7):
+
+* **Locals may shadow API names they do not use.** Reserving every `snap`
+  function name turned the default loop variable `item` into `item_` and a
+  parameter `size` into `size_`. A local is now only kept clear of Python's
+  own names and of the functions *that very script* calls; globals (which
+  live in one shared namespace) are kept clear of all of them.
+* **`elif` only for the variadic `if`.** `if / else` with a nested `if`
+  stays nested, because Snap! has two different blocks and the text has to
+  say which.
+* **f-strings for `join`** whenever at least one part is computed and the
+  literal parts contain nothing that needs escaping inside an f-string;
+  otherwise `join(...)`. Both read back as the same block.
+* **"Input list:" is star-args.** A list dropped onto the arrows of a
+  variadic slot is `join(*parts)`, `f(*args)`; for the infix operators it
+  is the matching Python function (`sum(xs)`, `min(xs)`, `all(xs)`).
+* **Legacy twin blocks** (`reportTimer`, `reportLastAnswer`,
+  `reportListLength`, `reportStringSize`, `reportFalse`) generate the same
+  text as their modern counterparts; the parser will produce the modern
+  one.
+* **Command rings of more than one block** are written as a nested
+  `def _ringN(...)` just before the statement that uses them, with
+  `global` / `nonlocal` declarations as needed.
+* **Type hints** carry a custom block's declared slot types (`float`,
+  `str`, `bool`, `list`) and `-> bool` marks a predicate; undeclared
+  ("any") inputs have none.
+
+Known gaps, deliberately left:
+
+* Hyper-blocks: Snap!'s `+` adds lists element-wise, Python's concatenates.
+  The text is honest Python, so a project that relies on this behaves
+  differently when run as Python (the CS10 fixture does). To be listed in
+  the manual; a "Snap! arithmetic" option that writes `add(a, b)` instead
+  is possible later.
+* A text typed into a slot that happens to equal one of the slot's menu
+  options (`split … by "letter"`) is indistinguishable from the option in
+  the text.
+* Highlighting does not reach into the block editor (a custom block's
+  definition is generated from the stored definition, not from the copy
+  the editor shows).
+
+Discovered on the way: `SpriteMorph.prototype.synchScriptsFrom` resolves
+custom blocks through the serializer's *current scene*, which is a fresh
+empty one after any library import — scripts that use custom blocks then
+load as "Undefined!" blocks. Tests (and step 5) set the scene the way
+`SnapSerializer.prototype.loadScriptModel` does.

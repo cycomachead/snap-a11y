@@ -389,7 +389,9 @@ def _task(function, args, sprite):
 def _check_finished():
     if state.run_id is None or state.active > 0:
         return
-    waiting = [h for h in state.handlers if h["event"] != "flag"]
+    # only events that come from outside can still start something
+    waiting = [h for h in state.handlers
+               if h["event"] in ("key", "interaction")]
     if waiting and state.failed is None:
         if not state.listening:
             state.listening = True
@@ -457,6 +459,7 @@ def run(run_id, options_json):
     state.last_sync = time.monotonic()
     state.default_sprite = options.get("sprite")
     _forget_project_modules()
+    _shared.clear()
     namespace = {"__name__": "__main__", "__builtins__": builtins}
     state.namespace = namespace
     parts = [tuple(pair) for pair in options.get("also", [])]
@@ -511,7 +514,7 @@ def register(event, argument, function, wants_argument=False):
         "sprite": state.sprite,
         "wants_argument": wants_argument,
     })
-    if event != "flag":
+    if event in ("key", "interaction"):
         post("subscribe", event=event, argument=argument)
 
 
@@ -551,6 +554,26 @@ def repl(request_id, line):
     post("repl-done", id=request_id, more=more)
 
 
+_shared = {}  # Snap! variable name -> the value both sides last agreed on
+
+
+def _new_namespace():
+    return {"__name__": "__main__", "__builtins__": builtins}
+
+
+def _block_namespace():
+    """Python code blocks see what a translated file's header imports."""
+    if state.namespace is None:
+        state.namespace = _new_namespace()
+    if "__snap_block_ready__" not in state.namespace:
+        exec(
+            "from snap import *\nimport math, random, time\n"
+            "from functools import reduce\n__snap_block_ready__ = True\n",
+            state.namespace,
+        )
+    return state.namespace
+
+
 def _repl_exec(code):
     generation = state.generation
     saved = state.sprite, state.warp
@@ -570,14 +593,23 @@ def _repl_exec(code):
         state.sprite, state.warp = saved
 
 
-def evaluate(request_id, code, mode, sprite):
-    """Run Python on behalf of a Snap! "Python code" block."""
+def evaluate(request_id, code, mode, sprite, variables_json=None):
+    """Run Python on behalf of a Snap! "Python code" block. The Snap!
+    variables visible to the block are copied in before and read back
+    afterwards, so the two worlds share them."""
     generation = state.generation
     saved = state.sprite, state.warp
     state.sprite = sprite or state.default_sprite
     state.warp = 0
-    if state.namespace is None:
-        state.namespace = {"__name__": "__main__", "__builtins__": builtins}
+    namespace = _block_namespace()
+    variables = json.loads(variables_json) if variables_json else {}
+    for name, value in variables.items():
+        # copy a Snap! variable in only when Snap! changed it: a script
+        # variable that Python uses for an object (which cannot be stored
+        # in Snap!) must not be overwritten by its stale Snap! value
+        if name not in _shared or _shared[name] != value:
+            namespace[name] = value
+            _shared[name] = value
     reply = {}
     try:
         filename = "<python block>"
@@ -598,8 +630,24 @@ def evaluate(request_id, code, mode, sprite):
         reply["error"] = info["name"] + ": " + info["message"]
     finally:
         state.sprite, state.warp = saved
+    changed = {}
+    for name, before in variables.items():
+        after = namespace.get(name)
+        if _is_plain(after) and (type(after) is not type(before)
+                                 or after != before):
+            changed[name] = after
+            _shared[name] = after
+    reply["variables"] = changed
     flush()
     post("evaluated", id=request_id, **_jsonable(reply))
+
+
+def _is_plain(value, depth=0):
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return True
+    if isinstance(value, (list, tuple)) and depth < 20:
+        return all(_is_plain(item, depth + 1) for item in value)
+    return False
 
 
 def _jsonable(reply):
@@ -607,7 +655,7 @@ def _jsonable(reply):
         json.dumps(reply, default=_plain)
         return json.loads(json.dumps(reply, default=_plain))
     except (TypeError, ValueError):
-        return {"value": str(reply.get("value"))}
+        return {"value": str(reply.get("value")), "variables": {}}
 
 
 # ---------------------------------------------------------------------------

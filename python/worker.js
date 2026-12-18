@@ -155,7 +155,8 @@ const handlers = {
             message.id,
             message.code,
             message.mode,
-            message.sprite || null
+            message.sprite || null,
+            JSON.stringify(message.variables || {})
         );
     },
 

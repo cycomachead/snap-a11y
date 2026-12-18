@@ -309,12 +309,16 @@
         });
     };
 
-    PythonRuntime.prototype.evaluate = function (code, mode, sprite) {
+    PythonRuntime.prototype.evaluate = function (code, mode, sprite,
+        variables) {
+        // variables: {name: value} copied into Python before the code
+        // runs; the answer's `variables` holds those that changed
         return this.call({
             type: 'evaluate',
             code: code,
             mode: mode || 'exec',
-            sprite: sprite || null
+            sprite: sprite || null,
+            variables: variables || {}
         });
     };
 

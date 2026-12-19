@@ -106,6 +106,9 @@
             })
             .then(files => {
                 this.install(files);
+                // text that came back with the project can be read now
+                window.setTimeout(() =>
+                    CodePane.project.adoptPending(true), 0);
                 this.setState('idle');
                 this.status(
                     'Python ' + this.pythonVersion + ' ' + tr('is ready'),

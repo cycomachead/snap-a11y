@@ -104,6 +104,7 @@
             pane.on('stop', () => this.stop());
             pane.on('input', text => this.consoleInput(text));
             pane.on('drop', data => this.dropped(data));
+            pane.on('view', view => this.viewChanged(view));
             pane.on('built', () => this.buildFileMenu());
             if (pane.element) {
                 this.buildFileMenu();
@@ -222,6 +223,155 @@
                 state[key] = value;
             }
             this.write(ide, state);
+        }
+    };
+
+    // typed text, kept with the project //////////////////////////////////
+
+    project.fingerprint = function (text) {
+        // a short stand-in for a (long) text: FNV-1a, and the length
+        var hash = 0x811c9dc5,
+            i;
+        text = String(text);
+        for (i = 0; i < text.length; i += 1) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 0x01000193) >>> 0;
+        }
+        return hash.toString(16) + ':' + text.length;
+    };
+
+    project.canonicalText = function (id) {
+        // what the blocks of a document say by themselves, without any
+        // memory of what was typed: the same blocks, the same text
+        var language = CodePane.languages.current();
+        return language.generate(
+            this.targetFor(id),
+            this.ide,
+            {canonical: true}
+        ).text;
+    };
+
+    project.rememberTexts = function () {
+        // Keep, with the project, the text of every document that is not
+        // simply what its blocks generate - next to a fingerprint of those
+        // blocks. When the project is opened again and the blocks are
+        // still the same, the text is the document again (loadTexts); if
+        // they were changed in the meantime, the blocks are right.
+        var pane = CodePane.pane,
+            docs = {};
+        if (!this.ide || !CodePane.languages.supports('generate') ||
+                !CodePane.languages.supports('parse')) {
+            return;
+        }
+        pane.documents.forEach(doc => {
+            var canonical;
+            if (doc.isFile || this.targetFor(doc.id) === undefined) {return; }
+            try {
+                canonical = this.canonicalText(doc.id);
+            } catch (err) {
+                return;
+            }
+            if (doc.text !== canonical) {
+                docs[doc.id] = {
+                    text: doc.text,
+                    blocks: this.fingerprint(canonical)
+                };
+                if (this.state(doc.id).dirty) {
+                    docs[doc.id].unread = true; // not valid code (yet)
+                }
+            }
+        });
+        this.store.set(this.ide, 'docs', docs);
+    };
+
+    project.loadTexts = function () {
+        // a project was opened: the texts it was saved with wait here
+        // until refresh() has looked at the blocks
+        var stored = this.ide ? this.store.get(this.ide, 'docs', {}) : {};
+        this.pendingTexts = stored && typeof stored === 'object' ?
+            Object.assign({}, stored) : {};
+    };
+
+    project.restoreText = function (doc, state, generated) {
+        // answer true if the document's text of last time is its text
+        // again: it was kept, and the blocks have not changed since
+        var kept = this.pendingTexts ? this.pendingTexts[doc.id] : null;
+        if (!kept) {return false; }
+        delete this.pendingTexts[doc.id];
+        if (typeof kept.text !== 'string' ||
+                kept.blocks !== this.fingerprint(generated.text)) {
+            return false;
+        }
+        doc.text = kept.text;
+        state.generated = generated.text;
+        state.map = [];
+        state.mapText = generated.text;
+        state.items = generated.items || [];
+        state.dirty = !!kept.unread;
+        state.toAdopt = !kept.unread;
+        return true;
+    };
+
+    project.adoptPending = function (force) {
+        // Text that came back with the project is only the document's
+        // text so far. Tie its functions to their scripts again (so that
+        // a block edit rewrites one function, not the document) - as soon
+        // as the language can read text without making anyone wait.
+        var pane = CodePane.pane,
+            language = CodePane.languages.current(),
+            waiting;
+        if (!this.ide || !language || !language.adopt) {
+            return Promise.resolve(0);
+        }
+        if (!force && language.isReady && !language.isReady()) {
+            return Promise.resolve(0);
+        }
+        waiting = Array.from(this.states.keys()).filter(id =>
+            this.states.get(id).toAdopt && pane.document(id));
+        return waiting.reduce((chain, id) => chain.then(count => {
+            var state = this.states.get(id),
+                doc = pane.document(id),
+                target = this.targetFor(id);
+            if (!state || !state.toAdopt || !doc || target === undefined) {
+                return count;
+            }
+            state.toAdopt = false;
+            return Promise.resolve(language.adopt(doc.text, target, this.ide))
+                .then(result => {
+                    var generated;
+                    if (pane.document(id) !== doc || state.dirty) {
+                        return count;
+                    }
+                    generated = language.generate(target, this.ide);
+                    state.generated = generated.text;
+                    state.map = generated.map || [];
+                    state.mapText = generated.text;
+                    state.items = generated.items || [];
+                    return count + (result && result.adopted || 0);
+                }, err => {
+                    window.console.error('CodePane adopt ' + id, err);
+                    return count;
+                });
+        }), Promise.resolve(0));
+    };
+
+    project.viewChanged = function (view) {
+        // the view a project was left in is the view it comes back in
+        if (this.ide && !this.isRestoringView) {
+            this.store.set(this.ide, 'view', view === 'code' ? 'code' : null);
+        }
+    };
+
+    project.restoreView = function () {
+        var pane = CodePane.pane,
+            view = this.ide ? this.store.get(this.ide, 'view', null) : null;
+        if (view === 'code' && pane.isOpen() && pane.view !== 'code') {
+            this.isRestoringView = true;
+            try {
+                pane.setView('code');
+            } finally {
+                this.isRestoringView = false;
+            }
         }
     };
 
@@ -608,8 +758,10 @@
             // was typed for the last one is its text
             this.variablesSeen = ide.globalVariables;
             this.loadFiles();
+            this.loadTexts();
             this.states.clear();
             structureChanged = true;
+            window.setTimeout(() => this.restoreView(), 0);
         }
         // sprites added / removed / renamed / selected since the last look?
         // (a block edit and a new sprite both arrive as "user edits")
@@ -651,12 +803,16 @@
                     error: err
                 };
             }
+            if (!result.error && this.restoreText(doc, state, result)) {
+                return; // the text the project was saved with
+            }
             if (existing && state.generated === result.text) {
                 // nothing changed in the blocks: keep the user's own text
                 doc.text = existing.text;
                 doc.markers = existing.markers;
             } else {
                 doc.text = result.text;
+                state.toAdopt = false; // the blocks have moved on
             }
             state.generated = result.text;
             state.map = result.map || [];
@@ -672,6 +828,8 @@
         active = structureChanged || !pane.document(pane.activeId) ?
             this.preferredDocument(docs) : pane.activeId;
         this.updatePane(docs, active);
+        this.rememberTexts();
+        this.adoptPending(false);
     };
 
     project.preferredDocument = function (docs) {
@@ -782,6 +940,8 @@
                             tr('The blocks wait until the code is valid'),
                         'warning'
                     );
+                    // what was typed is kept with the project all the same
+                    this.rememberTexts();
                     return false;
                 }
                 this.isApplying = true;

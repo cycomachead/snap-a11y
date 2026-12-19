@@ -265,9 +265,14 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
 
     // Generator //////////////////////////////////////////////////////////
 
-    function Generator(ide, target) {
+    function Generator(ide, target, options) {
         this.ide = ide;
         this.target = target || null;
+        // canonical: what the blocks say by themselves - nothing of what
+        // was typed (wording, names, order, top-level statements). The
+        // same blocks always give the same canonical text: it is their
+        // fingerprint.
+        this.canonical = !!(options && options.canonical);
         this.lines = [];    // {text, marks}
         this.spans = [];    // statement marks {block, first, last} (lines)
         this.items = [];
@@ -335,7 +340,7 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         // from text, that text's place in the document is known.
         var gap = 0,
             i = fromLine - 1,
-            entry = subject && SnapPython.chunks ?
+            entry = subject && SnapPython.chunks && !this.canonical ?
                 SnapPython.chunks.get(subject) : null,
             item;
         if (this.lines.length <= fromLine) {return null; }
@@ -472,8 +477,8 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         // from text is written back exactly as it was typed, for as long
         // as its blocks are what that text said (apply.js keeps track).
         // Answers true if it was.
-        var entry = SnapPython.keptChunk ? SnapPython.keptChunk(subject) :
-                null,
+        var entry = SnapPython.keptChunk && !this.canonical ?
+                SnapPython.keptChunk(subject) : null,
             from;
         if (!entry) {return false; }
         if (entry.name) {
@@ -529,8 +534,10 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             this.blank(this.lines.length ? 1 : 0);
             from = this.verbatim(extra.text);
             item = this.item('code', from);
-            item.order = extra.order;
-            item.gap = extra.gap;
+            if (!this.canonical) {
+                item.order = extra.order;
+                item.gap = extra.gap;
+            }
         });
         if (extras.length && names.length) {
             this.blank(1);
@@ -547,7 +554,7 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             this.line(0, ids.get(name) + ' = ' +
                 (literal === null ? '0  # (value not shown)' : literal));
             item = this.item('variable', from, {name: name});
-            if (note && note.order !== undefined) {
+            if (note && note.order !== undefined && !this.canonical) {
                 item.order = note.order;
                 item.gap = note.gap;
             }
@@ -639,7 +646,8 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         if (this.keep(top, 'script', {block: top})) {
             return;
         }
-        if (top.pyMain && selector === 'receiveGo' && this.canBeMain(top)) {
+        if (top.pyMain && !this.canonical && selector === 'receiveGo' &&
+                this.canBeMain(top)) {
             this.mainScript(top, scope);
             return;
         }
@@ -651,13 +659,15 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             }
             decorator = this.hat(top, selector, scope, params);
             name = this.uniqueFunctionName(
-                top.pyName || this.hatFunctionName(top, selector)
+                (!this.canonical && top.pyName) ||
+                    this.hatFunctionName(top, selector)
             );
         } else {
             decorator = code(map.scriptDecorator);
             this.scriptCount = (this.scriptCount || 0) + 1;
             name = this.uniqueFunctionName(
-                top.pyName || 'script_' + this.scriptCount
+                (!this.canonical && top.pyName) ||
+                    'script_' + this.scriptCount
             );
         }
         this.line(0, cat('@', decorator));
@@ -2349,8 +2359,8 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         Scope: Scope
     };
 
-    SnapPython.generate = function (target, ide) {
-        return new Generator(ide || SnapPython.ide, target).run();
+    SnapPython.generate = function (target, ide, options) {
+        return new Generator(ide || SnapPython.ide, target, options).run();
     };
 
     SnapPython.blockAt = function (generated, offset) {

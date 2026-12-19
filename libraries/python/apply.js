@@ -145,6 +145,11 @@ CustomBlockDefinition, XML_Element, isSnapObject*/
         // {rebuild: true} builds everything from the text, also what the
         // blocks already say (for testing the translation both ways)
         this.rebuild = !!(options && options.rebuild);
+        // {adopt: true} changes nothing: it only ties the pieces of the
+        // text to the scripts and definitions that are exactly their
+        // blocks (a project was opened whose text was typed last time)
+        this.adoptOnly = !!(options && options.adopt);
+        this.adopted = 0;
         this.marks = [];
         this.retyped = [];        // specs of blocks that changed shape
         this.changedPalette = false;
@@ -156,6 +161,9 @@ CustomBlockDefinition, XML_Element, isSnapObject*/
     Applier.prototype.run = function () {
         var ide = this.ide,
             serializer = ide.serializer;
+        if (this.adoptOnly) {
+            return this.adoptAll();
+        }
         // what the blocks say now, piece by piece - to tell which pieces
         // of the text are news
         this.current = SnapPython.generate(this.target, ide);
@@ -183,6 +191,81 @@ CustomBlockDefinition, XML_Element, isSnapObject*/
             if (ide.refreshEmptyCategories) {
                 ide.refreshEmptyCategories();
             }
+        }
+        return this.marks;
+    };
+
+    Applier.prototype.adoptAll = function () {
+        // For every piece of the text: if a script or a definition of the
+        // project is exactly what that text would become, the two belong
+        // together from now on - the text is written back as it is, its
+        // function keeps its name, top-level statements stay top-level.
+        // Nothing is built into the project; what does not match is left
+        // to say what its blocks say.
+        var ide = this.ide,
+            serializer = ide.serializer,
+            owner = this.target || ide.stage,
+            list = this.target ? owner.customBlocks : ide.stage.globalBlocks,
+            sign = top => (top ? SnapPython.signature(top) : ''),
+            used = new Set(),
+            morphs;
+        serializer.scene = new Scene(ide.stage);
+        try {
+            this.plan.definitions.forEach(planned => {
+                var definition = planned.existing,
+                    body, top;
+                if (!definition || !list.includes(definition) ||
+                        definition.spec !== planned.spec ||
+                        definition.type !== planned.type ||
+                        (definition.comment ? definition.comment.text() :
+                            '') !== (planned.comment || '') ||
+                        planned.inputs.some(input =>
+                            definition.typeOf(input.name) !== input.spec)) {
+                    return;
+                }
+                top = serializer.loadScript(
+                    serializer.parse(planned.xml),
+                    owner
+                );
+                body = definition.body ? definition.body.expression : null;
+                if (sign(top) === sign(body)) {
+                    SnapPython.chunks.set(definition, this.entryFor(
+                        planned,
+                        definition,
+                        strip(planned.xml),
+                        this.headerOf(planned)
+                    ));
+                    this.adopted += 1;
+                }
+            });
+            if (this.target) {
+                morphs = this.target.scripts.children.filter(morph =>
+                    morph instanceof BlockMorph ||
+                        (morph instanceof CommentMorph && !morph.block));
+                this.plan.elements.forEach(element => {
+                    var wanted, found;
+                    if (element.kind === 'comment') {
+                        found = morphs.find(morph => !used.has(morph) &&
+                            morph instanceof CommentMorph &&
+                            morph.text().split('\n').map(line =>
+                                line.trimEnd()).join('\n') === element.text);
+                    } else {
+                        wanted = sign(this.build(element, this.target));
+                        found = morphs.find(morph => !used.has(morph) &&
+                            morph instanceof BlockMorph &&
+                            sign(morph) === wanted);
+                    }
+                    if (found) {
+                        used.add(found);
+                        this.adopt(found, element, element.kind ===
+                            'comment' ? null : strip(element.xml));
+                        this.adopted += 1;
+                    }
+                });
+            }
+        } finally {
+            serializer.scene = new Scene();
+            serializer.objects = {};
         }
         return this.marks;
     };
@@ -855,9 +938,39 @@ CustomBlockDefinition, XML_Element, isSnapObject*/
             });
     };
 
+    SnapPython.adopt = function (text, target, ide) {
+        // answer a promise for {ok, adopted, total}: how many pieces of
+        // the text found the blocks they are
+        ide = ide || SnapPython.ide;
+        return SnapPython.library.fetch()
+            .then(() => SnapPython.plan(text, target, ide))
+            .then(result => {
+                var applier;
+                if (!result.ok) {
+                    return {ok: false, adopted: 0, total: 0};
+                }
+                applier = new Applier(result.plan, target, ide, text,
+                    {adopt: true});
+                applier.run();
+                return {
+                    ok: true,
+                    adopted: applier.adopted,
+                    total: result.plan.definitions.length +
+                        result.plan.elements.length
+                };
+            });
+    };
+
     Object.assign(SnapPython.language, {
         parse: function (text, target, ide) {
             return SnapPython.parse(text, target, ide);
+        },
+        adopt: function (text, target, ide) {
+            return SnapPython.adopt(text, target, ide);
+        },
+        isReady: function () {
+            // can text be read without fetching Python first?
+            return !!SnapPython.runtime.pyodide;
         }
     });
 }());

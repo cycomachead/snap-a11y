@@ -101,10 +101,31 @@ SpriteMorph, XML_Element, isNil, localize*/
         spec = definition.blockSpec();
         definition.pythonRole = Object.keys(this.specs).find(role =>
             this.specs[role] === spec) || null;
-        if (definition.pythonRole && definition.category !== this.category) {
+        if (definition.pythonRole && definition.category !== this.category &&
+                !this.hasLibraryBody(definition, definition.pythonRole)) {
             definition.pythonRole = null; // somebody else's "print %s"
         }
         return definition.pythonRole;
+    };
+
+    library.hasLibraryBody = function (definition, role) {
+        // is the block defined the way the library defines it? (A project
+        // that lost its "Python" palette category on the way - saved by
+        // something that does not keep categories - still has the blocks.)
+        var top = definition.body ? definition.body.expression : null,
+            call = top && top.selector === 'doReport' ?
+                top.inputs()[0] : top,
+            name;
+        if (!top) {return false; }
+        if (role === 'input') {
+            return top.selector === 'doAsk';
+        }
+        if (!call || !/ApplyExtension$/.test(call.selector || '')) {
+            return false;
+        }
+        name = call.inputs()[0];
+        name = name && name.evaluate ? String(name.evaluate()) : '';
+        return name.indexOf('py_' + role + '(') === 0;
     };
 
     library.isLibraryDefinition = function (definition) {

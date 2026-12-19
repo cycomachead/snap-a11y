@@ -64,10 +64,45 @@ localize*/
         continuationPrompt: '... ',
 
         // blocks -> text (generate.js)
-        generate: function (target, ide) {
-            return SnapPython.generate(target, ide);
+        generate: function (target, ide, options) {
+            return SnapPython.generate(target, ide, options);
         }
     });
+
+    // the green flag /////////////////////////////////////////////////////
+
+    SnapPython.flagRunsPython = function () {
+        // "Blocks and code" is Snap! with its Python next to it: the green
+        // flag runs the blocks. "Code only" is a Python editor with a
+        // stage: there it runs the Python program. (config.flag: 'python'
+        // or 'blocks' settles it for both views.)
+        var pane = CodePane.pane,
+            wanted = SnapPython.config.flag || 'auto';
+        if (!pane.isOpen() || CodePane.languages.currentId !== 'python' ||
+                !SnapPython.runtime) {
+            return false;
+        }
+        return wanted === 'python' ||
+            (wanted !== 'blocks' && pane.view === 'code');
+    };
+
+    (function () {
+        var original = IDE_Morph.prototype.runScripts;
+        IDE_Morph.prototype.runScripts = function () {
+            var runtime = SnapPython.runtime;
+            if (SnapPython.ide === this && runtime) {
+                if (SnapPython.flagRunsPython()) {
+                    runtime.run();
+                    return;
+                }
+                if (runtime.isActive()) {
+                    // one engine at a time: the blocks take over
+                    runtime.stop(true);
+                }
+            }
+            return original.apply(this, arguments);
+        };
+    }());
 
     // the settings menu //////////////////////////////////////////////////
 

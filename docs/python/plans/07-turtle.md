@@ -1,6 +1,6 @@
 # Plan 07 — Turtle graphics on the Snap! stage
 
-*Status: planned.* Requirements touched: R5 (turtle graphics, possibly on
+*Status: done.* Requirements touched: R5 (turtle graphics, possibly on
 the Snap! stage), R4 (as much of the standard library as possible).
 
 ## Goal
@@ -61,3 +61,61 @@ the stage: same names, same defaults, same coordinate system.
 Custom shapes (`register_shape`) and the built-in shape pictures other
 than Snap<em>!</em>'s arrow, `undo`, the Tk canvas (`getcanvas`),
 per-turtle `clear`.
+
+## Outcome
+
+Done as planned: `libraries/python/py/turtle.py` (the module, about 700
+lines) and `libraries/python/turtle.js` (what Snap<em>!</em>'s pen cannot
+draw).
+
+* **A turtle is a sprite; a line is Snap<em>!</em>'s line.** Every
+  operation is a call of the sprite's own primitive through the bridge
+  (`forward`, `setHeading`, `setColor`, `doStamp` …), so pen trails,
+  *clear*, *pen trails* as a costume and saving the stage picture work on
+  turtle drawings as on any other.
+* **The turtle sets its own pace.** The functions of the `snap` module ask
+  for "one loop iteration per frame"; a turtle instead travels `speed × 5`
+  pixels per frame and suspends when the frame's share is used up, however
+  many short segments (a circle) that takes. `speed(0)`, `tracer(0)` and
+  `with warp():` draw at once.
+* **Per-run state.** The module is imported once per page, but a program
+  starts with a fresh screen: `_snaprt.on_new_run` tells the module, which
+  forgets its turtles; the first drawing of a run clears the stage.
+* **Extra turtles are "Turtle sprite" clones** (`stage.newTurtleSprite()`):
+  not part of the project, removed when the program is run again or
+  stopped — the pane's Stop now removes clones, as Snap<em>!</em>'s stop
+  sign does.
+* **Events** are entries in the same handler table the decorators of the
+  `snap` module use, so a program with `onkey` goes on "waiting for
+  events" after `mainloop()` returns.
+* **`Vec2D` prints a rounding error around zero as `0.00`**, not `-0.00`
+  (CPython prints the latter; a position after a full circle should not
+  puzzle anyone).
+
+### Checks
+
+`tests/specs/97-python-turtle.spec.js`, 16 tests: the square (position,
+heading, the sprite's own state, the pixels of its sides, Snap<em>!</em>'s
+*clear* wipes them), a new run starts empty, turtle and logo angles,
+`towards` / `distance`, pen up / down / size, colours by name, hex and
+numbers in both colour modes, the sprite takes the pen colour, fill with
+outline on top, circle / dot / write / background, the module's functions
+and `from turtle import *`, `TurtleGraphicsError` with a marker in the
+text, several turtles and `clone()` as temporary sprites, the stage's
+document, speed in frames (default, 10, 0, `tracer(0)`), Stop during a
+drawing, `onkey` (and taking a key back), `onclick` / `onscreenclick` /
+`ontimer`, `textinput` / `numinput` in the console, the turtle at the
+prompt. Specs 90, 94, 96 and 97 together: 104 tests, all passing.
+
+### Known limits
+
+* The turtle's picture is Snap<em>!</em>'s arrow whatever `shape()` says;
+  no `register_shape`.
+* `clear()` wipes the whole stage (the turtles share one layer); no
+  `undo`, no stamps to take back.
+* Turtle code in a document is Python that has no blocks: it lives in
+  "python" blocks and is meant to be run with **Run**. Run by the green
+  flag (blocks) it draws too, but a second green flag does not start with
+  a new screen.
+* The stage is 480 × 360 unless the program calls `setup()` /
+  `screensize()`, which resizes the Snap<em>!</em> stage.

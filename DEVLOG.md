@@ -128,6 +128,19 @@
   a stopped program's event handlers are forgotten
 * tests: tests/specs/96-python-console.spec.js
 
+### 2026-12-19 — Snap! + Python side by side, step 7: turtle graphics
+* new libraries/python/py/turtle.py: Python's turtle module written for
+  the Snap! stage - Turtle, Screen, the module-level functions, colours,
+  fill, circle, dot, write, stamp, speed / tracer, onkey / onclick /
+  ontimer, textinput / numinput. A turtle is a sprite: the first one the
+  sprite the code belongs to, every further one a temporary "Turtle
+  sprite"
+* new libraries/python/turtle.js: what the pen cannot do (filled
+  polygons, dots, upright text) is drawn onto the stage's pen trails
+* the pane's Stop removes clones, as Snap!'s stop sign does
+* tests: tests/specs/97-python-turtle.spec.js
+* sw.js: precache list extended, cache version 12.3.6-a11y.5
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

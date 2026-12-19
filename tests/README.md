@@ -69,6 +69,7 @@ npm run report                    # open the HTML report
 | `specs/96-python-console.spec.js` | passing | the interactive console: values, continuation lines, errors, history, the program's namespace, the receiver, Stop, `input()` (also without stack switching), axe |
 | `specs/97-python-turtle.spec.js` | passing | Python's `turtle` module on the stage: positions and headings, pixels on the pen trails (lines, fill, dot, text, background), several turtles, speed, Stop, keys / clicks / timers, questions |
 | `specs/98-python-files.spec.js` | passing | Python files: the File menu (keyboard, axe), opening a `.py` into a sprite, files of the project (modules, data, written files), saving, drops, files saved with the project |
+| `specs/99-python-project.spec.js` | passing | the project: typed text, files and view saved in the standard project file and restored (also through a mocked cloud, also in `snap.html`), blocks changed behind the text, the views, the green flag and the stop sign |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

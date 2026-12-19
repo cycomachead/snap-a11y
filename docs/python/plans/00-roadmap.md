@@ -103,7 +103,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 6 | `06-console.md` | interactive console (REPL), `input()` | done |
 | 7 | `07-turtle.md` | `turtle` module drawing on the Snap<em>!</em> stage | done |
 | 8 | `08-files.md` | open / export `.py`, multi-file projects | done |
-| 9 | `09-project.md` | saving with the project (cloud-compatible), view modes incl. Python only, green flag / stop integration | planned |
+| 9 | `09-project.md` | saving with the project (cloud-compatible), view modes incl. Python only, green flag / stop integration | done |
 | 10 | `10-docs.md` | manual pages (MyST) + generated screenshots, extension API reference, notes on further languages | planned |
 
 Order rationale: steps 1–2 give an accessible, testable shell before any

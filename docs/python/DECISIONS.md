@@ -308,6 +308,17 @@ classes — with the place each piece had in the text) and the comments on
 and places of the global variables (`vars`). `SnapPython.store` reads and
 writes the variable; it is only created once there is something to keep.
 
+**Amended in step 9.** The full content of `__python__` and the way typed
+text is recognized again (a fingerprint of the *canonical* text of the
+blocks, then an "adopt" pass that changes nothing) are described in the
+outcome of `plans/09-project.md`. The answer to "special XMLs?" is no: a
+project with Python is an ordinary project file, opens in plain
+Snap<em>!</em>, and survives being saved there.
+
+**Amended in step 9 (D10).** "A Python view" is the *Code only* view:
+there the green flag runs the Python program; in *Blocks and code* it
+runs the blocks. `SnapPythonConfig.flag` overrides.
+
 ## D12 — Tests
 
 Playwright drives the real page; axe-core scans it; state is asserted

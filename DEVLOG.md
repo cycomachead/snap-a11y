@@ -155,6 +155,23 @@
   openInto / receive; another project is recognized by its variables
 * tests: tests/specs/98-python-files.spec.js
 
+### 2026-12-19 — Snap! + Python side by side, step 9: the project
+* what was typed is saved with the project: per document the text and a
+  fingerprint of the blocks it belongs to, in the hidden "__python__"
+  variable next to the files and the view. On opening, text whose blocks
+  are unchanged is the document again and its functions are tied to their
+  scripts without rebuilding anything; text whose blocks were edited
+  elsewhere gives way to the blocks
+* generate.js: canonical mode (what the blocks say with no memory of what
+  was typed); apply.js: adopt mode
+* the Python-only view is saved with the project
+* the green flag runs the Python program in the Python-only view and the
+  blocks otherwise (SnapPythonConfig.flag overrides); starting one engine
+  ends the other
+* the blocks of the Python library are recognized by their definitions,
+  not only by their palette category
+* tests: tests/specs/99-python-project.spec.js
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

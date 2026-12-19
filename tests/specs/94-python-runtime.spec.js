@@ -673,13 +673,15 @@ print(shown(), size(), pen_attribute("size"), is_pen_down())
 show()
 point_towards("center")
 print(shown(), key_pressed("space"), mouse_down(), touching("edge"))
-print(type(timer()).__name__, type(mouse_x()).__name__, current("year") > 2000)
+print(isinstance(timer(), (int, float)), isinstance(mouse_x(), (int, float)), current("year") > 2000)
 print(my_attribute("name"), attribute_of("x position", "Sprite"))
 `);
         expect(result.out).toBe([
             'False 50 5 False',
             'True False False False',
-            'float int True',
+            // (the timer counts tenths of a second: now and then it is a
+            // whole number, which is an int in Python)
+            'True True True',
             'Sprite 0',
             ''
         ].join('\n'));

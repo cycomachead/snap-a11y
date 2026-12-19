@@ -141,6 +141,20 @@
 * tests: tests/specs/97-python-turtle.spec.js
 * sw.js: precache list extended, cache version 12.3.6-a11y.5
 
+### 2026-12-19 — Snap! + Python side by side, step 8: files
+* a File menu in the pane's toolbar: open a file into the document that is
+  showing (a sprite's code becomes blocks), add files to the project, new
+  file, save as, remove. Files can be dropped onto the pane; a .py file
+  dropped onto Snap! goes there, too
+* a project can have files next to its documents (modules, data): tabs of
+  the pane, kept in the project's hidden variable, written to the folder
+  the Python program runs in - import them, open() them; what the program
+  writes comes back as a file
+* codepane: pane.addMenu (an accessible menu button), chooseFiles,
+  download; project.store (was SnapPython.store), addFile / removeFile /
+  openInto / receive; another project is recognized by its variables
+* tests: tests/specs/98-python-files.spec.js
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

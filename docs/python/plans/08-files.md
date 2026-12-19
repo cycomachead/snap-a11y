@@ -1,6 +1,6 @@
 # Plan 08 — Python files, and projects of several
 
-*Status: planned.* Requirements touched: R7 (open `*.py` files; maybe
+*Status: done.* Requirements touched: R7 (open `*.py` files; maybe
 multi-file projects), R4 (the standard library: `open()`, `import`), R3.
 
 ## Goal
@@ -57,3 +57,60 @@ project can carry any number of such files, and data files next to them.
 
 Folders and packages, binary files, zip archives, renaming a file in
 place.
+
+## Outcome
+
+Done as planned.
+
+* **The File menu is a real menu** (`pane.addMenu`: WAI-ARIA menu button —
+  Enter / Space / Down open it, arrows move and wrap, Home / End, Escape
+  returns to the button, Tab moves on, a click elsewhere closes it;
+  disabled items stay focusable and say so). It is the first reusable
+  menu of the pane; the toolbar's Left / Right still walk the buttons.
+* **Two ways in, on purpose.** *Open into this document…* makes the file
+  the text of what is showing — for a sprite that is its code, which
+  becomes blocks. *Add files…* makes files of the project. A drop follows
+  the same idea: one file onto an empty document is opened into it,
+  anything else is added. A `.py` file dropped onto Snap! itself goes to
+  the pane instead of becoming a text value.
+* **Files live in the project's hidden variable** (`project.store`, now
+  language-neutral in `libraries/codepane/project.js`; `SnapPython.store`
+  is the same object), so they are saved, loaded, exported and shared
+  with the project. The pane notices that another project is open by the
+  identity of its global variable frame — a new project named the same as
+  the last one used to keep the old files.
+* **Python sees them in `/project`**, the working directory and first on
+  `sys.path`. They are written there only when they changed; modules
+  imported from there are dropped from `sys.modules` before a run, so an
+  edited module is imported anew. An error inside one is marked in its
+  tab (`compile_documents` used to forget the sources of files).
+* **What the program writes comes back**: after a run the text files in
+  `/project` that are new or changed become files of the project.
+* File tabs are named and coloured as what they are: the editor's label is
+  "File words.txt", its language follows the extension.
+
+### Checks
+
+`tests/specs/98-python-files.spec.js`, 8 tests: the menu with the keyboard
+(ARIA snapshot, focus, wrap, disabled item, Escape, outside click, axe),
+*New file…* / *Remove this file* (names made unique, cancel, the stored
+JSON), *Save as* (the downloaded file's name and bytes), *Open into this
+document* (CRLF normalized, blocks appear, no file added), *Add files*
+(modules importing each other, a data file read, a file written and one
+appended to coming back, an edited module at the next run, the console),
+an error and a syntax error inside a module, drops onto the pane and onto
+Snap!, files surviving save → new project → load.
+
+Specs 90 – 98 together: 212 tests, all passing. (Two older tests were
+adjusted: the toolbar's Tab stop is now the File button; a check of
+`type(timer())` was flaky by construction — a whole number of seconds is
+an `int` — and now asks for a number.)
+
+### Known limits
+
+* No folders, packages or binary files; no zip of the whole project
+  (the Snap! project file carries everything).
+* A file is renamed by removing it and adding it again.
+* *Open into this document* replaces the text without asking; the editor's
+  undo brings it back.
+* A cancelled file dialog is not reported by browsers; nothing happens.

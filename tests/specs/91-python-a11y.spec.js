@@ -112,6 +112,7 @@ test.describe('python pane a11y: semantics', () => {
               - toolbar "Code pane":
                 - button "Run"
                 - button "Stop" [disabled]
+                - button "File"
                 - button "Blocks and code" [pressed]
                 - button "Code only"
                 - button "Dock below"
@@ -355,7 +356,7 @@ test.describe('python pane a11y: keyboard', () => {
         }
         expect(seen).toEqual([
             'codepane-splitter',
-            'cp-view-split',        // the toolbar's Tab stop
+            'cp-file',              // the toolbar's Tab stop
             'cp-tab-sprite_Sprite', // the selected tab
             'cp-textarea',
             'cp-console-splitter',

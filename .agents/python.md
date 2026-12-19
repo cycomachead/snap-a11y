@@ -139,3 +139,21 @@ only the hard-won, non-obvious part.
 * Test helpers: `applyPython(page, text, id)`, `scriptsXML(page)`,
   `roundTrip(page)`; `result.apply({rebuild: true})` builds everything
   from the text, also what the blocks already say.
+
+## Console, turtle, files (steps 6 – 8)
+
+* `pane.setText` does not emit `edit`; `project.openInto(id, text)` is
+  "as if typed" (marks the document dirty and pushes it into blocks).
+* A project switch is detected by `ide.globalVariables` being another
+  object (`project.variablesSeen`), not by names.
+* Python's files are in `/project` (cwd, first on `sys.path`);
+  `runtime.syncFiles()` writes them when `project.filesVersion` changed.
+* A stopped thread has `_CLEANUP_TIME` for its `finally`; before that it
+  was parked when the slice interrupt hit a second time.
+* `turtle.py` calls primitives with `_snap_call` (no frame sync) and paces
+  itself by pixels per frame; per-run state resets via `_rt.on_new_run`.
+* Lines one pixel wide are half transparent on the pen trails (they lie
+  between two rows of pixels): compare colours, not alpha, in tests.
+* Playwright: `page.waitForEvent('filechooser')` before clicking the menu
+  item; `download.suggestedFilename()`; `window.prompt` via
+  `page.once('dialog', ...)`.

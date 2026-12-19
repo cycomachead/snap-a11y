@@ -82,6 +82,38 @@
   the message announced
 * tests: tests/specs/94-python-runtime.spec.js
 
+### 2026-12-19 — Snap! + Python side by side, step 5: Python to blocks
+* the Python text is editable: a moment after typing stops - if it is
+  valid Python - the blocks are what the text says
+* new libraries/python/py/_snapparse.py: CPython's own parser (ast,
+  tokenize) hands the syntax tree and the comments over as JSON, syntax
+  errors with CPython's message and place
+* new libraries/python/parse.js: the tree -> a plan in Snap!'s script XML
+  (decorated functions are scripts, top-level statements the "main" green
+  flag script, def a custom block, Python scoping -> script / global /
+  sprite variables, lambda and comprehensions -> rings, map and keep)
+* new libraries/python/apply.js: carries a plan out. A function whose text
+  is what its blocks generate is left alone, so only what was typed is
+  rebuilt; custom blocks are updated in place and their instances
+  refreshed; new scripts go where their place in the text is.
+  SnapPython.chunks keeps the typed text of unchanged functions, its order
+  and empty lines ("text that stays yours"); SnapPython.store keeps what
+  has no block in the hidden variable "__python__"
+* new libraries/python/library.js and the blocks of libraries/python.xml:
+  "python <code>", "python value <code>", "print", "input" (palette
+  category Python) keep Python that has no block, word for word; Snap!
+  runs them with CPython (py_exec, py_eval, py_print), the code seeing the
+  variables of its script
+* generate.js: the main script is written as top-level statements, local
+  custom blocks are found by their spec, comments of nested reporters are
+  written, reporter rings that hold scripts are functions; nicer forms
+  (while c, x -= 1, not in, range(n), def for a ring in a variable)
+* bridge.js: a Python object kept by Snap! is handed back as a copy of its
+  proxy (Pyodide destroys proxies returned to Python)
+* tests: tests/specs/95-python-parse.spec.js; the case tables of
+  helpers/python-cases.js now run in both directions
+* sw.js: precache list extended, cache version 12.3.6-a11y.4
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

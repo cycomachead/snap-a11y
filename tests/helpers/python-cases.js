@@ -190,7 +190,7 @@ const STATEMENTS = [
         'for i in range(1, 11):\n    say(i)'],
     ['for with a computed end',
         B('doFor', L('i'), L(0), V('score'), S(move(V('i')))),
-        'for i in range(0, score + 1):\n    move(i)'],
+        'for i in range(score + 1):\n    move(i)'],
     ['for each', B('doForEach', L('item'), V('names'), S(B('bubble', V('item')))),
         'for item in names:\n    say(item)'],
     ['wait until re-evaluates its condition',
@@ -432,8 +432,190 @@ const SCRIPTS = [
         '@script\ndef script_1():\n    return 1 + 2\n']
 ];
 
+// ---------------------------------------------------------------------
+// The other direction, for what the table above cannot say.
+//
+// Blocks -> text -> blocks is not always the identity: the text has one
+// spelling for things blocks tell apart. These cases of the tables above
+// come back as different (equivalent) blocks; going round once more
+// changes nothing further.
+const NORMALIZED = [
+    // an empty slot is written as the value it stands for
+    'empty slots become the neutral value of their type',
+    // a variable that is declared and never set is given its value 0
+    'a script variable that is never set starts as 0',
+    // 10 ^ x of the "sqrt of" block and the power block are both 10 ** x
+    'powers of ten and two',
+    // <true> as a block and as a slot's own value are both True
+    'true and false'
+];
+
+// text as Snap! stores it inside XML
+const TEXT = value => String(value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/'/g, '&apos;').replace(/\n/g, '&#xD;').replace(/~/g, '&#126;');
+// the blocks of the Python library: code that has no block of its own
+const PY = code => `<custom-block s="python %code"><l>${TEXT(code)}</l></custom-block>`;
+const PYV = code => `<custom-block s="python value %code"><l>${TEXT(code)}</l></custom-block>`;
+const PRINT = (...kids) => `<custom-block s="print %mult%s">${LIST(...kids)}</custom-block>`;
+const INPUT = kid => `<custom-block s="input %s">${kid}</custom-block>`;
+const declare = (...names) => B('doDeclareVariables', LIST(...names.map(L)));
+const say = kid => B('bubble', kid);
+const change = (name, value) => B('doChangeVar', L(name), value);
+
+// Python as people write it: [name, statements (the body of a script),
+// the script's blocks, what those blocks generate (if not the same text)]
+const PYTHON = [
+    ['augmented assignment',
+        'global score\nscore += 1\nscore -= 2\nscore *= 3',
+        change('score', L(1)) + change('score', L(-2)) +
+            setVar('score', product(V('score'), L(3))),
+        'global score\nscore += 1\nscore -= 2\nscore = score * 3'],
+    ['subtracting something computed',
+        'global score\nscore -= double(2)',
+        change('score', B('reportMonadic', O('neg'), CUSTOM('double %n', L(2))))],
+    ['range counts from 0 and stops before its end',
+        'for i in range(5):\n    move(i)\nfor j in range(2, score):\n    move(j)',
+        B('doFor', L('i'), L(0), L(4), S(move(V('i')))) +
+            B('doFor', L('j'), L(2), B('reportDifference', V('score'), L(1)),
+                S(move(V('j'))))],
+    ['while is "repeat until not"',
+        'global score\nwhile score < 10:\n    score += 1',
+        B('doUntil', not(less(V('score'), L(10))), S(change('score', L(1))))],
+    ['elif chains are one block, an if inside else is nested',
+        'if score > 3:\n    show()\nelif score > 1:\n    hide()\nelse:\n    say("no")\n' +
+            'if score > 3:\n    show()\nelse:\n    if score > 1:\n        hide()',
+        B('doIf', greater(V('score'), L(3)), S(B('show')),
+            LIST(greater(V('score'), L(1)), S(B('hide')),
+                BOOL(true), S(say(L('no'))))) +
+            B('doIfElse', greater(V('score'), L(3)), S(B('show')),
+                S(B('doIf', greater(V('score'), L(1)), S(B('hide')), LIST())))],
+    ['a conditional expression, an f-string',
+        'say("big" if score > 3 else f"only {score} points")',
+        say(B('reportIfElse', greater(V('score'), L(3)), L('big'),
+            B('reportJoinWords', LIST(L('only '), V('score'), L(' points')))))],
+    ['list syntax, counting from 0',
+        'global names\nsay(len(names))\nsay(names[0])\nsay(names[-1])\nsay(names[1:])\n' +
+            'names.append(3)\ndel names[0]\nnames[1] = "x"\nsay(3 in names)\nsay(3 not in names)',
+        say(B('reportListAttribute', O('length'), V('names'))) +
+            say(B('reportListItem', L(1), V('names'))) +
+            say(B('reportListItem', O('last'), V('names'))) +
+            say(B('reportCDR', V('names'))) +
+            B('doAddToList', L(3), V('names')) +
+            B('doDeleteFromList', L(1), V('names')) +
+            B('doReplaceInList', L(2), V('names'), L('x')) +
+            say(B('reportListContainsItem', V('names'), L(3))) +
+            say(not(B('reportListContainsItem', V('names'), L(3)))),
+        'say(len(names))\nsay(names[0])\nsay(names[-1])\nsay(names[1:])\n' +
+            'names.append(3)\ndel names[0]\nnames[1] = "x"\nsay(3 in names)\nsay(3 not in names)'],
+    ['lambda is a ring, a comprehension is map and keep',
+        'f = lambda x: x * 2\nsay(f(4))\nsay([n + 1 for n in names if n > 2])',
+        declare('f') + setVar('f', RING(product(V('x'), L(2)), 'x')) +
+            say(B('evaluate', V('f'), LIST(L(4)))) +
+            say(B('reportMap', RING(sum(V('n'), L(1)), 'n'),
+                B('reportKeep', PRED(greater(V('n'), L(2)), 'n'), V('names'))))],
+    ['numbers are written the way Snap! reads them',
+        'move(1_000)\nmove(0x10)\nmove(1.50)\nmove(-2.5e3)',
+        move(1000) + move(16) + move('1.50') + move('-2.5e3'),
+        'move(1000)\nmove(16)\nmove(1.50)\nmove(-2.5e3)'],
+    ['comparisons in a row',
+        'say(1 < score < 10)\nsay(1 < score <= 10)',
+        say(less(L(1), V('score'), L(10))) +
+            say(and(less(L(1), V('score')),
+                B('reportVariadicLessThanOrEquals', LIST(V('score'), L(10))))),
+        'say(1 < score < 10)\nsay(1 < score and score <= 10)'],
+    ['arithmetic that takes two blocks, or none',
+        'say(7 // 2)\nsay(-score)\nsay(+score)',
+        say(B('reportMonadic', O('floor'), B('reportQuotient', L(7), L(2)))) +
+            say(B('reportMonadic', O('neg'), V('score'))) + say(V('score')),
+        'say(floor(7 / 2))\nsay(-score)\nsay(score)'],
+    ['a def inside a function is a function in a variable',
+        'def twice(n):\n    return n * 2\nsay(twice(4))',
+        declare('twice') +
+            setVar('twice', CMD([report(product(V('n'), L(2)))], 'n')) +
+            say(B('evaluate', V('twice'), LIST(L(4))))],
+    ['return leaves the script',
+        'if score > 3:\n    return\nmove(1)',
+        B('doIf', greater(V('score'), L(3)),
+            S(B('doStopThis', O('this script'))), LIST()) + move(1),
+        'if score > 3:\n    stop("this script")\nmove(1)'],
+    ['the sprite\'s own variables, existing and new',
+        'my.lives = 3\nmy.lives += 1\nsay(my.lives)\nmy.speed = 2',
+        setVar('lives', L(3)) + change('lives', L(1)) + say(V('lives')) +
+            setVar('speed', L(2))],
+    ['custom blocks are called by their names',
+        'jump_steps(20)\nsay(double(4))\nif is_even(score):\n    greet_times("you", 2)\nsay(fib(10))',
+        CUSTOM('jump %n steps', L(20)) + say(CUSTOM('double %n', L(4))) +
+            B('doIf', CUSTOM('is %n even?', V('score')),
+                S(CUSTOM('greet %txt %s times', L('you'), L(2))), LIST()) +
+            say(CUSTOM('fib %n', L(10)))],
+    ['options and messages',
+        'point_towards("mouse-pointer")\ngo_to("random position")\nbroadcast("go")\nstop("all")',
+        B('doFaceTowards', O('mouse-pointer')) +
+            B('doGotoObject', O('random position')) +
+            B('doBroadcast', L('go'), LIST()) + B('doStopThis', O('all'))],
+    ['pass is no block, None is an empty slot',
+        'if score > 1:\n    pass\nsay(None)',
+        B('doIf', greater(V('score'), L(1)), S(), LIST()) + say(E),
+        'if score > 1:\n    pass\nsay("")'],
+    ['functions of several values, or of a list of them',
+        'say(sum(names))\nsay(max(1, 2, 3))\nsay(max(names))',
+        say(B('reportVariadicSum', V('names'))) +
+            say(B('reportVariadicMax', LIST(L(1), L(2), L(3)))) +
+            say(B('reportVariadicMax', V('names')))],
+    ['print and input are blocks of the Python library',
+        'print("score", score)\nname = input("name?")\nprint()',
+        declare('name') + PRINT(L('score'), V('score')) +
+            setVar('name', INPUT(L('name?'))) + PRINT()],
+    ['wait until, warp',
+        'wait_until(lambda: score > 3)\nwith warp():\n    move(1)',
+        B('doWaitUntil', greater(V('score'), L(3))) +
+            B('doWarp', S(move(1)))]
+];
+
+// Python that has no blocks stays Python, inside a block:
+// [name, statements, the script's blocks]. The blocks always generate
+// the very same text again.
+const RAW = [
+    ['import', 'import math\nsay(math.pi)',
+        PY('import math') + say(PYV('math.pi'))],
+    ['a dictionary', 'd = {"a": 1}\nd["b"] = 2\nsay(d["a"])',
+        declare('d') + setVar('d', PYV('{"a": 1}')) + PY('d["b"] = 2') +
+            say(PYV('d["a"]'))],
+    ['try and except, as a whole',
+        'try:\n    move(1 / 0)\nexcept ZeroDivisionError as e:\n    print("oops", e)\nmove(1)',
+        PY('try:\n    move(1 / 0)\nexcept ZeroDivisionError as e:\n    print("oops", e)') +
+            move(1)],
+    ['a loop that is left early stays Python as a whole',
+        'for n in names:\n    if n == "x":\n        break\n    say(n)\nsay("done")',
+        declare('n') + PY('for n in names:\n    if n == "x":\n        break\n    say(n)') +
+            say(L('done'))],
+    ['a call with keyword arguments', 'say(sorted(names, key=len))',
+        say(PYV('sorted(names, key=len)'))],
+    ['a method of some object', 'say(", ".join(names))\nnames.sort()',
+        say(PYV('", ".join(names)')) + PY('names.sort()')],
+    ['a function nobody knows', 'frobnicate(3)\nsay(frobnicate(4) + 1)',
+        PY('frobnicate(3)') + say(sum(PYV('frobnicate(4)'), L(1)))],
+    ['slices, sets, tuples', 'say(names[1:3])\nsay({1, 2})\nsay((1, 2))',
+        say(PYV('names[1:3]')) + say(PYV('{1, 2}')) + say(PYV('(1, 2)'))],
+    ['a class, used', 'class Dog:\n    def speak(self):\n        return "woof"\nsay(Dog().speak())',
+        declare('Dog') + PY('class Dog:\n    def speak(self):\n        return "woof"') +
+            say(PYV('Dog().speak()'))],
+    ['with, assert, raise',
+        'with open("f.txt") as f:\n    say(f.read())\nassert score > 0, "no score"\nraise ValueError("bad")',
+        declare('f') + PY('with open("f.txt") as f:\n    say(f.read())') +
+            PY('assert score > 0, "no score"') + PY('raise ValueError("bad")')],
+    ['formats and conversions in an f-string', 'say(f"{score:.2f} of {names!r}")',
+        say(PYV('f"{score:.2f} of {names!r}"'))],
+    ['a multi-line expression is put on one line',
+        'say(sorted(\n    names,\n    reverse=True\n))',
+        say(PYV('sorted(names, reverse=True)')),
+        'say(sorted(names, reverse=True))']
+];
+
 module.exports = {
     B, L, E, O, BOOL, V, LIST, S, COLOR, RING, PRED, CMD, CUSTOM, COMMENT,
+    TEXT, PY, PYV, PRINT, INPUT,
     VARIABLES, CUSTOM_BLOCKS, CUSTOM_BLOCKS_PYTHON,
-    STATEMENTS, EXPRESSIONS, SCRIPTS
+    STATEMENTS, EXPRESSIONS, SCRIPTS, NORMALIZED, PYTHON, RAW
 };

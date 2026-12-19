@@ -102,3 +102,40 @@ only the hard-won, non-obvious part.
   `toHaveValue` semantics.
 - The fixtures in `tests/fixtures` are cloud exports (`<snapdata>`), open
   them with `ide.droppedText(xml, name, '')`, not `loadProjectXML`.
+
+## Text → blocks (step 5)
+
+* **Never call `block.toScriptXML(serializer)` / `serializer.store()`
+  yourself**: `store` tags every object with a `serializationID` and only
+  `serialize()` flushes them again — a later project save would write
+  `<ref>`s. Use `serializer.serialize(block)`, or better a serializer of
+  your own (`SnapPython.signature` keeps one).
+* **Blocks "for this sprite only" have `block.definition === null`**
+  (`CustomCommandBlockMorph.refresh` drops it); find the definition with
+  `sprite.getMethod(block.semanticSpec)` (`blockmap.definitionOf`).
+* **`sprite.isSnapObject` does not exist** — it is the global function
+  `isSnapObject(thing)`.
+* **Custom block definitions are edited in place** (`spec`,
+  `declarations`, `type`, `body`), then `block.refresh()` on every
+  instance — what `BlockEditorMorph.updateDefinition` does. Replacing the
+  definition object orphans instances in other sprites.
+* `definition.blockSpec()` turns `$nl` into `%br`; build the spec of a
+  `<custom-block s="…">` with `blockmap.blockSpecFor`, not with a regex.
+* **A ring holds blocks, not literals**: `<autolambda><l>5</l></autolambda>`
+  crashes the loader. `lambda: 5` becomes a command ring with `report 5`.
+* Inside a custom block's body the caller's variables are not in the
+  variable frame chain; the caller's context is the variable
+  `Symbol.for('caller')` of the frame (used by `library.scopeFor`).
+* **Pyodide destroys a PyProxy that a JavaScript function returns to
+  Python** ("This borrowed proxy was automatically destroyed"). Return
+  `proxy.copy()` (`bridge.toPython` does).
+* `exec(code, globals)` accepts a *subclass* of dict and then honours its
+  `__getitem__` / `__setitem__` for global names, also inside functions
+  defined by the code (`_snaprt._BlockGlobals`).
+* A decorated function's `lineno` is the line of `def`, not of the
+  decorator; comments are not in the AST at all (tokenize), and a node's
+  range does not include a trailing comment.
+* Error bubbles are pictures; tests listen on `Process.prototype.handleError`.
+* Test helpers: `applyPython(page, text, id)`, `scriptsXML(page)`,
+  `roundTrip(page)`; `result.apply({rebuild: true})` builds everything
+  from the text, also what the blocks already say.

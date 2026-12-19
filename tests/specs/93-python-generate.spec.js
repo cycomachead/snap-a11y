@@ -333,8 +333,16 @@ test.describe('blocks to python: the live view', () => {
         await expect.poll(() => editorText(page)).toBe('');
     });
 
-    test('the text is read-only until Python can be turned into blocks', async ({ page }) => {
+    test('the text is read-only for a language that cannot be turned into blocks', async ({ page }) => {
         const editor = page.getByRole('tabpanel').getByRole('textbox');
+        // Python can (95-python-parse.spec.js) ...
+        await expect(editor).not.toHaveAttribute('readonly', /.*/);
+        await expect(editor).toHaveAccessibleName('Python code for Sprite');
+        // ... a language that only generates text cannot
+        await page.evaluate(() => {
+            delete window.SnapPython.language.parse;
+            window.CodePane.project.refresh(true);
+        });
         await expect(editor).toHaveAttribute('readonly', '');
         await expect(editor).toHaveAccessibleName('Python code for Sprite, read only');
     });

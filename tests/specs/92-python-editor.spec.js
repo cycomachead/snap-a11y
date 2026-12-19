@@ -15,8 +15,7 @@ const clickEditor = page => page.locator('#codepane .cp-editor-host')
     .click({ position: { x: 120, y: 60 } });
 const value = page => page.evaluate(() => window.CodePane.pane.editor.getValue());
 
-// make the active document editable (it is read-only until a language can
-// parse) and put text into it
+// make sure the active document is editable and put text into it
 const edit = (page, text = '') => page.evaluate(src => {
     const pane = window.CodePane.pane;
     pane.activeDocument().readOnly = false;
@@ -42,7 +41,20 @@ test.describe('python editor: Monaco', () => {
 
     test('is a text box named after the language and the document', async ({ page }) => {
         const box = editorBox(page);
+        await expect(box).toHaveAccessibleName('Python code for Sprite');
+        // a document that cannot be edited says so in its name
+        await page.evaluate(() => {
+            const pane = window.CodePane.pane;
+            pane.activeDocument().readOnly = true;
+            pane.showActiveDocument();
+        });
         await expect(box).toHaveAccessibleName('Python code for Sprite, read only');
+        await page.evaluate(() => {
+            const pane = window.CodePane.pane;
+            pane.activeDocument().readOnly = false;
+            pane.showActiveDocument();
+        });
+        await expect(box).toHaveAccessibleName('Python code for Sprite');
         await expect(box).toHaveAccessibleDescription(
             'Press Escape, then Tab, to leave the editor.');
         await expect(box).toHaveAttribute('aria-multiline', 'true');

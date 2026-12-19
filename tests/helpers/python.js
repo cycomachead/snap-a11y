@@ -320,7 +320,12 @@ function programState(page) {
 /** Put the current sprite back to the middle, facing right, pen up. */
 function resetSprite(page) {
     return ideEval(page, ide => {
-        const sprite = ide.currentSprite;
+        // (an error in the stage's code selects the stage)
+        const sprite = ide.currentSprite instanceof SpriteMorph ?
+            ide.currentSprite : ide.sprites.asArray()[0];
+        if (ide.currentSprite !== sprite) {
+            ide.selectSprite(sprite);
+        }
         ide.stage.removeAllClones();
         sprite.gotoXY(0, 0);
         sprite.setHeading(90);
@@ -344,6 +349,92 @@ function spriteState(page) {
     });
 }
 
+/**
+ * The current sprite's scripts as Snap! XML, top to bottom, without their
+ * positions. Comment widths are left out (text does not carry them).
+ */
+function scriptsXML(page) {
+    return ideEval(page, ide =>
+        ide.currentSprite.scripts.sortedElements().map(morph =>
+            (morph instanceof BlockMorph ?
+                new SnapSerializer().serialize(morph)
+                    .replace(/<comment w="[^"]*" collapsed="[^"]*">/g,
+                        '<comment>') :
+                'NOTE: ' + morph.text())));
+}
+
+/**
+ * Turn Python text into blocks, the way typing it into the pane does
+ * (minus the wait for the typing to stop). `id` is the document:
+ * 'sprite:<name>' (default: the current sprite), 'stage' or 'global'.
+ * Works with the pane open or closed. Answers {ok, errors}.
+ */
+function applyPython(page, text, id) {
+    return page.evaluate(async ([source, docId]) => {
+        const ide = window.SnapPython.ide,
+            project = window.CodePane.project,
+            pane = window.CodePane.pane,
+            doc = docId || 'sprite:' + ide.currentSprite.name;
+        let result;
+        if (pane.isOpen()) {
+            pane.setText(doc, source);
+            const ok = await project.pushText(doc);
+            return {
+                ok,
+                errors: (pane.document(doc).markers || []).map(m =>
+                    [m.line, m.message])
+            };
+        }
+        result = await window.SnapPython.parse(
+            source,
+            doc === 'global' ? null :
+                (doc === 'stage' ? ide.stage : ide.currentSprite),
+            ide
+        );
+        if (result.ok) { result.apply(); }
+        return {
+            ok: result.ok,
+            errors: result.errors.map(m => [m.line, m.message])
+        };
+    }, [text, id || null]);
+}
+
+/**
+ * Blocks -> text -> blocks for the current sprite: generate the text of
+ * what is there, throw the scripts away and build them again from the
+ * text alone. Answers {text, before, after, textAfter} - the scripts' XML
+ * before and after, and what the new blocks generate (without the memory
+ * of the text they were made from).
+ */
+function roundTrip(page) {
+    return page.evaluate(async () => {
+        const ide = window.SnapPython.ide,
+            sprite = ide.currentSprite,
+            xml = () => sprite.scripts.sortedElements()
+                .filter(morph => morph instanceof BlockMorph)
+                .map(block => new SnapSerializer().serialize(block)
+                    .replace(/<comment w="[^"]*" collapsed="[^"]*">/g,
+                        '<comment>')),
+            text = window.SnapPython.generate(sprite, ide).text,
+            before = xml(),
+            result = await window.SnapPython.parse(text, sprite, ide);
+        if (!result.ok) {
+            return { text, before, errors: result.errors };
+        }
+        sprite.scripts.children.slice().forEach(morph => morph.destroy());
+        result.apply();
+        const after = xml();
+        sprite.scripts.children.forEach(morph =>
+            window.SnapPython.chunks.delete(morph));
+        return {
+            text,
+            before,
+            after,
+            textAfter: window.SnapPython.generate(sprite, ide).text
+        };
+    });
+}
+
 /** Strip "@script / def script_1():" and one level of indentation. */
 function functionBody(text) {
     const lines = text.replace(/\n$/, '').split('\n');
@@ -361,6 +452,9 @@ module.exports = {
     prepareProject,
     pythonSyntaxErrors,
     functionBody,
+    scriptsXML,
+    applyPython,
+    roundTrip,
     loadRuntime,
     consoleText,
     runState,

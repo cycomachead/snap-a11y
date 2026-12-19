@@ -204,6 +204,36 @@ generator disambiguates such names with the sprite's name.
 serialization format; where the two languages differ the difference is
 visible in the text instead of being hidden in a helper.
 
+**Amended in step 5 (text → blocks).** Reading the text back in settled the
+cases where the two notations do not line up one to one:
+
+* *One spelling, two kinds of blocks.* An empty slot is written as the
+  value it stands for (`move(0)`), `<true>` as a block and as a slot's own
+  value are both `True`, the "10 ^" option of the *sqrt of* block and the
+  power block are both `10 ** x`, a nested reporter's comment is written
+  above its statement. Such blocks come back as the equivalent block the
+  text names (a slot holding `0`, …) — and stay that from then on. Every
+  other block of the palette comes back as itself.
+* *One block, two meanings in Python.* Blocks have to pick a type where
+  Python decides at run time: `+` is the sum block (which in
+  Snap<em>!</em> adds lists item by item — it is not turned into
+  "append"), unless one side is plainly a text, then it is `join`;
+  `len(x)` is *length of list* unless `x` is plainly a text; `l[i]` is
+  *item i + 1 of l*. A name that is assigned something only Python knows
+  (a dictionary, a set, the result of a function without a block) is kept
+  out of this: what is done to it stays Python.
+* *Names.* Assigning makes the variable, as in Python: at the top level
+  and under `global` a global variable, inside a function a script
+  variable, `my.x` the sprite's own. A name that is only read and that
+  nothing assigns is Python's (a module, a class) and stays Python.
+* *Functions.* A top-level `def` is a custom block of that document (the
+  Global document: for all sprites). It keeps being the same block when
+  its body, its parameters or their types change; a change between
+  command and reporter rebuilds the scripts that call it. A `def` with
+  default values, `*args`, a decorator we do not know, `yield` … cannot be
+  a block and stays Python — and so do the calls of it. A `def` inside a
+  function is a ring in a script variable.
+
 ## D8 — Parse Python with CPython itself
 
 **Decision.** Text → blocks uses `ast.parse` inside Pyodide; a small Python
@@ -233,6 +263,19 @@ extension primitives (`py_exec`, `py_eval`, …).
 **Why.** Nothing the user types is ever dropped or mangled by a round trip,
 and a class remains editable — as text, inside its block.
 
+**Amended in step 5.** The blocks are `python ⟨code⟩` (a command),
+`python value ⟨code⟩` (a reporter), `print …` and `input …`; the first
+three call the primitives `py_exec`, `py_eval` and `py_print`, `input` is
+made of Snap<em>!</em>'s own *ask* and *answer*. The code of a block is run
+with the variables of the script it sits in as its globals — script
+variables, parameters, global variables, by their Python names; anything
+else it binds (`import math`, `class Dog`) lands in the program's own
+namespace, where the next block finds it. A Snap<em>!</em> list that the
+code changes in place is changed in Snap<em>!</em>. Code is kept in the
+largest unit that keeps its meaning: an expression where only that has no
+block, a statement, a whole loop if it contains `break`, a whole function
+if it contains `yield`.
+
 ## D10 — Two engines, one at a time
 
 **Decision.** A project can be run by the Snap<em>!</em> evaluator (blocks)
@@ -258,6 +301,12 @@ elsewhere, and regenerate the text when they were.
 
 **Rejected.** A new XML element (plain Snap<em>!</em> would drop it on
 re-save); a separate file format (no cloud support).
+
+**Amended in step 5.** The first tenants of `__python__` are the parts of
+the Global document that have no block: its Python code (`extras`: imports,
+classes — with the place each piece had in the text) and the comments on
+and places of the global variables (`vars`). `SnapPython.store` reads and
+writes the variable; it is only created once there is something to keep.
 
 ## D12 — Tests
 

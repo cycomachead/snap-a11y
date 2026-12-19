@@ -1,0 +1,490 @@
+# The Python half of the Snap! + Python runtime.
+#
+# Part of Snap! (https://snap.berkeley.edu), AGPL-3.0-or-later.
+# Loaded into Pyodide by libraries/python/runtime.js; the JavaScript half is
+# scheduler.js and bridge.js. See docs/python/DECISIONS.md, D5.
+#
+# What lives here
+# ---------------
+# * green threads: every running script is a call of run_thread(), entered
+#   from JavaScript with stack switching, so it can be suspended anywhere
+# * suspend(): the one place where a thread gives up control
+# * the SIGINT handler that turns "your time slice is over" and "stop" into
+#   a suspension or a KeyboardInterrupt, and the back-edge hook that makes a
+#   loop which talked to the stage run one iteration per frame
+# * stdout / stderr, input()
+# * running the project's documents and reporting errors the way CPython
+#   prints them, without the runtime's own frames
+
+import builtins
+import linecache
+import signal
+import sys
+import time
+import traceback
+
+from pyodide.ffi import JsException, can_run_sync, run_sync
+
+host = None          # the JavaScript side (SnapPython.scheduler), see install()
+namespace = None     # the globals the project's documents run in
+_current = None      # the thread that is running right now, or None
+_threads = {}        # id -> _Thread
+_epoch = 0           # incremented by stop_all(): older threads must end
+_handlers = []       # registered event handlers, see snap.py
+_documents = {}      # file name -> source, for tracebacks
+_original_input = builtins.input
+RUNTIME_DIR = "/snaplib/"   # where these files live inside Pyodide
+
+PENDING = "\x00snap:pending"   # bridge.call() answers this for "wait for it"
+
+_monitoring = sys.monitoring
+_TOOL = 4            # a free sys.monitoring tool id
+_BLOCKING_LIMIT = 6.0   # seconds a script may run when it cannot be suspended
+
+
+class StopScript(BaseException):
+    """Raised by stop("this script"): ends the current thread quietly."""
+
+
+class SnapError(Exception):
+    """An error reported by a Snap! primitive."""
+
+
+class _Thread:
+    __slots__ = ("id", "epoch", "dirty", "warp", "busy", "interrupted",
+                 "started")
+
+    def __init__(self, thread_id):
+        self.id = thread_id
+        self.epoch = _epoch
+        self.dirty = False        # talked to the stage since the last yield
+        self.warp = 0             # depth of "with warp():"
+        self.busy = 0             # inside the runtime: do not interrupt
+        self.interrupted = False  # has been told to stop once already
+        self.started = time.perf_counter()
+
+
+# threads ##################################################################
+
+def _run_user(function, args):
+    # The frame of this function marks "the user's code starts here": the
+    # signal handler only acts on stacks that contain it.
+    return function(*args)
+
+
+_SENTINEL = _run_user.__code__
+
+
+def _in_user_code(frame):
+    while frame is not None:
+        if frame.f_code is _SENTINEL:
+            return True
+        frame = frame.f_back
+    return False
+
+
+def run_thread(thread_id, function, *args):
+    """Entry point of a green thread. Called from scheduler.js."""
+    global _current
+    thread = _Thread(thread_id)
+    _threads[thread_id] = thread
+    _current = thread
+    try:
+        return _run_user(function, args)
+    except StopScript:
+        return None
+    except KeyboardInterrupt:
+        if thread.epoch != _epoch:
+            return None           # stopped by the user: not an error
+        _report(thread_id, sys.exception())
+    except SystemExit:
+        host.endProgram()         # exit() ends the whole program
+    except BaseException:
+        _report(thread_id, sys.exception())
+    finally:
+        _clear_dirty(thread)
+        _threads.pop(thread_id, None)
+        if _current is thread:
+            _current = None
+    return None
+
+
+def call_sync(function, *args):
+    """Call into the user's code from JavaScript without a thread of its
+    own (a Python function used as a Snap! ring, a "when" condition).
+    It runs to completion; it cannot wait."""
+    global _current
+    outer = _current
+    _current = None
+    try:
+        return function(*args)
+    finally:
+        _current = outer
+
+
+def stop_all():
+    """Called by scheduler.js: every thread started so far has to end."""
+    global _epoch
+    _epoch += 1
+
+
+def current_thread_id():
+    return _current.id if _current is not None else None
+
+
+# suspending ###############################################################
+
+def suspend(kind, argument=None):
+    """Give up control until the scheduler resumes this thread.
+
+    kind: "slice"   my time slice is over
+          "frame"   continue in the next frame
+          "sleep"   continue after `argument` seconds
+          "pending" continue when the promise the bridge is holding settles
+          "promise" continue when the awaitable `argument` settles
+    Answers the value of the promise for the last two.
+    """
+    global _current
+    thread = _current
+    if thread is None or not can_run_sync():
+        return _wait_blocking(kind, argument)
+    _clear_dirty(thread)
+    thread.busy += 1
+    try:
+        promise = host.suspend(thread.id, kind, argument)
+        _current = None
+        try:
+            value = run_sync(promise)
+        except JsException as error:
+            raise SnapError(_message_of(error)) from None
+        finally:
+            _current = thread
+    finally:
+        thread.busy -= 1
+    if thread.epoch != _epoch:
+        _stopped(thread)
+    return value
+
+
+def _stopped(thread):
+    # The first time a stopped thread gets here it is interrupted. If it
+    # swallows that (a bare "except:" in a loop) and comes back, it is
+    # parked for good - the alternative would be a frozen page.
+    if thread.interrupted and can_run_sync():
+        thread.busy += 1
+        run_sync(host.never())
+    thread.interrupted = True
+    raise KeyboardInterrupt
+
+
+def _wait_blocking(kind, argument):
+    # no stack switching here (an old browser, or code called from Snap!):
+    # the only thing that can be done about time is to let it pass
+    if kind == "sleep":
+        end = time.perf_counter() + max(0.0, float(argument or 0))
+        while time.perf_counter() < end:
+            pass
+    elif kind in ("pending", "promise"):
+        raise SnapError(
+            "this needs to wait, which is not possible here "
+            "(the browser cannot suspend Python, or the code was called "
+            "from a Snap! block)"
+        )
+    return None
+
+
+def _message_of(error):
+    message = getattr(error, "message", None)
+    return str(message) if message else str(error)
+
+
+def _clear_dirty(thread):
+    if thread.dirty:
+        thread.dirty = False
+        _monitoring.set_events(_TOOL, 0)
+
+
+def touch():
+    """Called by every API function that reads or changes the stage: the
+    loop this happens in runs one iteration per frame, like in Snap!."""
+    thread = _current
+    if thread is not None and not thread.dirty and not thread.warp:
+        thread.dirty = True
+        _monitoring.set_events(_TOOL, _monitoring.events.JUMP)
+
+
+def _on_jump(code, source, destination):
+    # sys.monitoring calls this for jumps while a thread is "dirty"; a
+    # backward jump is the end of a loop iteration
+    if destination >= source:
+        return
+    thread = _current
+    if thread is None or not thread.dirty or thread.busy:
+        return
+    suspend("frame")
+
+
+def _on_signal(signum, frame):
+    # scheduler.js reports SIGINT through Pyodide's interrupt buffer when
+    # the running thread's time slice is over, and when a stop is wanted
+    thread = _current
+    if thread is None or thread.busy or not _in_user_code(frame):
+        host.rearm()              # not in the user's code: look again soon
+        return
+    if thread.epoch != _epoch:
+        _stopped(thread)
+    if can_run_sync():
+        suspend("slice")
+    elif time.perf_counter() - thread.started > _BLOCKING_LIMIT:
+        thread.started = time.perf_counter()
+        if host.watchdog():       # "still running - stop it?"
+            thread.interrupted = True
+            raise KeyboardInterrupt
+    else:
+        host.rearm()
+
+
+class _Warp:
+    """with warp(): ...   - no frame sync inside, like Snap!'s warp block."""
+
+    def __enter__(self):
+        thread = _current
+        if thread is not None:
+            _clear_dirty(thread)
+            thread.warp += 1
+            host.setWarp(thread.id, True)
+        return self
+
+    def __exit__(self, *exc):
+        thread = _current
+        if thread is not None:
+            thread.warp = max(0, thread.warp - 1)
+            if not thread.warp:
+                host.setWarp(thread.id, False)
+        return False
+
+
+def warp():
+    return _Warp()
+
+
+# input and output #########################################################
+
+class _Stream:
+    """sys.stdout / sys.stderr: text goes to the pane's console."""
+
+    encoding = "utf-8"
+    errors = "replace"
+
+    def __init__(self, name):
+        self.name = name
+
+    def write(self, text):
+        if not isinstance(text, str):
+            raise TypeError(
+                "write() argument must be str, not " + type(text).__name__
+            )
+        if text:
+            host.write(text, self.name)
+        return len(text)
+
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+    def writable(self):
+        return True
+
+    def readable(self):
+        return False
+
+
+def _input(prompt=""):
+    """input(): asks in the pane's console and waits for the answer."""
+    prompt = "" if prompt is None else str(prompt)
+    if _current is None or not can_run_sync():
+        answer = host.promptBlocking(prompt)
+        if answer is None:
+            raise EOFError("input cancelled")
+        return str(answer)
+    sys.stdout.write(prompt)
+    answer = suspend("promise", host.readLine(prompt))
+    if answer is None:
+        raise EOFError("input cancelled")
+    return str(answer)
+
+
+# errors ###################################################################
+
+def _is_runtime_frame(filename):
+    return (
+        filename.startswith(RUNTIME_DIR)
+        or "/pyodide/" in filename
+        or "/_pyodide/" in filename
+        or filename == "<exec>"
+    )
+
+
+def format_error(error):
+    """Answer (text, file name, line, column, end line, end column) for an
+    exception: the traceback as CPython prints it, minus the frames of this
+    runtime, and the place in the user's documents it points at."""
+    summary = traceback.TracebackException.from_exception(
+        error, capture_locals=False
+    )
+    seen = set()
+    node = summary
+    where = None
+    while node is not None and id(node) not in seen:
+        seen.add(id(node))
+        kept = [frame for frame in node.stack
+                if not _is_runtime_frame(frame.filename)]
+        node.stack = traceback.StackSummary.from_list(kept)
+        if node is summary:
+            for frame in kept:
+                if frame.filename in _documents:
+                    where = frame
+        node = node.__cause__ or (
+            None if node.__suppress_context__ else node.__context__
+        )
+    text = "".join(summary.format())
+    if isinstance(error, SyntaxError) and error.filename in _documents:
+        return (text, error.filename, error.lineno or 1, error.offset or 1,
+                error.end_lineno or error.lineno or 1,
+                error.end_offset or 0)
+    if where is None:
+        return (text, None, 0, 0, 0, 0)
+    return (text, where.filename, where.lineno or 1,
+            (where.colno or 0) + 1,
+            where.end_lineno or where.lineno or 1,
+            (where.end_colno or 0) + 1)
+
+
+def _report(thread_id, error):
+    text, filename, line, column, end_line, end_column = format_error(error)
+    summary = traceback.format_exception_only(error)[-1].strip()
+    host.failed(thread_id, text, summary, filename, line, column, end_line,
+                end_column)
+
+
+# the project's documents ##################################################
+
+def register_source(filename, source):
+    """Make the source known to tracebacks."""
+    _documents[filename] = source
+    linecache.cache[filename] = (
+        len(source), None, source.splitlines(True), filename
+    )
+
+
+def compile_documents(documents):
+    """documents: [(file name, source)]. Answers [] or, for the first
+    document that does not compile, the error as format_error() gives it."""
+    _documents.clear()
+    for filename, source in documents:
+        register_source(filename, source)
+    for filename, source in documents:
+        try:
+            compile(source, filename, "exec")
+        except SyntaxError as error:
+            return [format_error(error)]
+    return []
+
+
+def new_namespace():
+    """A fresh global namespace for a run, with the Snap! API in it."""
+    global namespace
+    import snap
+    _handlers.clear()
+    _mirror.clear()
+    namespace = {"__name__": "__main__", "__builtins__": builtins}
+    for name in snap.__all__:
+        namespace[name] = getattr(snap, name)
+    return namespace
+
+
+def run_documents(documents):
+    """The main thread of a run: execute the documents in order, each as
+    its own "file", all in the same namespace. `documents` is a list of
+    (file name, source, receiver) - the sprite the code belongs to."""
+    for filename, source, receiver in documents:
+        host.setReceiver(receiver)
+        code = compile(source, filename, "exec")
+        exec(code, namespace)
+
+
+def handlers():
+    return _handlers
+
+
+# helpers for bridge.js ####################################################
+
+def make_list(items):
+    """A Python list from a JavaScript array of already converted values."""
+    return list(items)
+
+
+def wrap_ring(context):
+    """A Snap! ring as a Python function."""
+    def ring(*args):
+        return host.callRing(context, args)
+    ring.__name__ = "ring"
+    return ring
+
+
+# Global variables exist twice - in the project's namespace and in Snap! -
+# and bridge.js keeps them equal once per frame. A variable has changed on
+# the Python side if it now is another object than the one seen last time
+# (or, for a list, has another length: appending does not rebind it).
+
+_mirror = {}
+
+
+def _note(name, value):
+    _mirror[name] = (value, len(value) if isinstance(value, list) else -1)
+
+
+def global_changed(name):
+    if namespace is None or name not in namespace:
+        return False
+    value = namespace[name]
+    seen = _mirror.get(name)
+    if seen is None:
+        return True
+    return value is not seen[0] or (
+        isinstance(value, list) and len(value) != seen[1]
+    )
+
+
+def take_global(name):
+    value = namespace[name]
+    _note(name, value)
+    return value
+
+
+def set_global(name, value):
+    if namespace is not None:
+        namespace[name] = value
+        _note(name, value)
+
+
+def install(js_host):
+    """Called once by runtime.js after the files are in place."""
+    global host
+    host = js_host
+    sys.stdout = _Stream("out")
+    sys.stderr = _Stream("err")
+    builtins.input = _input
+    signal.signal(signal.SIGINT, _on_signal)
+    try:
+        _monitoring.use_tool_id(_TOOL, "snap")
+    except ValueError:
+        pass                      # already ours
+    _monitoring.register_callback(_TOOL, _monitoring.events.JUMP, _on_jump)
+    _monitoring.set_events(_TOOL, 0)

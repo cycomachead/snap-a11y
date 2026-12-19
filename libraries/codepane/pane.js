@@ -144,6 +144,8 @@
         buttons: {},
         history: [],        // console input history
         historyIndex: -1,
+        questions: [],      // the program is waiting for these answers
+        promptText: '>>>',  // what the console's prompt says when idle
         maxOutputNodes: 2000,
         consoleShare: 0.3,  // share of the pane's height
         stageShare: 0.3,    // the stage's largest share of the world's
@@ -844,7 +846,70 @@
     };
 
     pane.setPrompt = function (text) {
-        this.prompt.textContent = text.trim() || '>>>';
+        // what stands in front of the console's input line while nothing
+        // else is asked for
+        this.promptText = String(text || '').trim() || '>>>';
+        this.refreshPrompt();
+    };
+
+    pane.refreshPrompt = function () {
+        var question = this.questions[0];
+        if (!this.prompt) {return; }
+        this.prompt.textContent = question ? '?' : this.promptText;
+        this.input.setAttribute('aria-label', question ?
+            tr('Answer for the program') : tr('Console input'));
+        if (this.element) {
+            this.element.dataset.asking = question ? 'true' : 'false';
+        }
+    };
+
+    pane.echo = function (text, prompt, continuation) {
+        // show what was entered, behind the prompt it was entered at
+        var lines = String(text).split('\n'),
+            shown = this.output.textContent;
+        if (shown && !shown.endsWith('\n')) {
+            this.print('\n', this.output.lastElementChild.dataset.stream);
+        }
+        this.print(lines.map((line, i) =>
+            (i === 0 ? prompt : continuation || prompt) + line
+        ).join('\n') + '\n', 'in');
+    };
+
+    // questions: a running program asks for a line of input
+
+    pane.ask = function (question) {
+        // answer a promise for the next line entered in the console (null
+        // if the question is withdrawn, see cancelQuestions). The text of
+        // the question is the caller's to print.
+        return new Promise(resolve => {
+            var active = document.activeElement;
+            this.questions.push({question: question, resolve: resolve});
+            this.refreshPrompt();
+            // whoever is working in the pane is taken to the answer line;
+            // whoever is elsewhere (in Snap!) hears the question and comes
+            if (this.element && (this.element.contains(active) ||
+                    active === document.body)) {
+                this.input.focus();
+            }
+        });
+    };
+
+    pane.answer = function (text) {
+        // the line that was entered answers the oldest open question;
+        // answers false if there is none
+        var question = this.questions.shift();
+        if (!question) {return false; }
+        this.print(text + '\n', 'in');
+        this.refreshPrompt();
+        question.resolve(text);
+        return true;
+    };
+
+    pane.cancelQuestions = function () {
+        var open = this.questions;
+        this.questions = [];
+        this.refreshPrompt();
+        open.forEach(question => question.resolve(null));
     };
 
     pane.wireConsole = function () {
@@ -904,13 +969,27 @@
         this.input.value = '';
         this.historyIndex = -1;
         this.historyDraft = '';
+        if (this.answer(text)) {
+            return; // it was the answer to a question of the program
+        }
+        this.emit('input', text);
+    };
+
+    pane.remember = function (text) {
+        // add to the history of console input (Up / Down)
         if (text.trim() && this.history[this.history.length - 1] !== text) {
             this.history.push(text);
             if (this.history.length > 200) {
                 this.history.shift();
             }
         }
-        this.emit('input', text);
+    };
+
+    pane.setInput = function (text) {
+        // put text into the console's input line, cursor at its end
+        this.input.value = text;
+        this.input.dispatchEvent(new Event('input'));
+        this.input.selectionStart = this.input.selectionEnd = text.length;
     };
 
     pane.wireConsoleSplitter = function () {

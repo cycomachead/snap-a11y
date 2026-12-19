@@ -743,6 +743,36 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
 
     // global variables: Python's and Snap!'s are kept the same ///////////
 
+    bridge.primeGlobals = function () {
+        // Python code that is not a program of the project (the console,
+        // before anything was run): let it see the project's global
+        // variables all the same
+        var ide = SnapPython.ide,
+            python = scheduler.python,
+            vars, names, ids;
+        if (!ide || !python) {return; }
+        vars = ide.globalVariables.vars;
+        names = Object.keys(vars).filter(name => !vars[name].isHidden);
+        ids = map.uniqueIdentifiers(
+            names,
+            new Set(map.definitionNames(ide, null).values())
+        );
+        if (this.globalIdsFor !== names.join('\n')) {
+            // (syncGlobals starts over when the variables are others)
+            this.globalIds = ids;
+            this.globalIdsFor = names.join('\n');
+            this.mirrored = new Map();
+        }
+        this.mirrored = this.mirrored || new Map();
+        names.forEach(name => {
+            var id = ids.get(name);
+            if (!this.mirrored.has(name) && !python.has_global(id)) {
+                python.set_global(id, this.toPython(vars[name].value));
+                this.mirrored.set(name, vars[name].value);
+            }
+        });
+    };
+
     bridge.syncGlobals = function () {
         // once per frame while a program is live: a global variable that
         // exists on both sides has one value. Whoever changed it last wins.

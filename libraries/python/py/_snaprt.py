@@ -17,6 +17,7 @@
 #   prints them, without the runtime's own frames
 
 import builtins
+import codeop
 import linecache
 import signal
 import sys
@@ -40,6 +41,7 @@ PENDING = "\x00snap:pending"   # bridge.call() answers this for "wait for it"
 _monitoring = sys.monitoring
 _TOOL = 4            # a free sys.monitoring tool id
 _BLOCKING_LIMIT = 6.0   # seconds a script may run when it cannot be suspended
+_CLEANUP_TIME = 0.25    # seconds a stopped script has for its "finally"
 
 
 class StopScript(BaseException):
@@ -60,7 +62,7 @@ class _Thread:
         self.dirty = False        # talked to the stage since the last yield
         self.warp = 0             # depth of "with warp():"
         self.busy = 0             # inside the runtime: do not interrupt
-        self.interrupted = False  # has been told to stop once already
+        self.interrupted = False  # when it was told to stop, if it was
         self.started = time.perf_counter()
 
 
@@ -167,13 +169,18 @@ def suspend(kind, argument=None):
 
 
 def _stopped(thread):
-    # The first time a stopped thread gets here it is interrupted. If it
-    # swallows that (a bare "except:" in a loop) and comes back, it is
-    # parked for good - the alternative would be a frozen page.
-    if thread.interrupted and can_run_sync():
-        thread.busy += 1
-        run_sync(host.never())
-    thread.interrupted = True
+    # The first time a stopped thread gets here it is interrupted. For a
+    # moment after that it is left alone, so that what "finally" and "with"
+    # have to do gets done. If it is still running then (it swallowed the
+    # interrupt: a bare "except:" in a loop), it is parked for good - the
+    # alternative would be a frozen page.
+    if thread.interrupted:
+        if time.perf_counter() - thread.interrupted < _CLEANUP_TIME:
+            return
+        if can_run_sync():
+            thread.busy += 1
+            run_sync(host.never())
+    thread.interrupted = time.perf_counter()
     raise KeyboardInterrupt
 
 
@@ -238,7 +245,7 @@ def _on_signal(signum, frame):
     elif time.perf_counter() - thread.started > _BLOCKING_LIMIT:
         thread.started = time.perf_counter()
         if host.watchdog():       # "still running - stop it?"
-            thread.interrupted = True
+            thread.interrupted = time.perf_counter()
             raise KeyboardInterrupt
     else:
         host.rearm()
@@ -419,6 +426,11 @@ def run_documents(documents):
         exec(code, namespace)
 
 
+def forget_handlers():
+    """A program that was stopped does not listen any more."""
+    _handlers.clear()
+
+
 def handlers():
     return _handlers
 
@@ -547,6 +559,62 @@ def run_block(kind, code, scope, state):
         state.error = summary
 
 
+# the interactive console ###################################################
+
+_console = codeop.CommandCompiler()
+CONSOLE = "<console>"
+
+
+def console_check(source):
+    """What was entered at the prompt: ("run", mode) for something that can
+    be run, ("incomplete",) for a statement that needs more lines, or
+    ("error", traceback, summary) - by the rules of Python's own REPL."""
+    register_source(CONSOLE, source)
+    try:
+        code = _console(source, CONSOLE, "single")
+    except SyntaxError as error:
+        if "multiple statements" in str(error.msg):
+            # several statements at once (pasted): run them as a script
+            try:
+                compile(source, CONSOLE, "exec")
+                return ("run", "exec")
+            except SyntaxError as second:
+                error = second
+        # (as the REPL shows it: the place and the message, no traceback)
+        lines = traceback.format_exception_only(error)
+        return ("error", "".join(lines), lines[-1].strip())
+    except (OverflowError, ValueError) as error:
+        summary = f"{type(error).__name__}: {error}"
+        return ("error", summary + "\n", summary)
+    return ("incomplete",) if code is None else ("run", "single")
+
+
+def console_run(source, mode):
+    """A thread: run what was entered at the prompt, in the namespace of
+    the program. The value of an expression is shown (see _displayhook)."""
+    ensure_namespace()
+    register_source(CONSOLE, source)
+    if mode == "single":
+        code = _console(source, CONSOLE, "single")
+    else:
+        code = compile(source, CONSOLE, "exec")
+    exec(code, namespace)
+
+
+def _displayhook(value):
+    """What the REPL does with the value of an expression: show its repr,
+    keep it in _."""
+    if value is None:
+        return
+    if namespace is not None:
+        namespace["_"] = value
+    sys.stdout.write(repr(value) + "\n")
+
+
+def has_global(name):
+    return namespace is not None and name in namespace
+
+
 _mirror = {}
 
 
@@ -584,6 +652,7 @@ def install(js_host):
     host = js_host
     sys.stdout = _Stream("out")
     sys.stderr = _Stream("err")
+    sys.displayhook = _displayhook
     builtins.input = _input
     signal.signal(signal.SIGINT, _on_signal)
     try:

@@ -102,6 +102,7 @@
             pane.on('cursor', (doc, pos) => this.cursorMoved(doc, pos));
             pane.on('run', () => this.run());
             pane.on('stop', () => this.stop());
+            pane.on('input', text => this.consoleInput(text));
             CodePane.languages.onChange(() => {
                 if (pane.isOpen()) {
                     this.languageChanged();
@@ -153,6 +154,56 @@
             return Promise.resolve();
         }
         return Promise.resolve(language.stop(this.ide));
+    };
+
+    // the console ////////////////////////////////////////////////////////
+
+    project.consoleInput = function (text) {
+        // a line (or several) was entered at the console's prompt: let the
+        // language evaluate it. A statement that is not complete yet comes
+        // back into the input line, to be continued.
+        var pane = CodePane.pane,
+            language = CodePane.languages.current(),
+            prompt = language ? language.prompt || '>>> ' : '>>> ',
+            more = language ? language.continuationPrompt || '... ' : '... ',
+            source = text.replace(/[ \t]+$/, ''),
+            echoed = false,
+            echo = () => {
+                if (!echoed) {
+                    echoed = true;
+                    pane.echo(source.replace(/\n+$/, ''), prompt, more);
+                    pane.remember(source.replace(/\n+$/, ''));
+                    pane.setPrompt(prompt);
+                }
+            };
+        if (!language || !language.evaluate || !this.ide) {
+            return Promise.resolve(false);
+        }
+        if (!source.trim()) {
+            pane.setPrompt(prompt);
+            return Promise.resolve(false);
+        }
+        return Promise.resolve(language.evaluate(source, this.ide, echo))
+            .then(result => {
+                var last, indent;
+                if (result && result.incomplete) {
+                    // back into the input line, one line further
+                    last = source.split('\n').pop();
+                    indent = /^[ \t]*/.exec(last)[0] +
+                        (/:\s*$/.test(last) ? '    ' : '');
+                    pane.setInput(source + '\n' + indent +
+                        pane.input.value);
+                    pane.setPrompt(more);
+                    return false;
+                }
+                echo();
+                return true;
+            }).catch(err => {
+                echo();
+                window.console.error('CodePane console', err);
+                pane.println(String(err && err.message || err), 'err');
+                return false;
+            });
     };
 
     // documents //////////////////////////////////////////////////////////

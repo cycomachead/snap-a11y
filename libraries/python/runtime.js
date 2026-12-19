@@ -353,6 +353,7 @@
             .then(() => {
                 var docs, errors, first;
                 if (count !== this.runCount) {return false; } // superseded
+                this.isConsoleOnly = false;
                 docs = this.documents();
                 this.clearMarkers();
                 this.lastError = null;
@@ -438,7 +439,10 @@
                     'info');
             }
         } else {
-            this.finish(this.lastError ? null : tr('Finished'));
+            // (what was entered at the console ends without ceremony)
+            this.finish(this.lastError || this.isConsoleOnly ? null :
+                tr('Finished'));
+            this.isConsoleOnly = false;
         }
     };
 
@@ -467,8 +471,13 @@
             return Promise.resolve();
         }
         this.runCount += quietly ? 0 : 1;
+        if (CodePane.pane.element) {
+            CodePane.pane.cancelQuestions(); // nobody is waiting any more
+        }
         scheduler.stopAll();
         bridge.stopProcesses();
+        this.python.forget_handlers();
+        this.hasConditions = false;
         if (wasActive) {
             this.finish(quietly ? null : tr('Stopped'));
         }
@@ -482,6 +491,85 @@
             }
             this.flush();
         });
+    };
+
+    // the interactive console ////////////////////////////////////////////
+
+    runtime.evaluate = function (source, echo) {
+        // run what was entered at the console's prompt - in the namespace
+        // of the program (made on first use), on the sprite whose document
+        // is showing. Answers a promise for {incomplete: true} if the
+        // statement needs more lines, else for {} when it has run.
+        var pane = CodePane.pane;
+        return this.load().then(() => {
+            var check = this.python.console_check(source),
+                answer = check.toJs(),
+                target;
+            check.destroy();
+            if (answer[0] === 'incomplete') {
+                return {incomplete: true};
+            }
+            if (echo) {echo(); }
+            if (answer[0] === 'error') {
+                pane.println(answer[1].replace(/\n$/, ''), 'err');
+                this.status(answer[2], 'error');
+                pane.announce(answer[2], true);
+                return {error: answer[2]};
+            }
+            if (!this.isActive()) {
+                // not part of a running program: a little run of its own
+                this.lastError = null;
+                this.isConsoleOnly = true;
+                this.python.ensure_namespace();
+                bridge.goLive(true);
+                scheduler.keepPumping = true;
+                this.setState('running');
+            }
+            bridge.primeGlobals();
+            bridge.syncGlobals();
+            target = CodePane.project.targetFor(pane.activeId);
+            return new Promise(resolve => scheduler.spawn(
+                this.python.console_run,
+                [source, answer[1]],
+                target || SnapPython.ide.currentSprite,
+                {
+                    onEnd: () => {
+                        bridge.syncGlobals();
+                        this.flush();
+                        if (this.isConsoleOnly && !this.lastError) {
+                            this.status(tr('Ready'), 'ok');
+                        }
+                        resolve({});
+                    }
+                }
+            ));
+        });
+    };
+
+    // input(): a line from the console
+
+    scheduler.readLine = function (prompt) {
+        // answers a promise for the line, undefined if nobody will answer
+        // (Python's None; JavaScript's null is something else there)
+        runtime.flush(); // the question itself is on its way to the log
+        if (!CodePane.pane.element) {
+            return Promise.resolve(scheduler.promptBlocking(prompt));
+        }
+        return CodePane.pane.ask(String(prompt || '')).then(answer =>
+            (answer === null ? undefined : answer));
+    };
+
+    scheduler.promptBlocking = function (prompt) {
+        // where Python cannot be suspended: the browser's own dialog
+        var answer;
+        runtime.flush();
+        answer = window.prompt(String(prompt || ''));
+        if (answer !== null && CodePane.pane.element) {
+            // question and answer, as they would stand in the console
+            CodePane.pane.print(String(prompt || ''), 'out');
+            CodePane.pane.print(answer + '\n', 'in');
+        }
+        return answer === null ? undefined : answer;
     };
 
     scheduler.endProgram = function () {
@@ -501,6 +589,9 @@
         },
         isRunning: function () {
             return runtime.isActive();
+        },
+        evaluate: function (source, ide, echo) {
+            return runtime.evaluate(source, echo);
         },
         activate: function () {
             // start fetching Python in the background as soon as the pane

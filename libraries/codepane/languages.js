@@ -53,9 +53,14 @@
             stop: function (ide) {...},
             isRunning: function () {...},
 
-            // interactive console. Answers a promise for
-            // {incomplete: bool} - output goes to CodePane.pane.print()
-            evaluate: function (source, ide) {...},
+            // interactive console: run what was entered at the prompt.
+            // Answers a promise for {incomplete: true} if the statement
+            // needs more lines (nothing is run then), else for {} once it
+            // has run. echo() - to be called just before anything is run
+            // or reported - shows the input in the log; output goes to
+            // CodePane.pane.print(). A program that needs a line of input
+            // asks for it with CodePane.pane.ask(question).
+            evaluate: function (source, ide, echo) {...},
             prompt: '>>> ',
             continuationPrompt: '... ',
 

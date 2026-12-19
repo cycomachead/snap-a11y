@@ -494,6 +494,20 @@
         // nothing can run until a language says it can
         this.setButtonVisible('run', false);
         this.setButtonVisible('stop', false);
+        this.setRunState('idle');
+    };
+
+    pane.setRunState = function (state) {
+        // idle | loading | running | listening - a language reports what
+        // its program is doing; the buttons follow
+        var active = state === 'running' || state === 'listening';
+        this.runState = state;
+        this.setButtonEnabled('stop', active);
+        this.setButtonEnabled('run', state !== 'loading');
+        if (this.element) {
+            this.element.dataset.runState = state;
+        }
+        this.emit('runstate', state);
     };
 
     pane.toolbarButtons = function () {

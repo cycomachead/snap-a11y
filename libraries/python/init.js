@@ -115,7 +115,10 @@
             'blockmap.js',
             'generate.js',
             'python.js',
-            'highlight.js'
+            'highlight.js',
+            'scheduler.js',
+            'bridge.js',
+            'runtime.js'
         ]
     };
 

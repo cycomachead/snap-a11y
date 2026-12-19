@@ -95,10 +95,18 @@
             this.wired = true;
             pane.on('activate', (doc, byUser) => this.activated(doc, byUser));
             pane.on('edit', (doc, text) => this.edited(doc, text));
-            pane.on('open', () => this.refresh(true));
+            pane.on('open', () => {
+                this.languageChanged();
+                this.refresh(true);
+            });
             pane.on('cursor', (doc, pos) => this.cursorMoved(doc, pos));
+            pane.on('run', () => this.run());
+            pane.on('stop', () => this.stop());
             CodePane.languages.onChange(() => {
-                if (pane.isOpen()) {this.refresh(true); }
+                if (pane.isOpen()) {
+                    this.languageChanged();
+                    this.refresh(true);
+                }
             });
             window.setInterval(() => this.poll(), this.pollInterval);
         }
@@ -109,6 +117,42 @@
 
     project.isActive = function () {
         return !!this.ide && CodePane.pane.isOpen();
+    };
+
+    // running ////////////////////////////////////////////////////////////
+
+    project.languageChanged = function () {
+        // show the buttons the current language can serve, and give it a
+        // chance to warm up
+        var pane = CodePane.pane,
+            language = CodePane.languages.current();
+        if (!pane.element) {return; }
+        pane.setButtonVisible('run', CodePane.languages.supports('run'));
+        pane.setButtonVisible('stop', CodePane.languages.supports('stop'));
+        if (language && language.activate && this.warmedUp !== language) {
+            this.warmedUp = language;
+            language.activate(this.ide);
+        }
+    };
+
+    project.run = function () {
+        var language = CodePane.languages.current();
+        if (!language || !language.run || !this.ide) {
+            return Promise.resolve(false);
+        }
+        return Promise.resolve(language.run(this.ide)).catch(err => {
+            window.console.error('CodePane run', err);
+            CodePane.pane.setStatus(String(err && err.message || err), 'error');
+            return false;
+        });
+    };
+
+    project.stop = function () {
+        var language = CodePane.languages.current();
+        if (!language || !language.stop || !this.ide) {
+            return Promise.resolve();
+        }
+        return Promise.resolve(language.stop(this.ide));
     };
 
     // documents //////////////////////////////////////////////////////////

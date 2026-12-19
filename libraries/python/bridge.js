@@ -223,7 +223,15 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
             return scheduler.python.wrap_ring(value);
         }
         if (typeof value === 'function' && value.pythonFunction) {
-            return value.pythonFunction; // a Python function coming home
+            // a Python function coming home (as a copy, see below)
+            return this.isPyProxy(value.pythonFunction) ?
+                value.pythonFunction.copy() : value.pythonFunction;
+        }
+        if (this.isPyProxy(value)) {
+            // a Python object that Snap! was keeping (in a variable, a
+            // list): hand out a copy of the proxy - Pyodide destroys a
+            // proxy that a JavaScript function returns to Python
+            return value.copy();
         }
         return value; // colours, costumes, sounds ...: as they are
     };

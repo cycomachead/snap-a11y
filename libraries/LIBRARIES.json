@@ -3,7 +3,12 @@
     "fileName": "python.xml",
     "name": "Python (side by side)",
     "description": "See, edit and run this project as Python code next to its blocks, in an accessible code pane with a console",
-    "searchData": [],
+    "searchData": [
+      "python _",
+      "python value _",
+      "print _",
+      "input _"
+    ],
     "categories": [
       "Python"
     ]

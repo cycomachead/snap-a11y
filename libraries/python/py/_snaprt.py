@@ -443,6 +443,110 @@ def wrap_ring(context):
 # the Python side if it now is another object than the one seen last time
 # (or, for a list, has another length: appending does not rebind it).
 
+# code run from a block #####################################################
+
+class _BlockGlobals(dict):
+    """The globals of Python code that a Snap! block runs (the "python"
+    blocks of libraries/python.xml): the variables Snap! shows that block -
+    script variables, parameters, global variables - come first, then the
+    program's own namespace. Assigning to one of the former sets the Snap!
+    variable; any other name lands in the namespace, where later blocks
+    find it."""
+
+    def __init__(self, scope, ids):
+        super().__init__()
+        self._scope = scope
+        self._ids = ids
+        self._lists = {}     # name -> (the list handed out, a copy of it)
+        dict.__setitem__(self, "__builtins__", builtins)
+        dict.__setitem__(self, "__name__", "__main__")
+
+    def __getitem__(self, name):
+        if name in self._ids:
+            if name in self._lists:
+                return self._lists[name][0]
+            value = self._scope.get(name)
+            if isinstance(value, list):
+                # a Snap! list comes over as a copy: remember it, so that
+                # what the code does to it (append, sort ...) can be done
+                # to the Snap! list afterwards, see sync()
+                self._lists[name] = (value, list(value))
+            return value
+        try:
+            return namespace[name]
+        except KeyError:
+            return dict.__getitem__(self, name)
+
+    def __setitem__(self, name, value):
+        if name in self._ids:
+            self._lists.pop(name, None)
+            self._scope.set(name, value)
+        else:
+            namespace[name] = value
+
+    def sync(self):
+        """Lists that the code changed in place: change the Snap! lists."""
+        for name, (value, before) in self._lists.items():
+            if value != before:
+                self._scope.update(name, value)
+        self._lists.clear()
+
+    def __delitem__(self, name):
+        if name not in self._ids:      # a Snap! variable stays
+            del namespace[name]
+
+    def __contains__(self, name):
+        return name in self._ids or name in namespace
+
+    def get(self, name, default=None):
+        try:
+            return self[name]
+        except KeyError:
+            return default
+
+
+def ensure_namespace():
+    """Code may be run from a block before any program was run."""
+    if namespace is None:
+        new_namespace()
+    return namespace
+
+
+def run_block(kind, code, scope, state):
+    """Run the code of a "python" block for Snap!'s evaluator. `scope` is
+    the JavaScript view of the variables around the block (names(), get(),
+    set()); the outcome goes into the JavaScript object `state` (value /
+    error) that the block's primitive is waiting on."""
+    ensure_namespace()
+    filename = "<block>"
+    register_source(filename, code)
+    try:
+        ids = frozenset(scope.names().to_py())
+        env = _BlockGlobals(scope, ids)
+        try:
+            if kind == "eval":
+                state.value = eval(
+                    compile(code.strip(), filename, "eval"), env
+                )
+            else:
+                exec(compile(code, filename, "exec"), env)
+        finally:
+            env.sync()
+    except StopScript:
+        raise
+    except Exception as error:
+        # what Python says, short enough for the bubble Snap! shows at the
+        # block: the error itself and, if it is not obvious, where
+        where = format_error(error)
+        summary = traceback.format_exception_only(error)[-1].strip()
+        if where[1] == filename:
+            if "\n" in code.strip():
+                summary += f" (line {where[2]})"
+        elif where[1]:
+            summary += f" ({where[1]}, line {where[2]})"
+        state.error = summary
+
+
 _mirror = {}
 
 

@@ -109,7 +109,11 @@
             if (pane.element) {
                 this.buildFileMenu();
             }
-            CodePane.languages.onChange(() => {
+            CodePane.languages.onChange(what => {
+                if (what === 'current') {
+                    // the documents are in another notation now
+                    this.states.clear();
+                }
                 if (pane.isOpen()) {
                     this.languageChanged();
                     this.refresh(true);
@@ -136,6 +140,10 @@
         if (!pane.element) {return; }
         pane.setButtonVisible('run', CodePane.languages.supports('run'));
         pane.setButtonVisible('stop', CodePane.languages.supports('stop'));
+        this.buildLanguageMenu();
+        if (language) {
+            pane.setPrompt(language.prompt || '>>>');
+        }
         if (language && language.activate && this.warmedUp !== language) {
             this.warmedUp = language;
             language.activate(this.ide);
@@ -260,8 +268,8 @@
         var pane = CodePane.pane,
             docs = {};
         if (!this.ide || !CodePane.languages.supports('generate') ||
-                !CodePane.languages.supports('parse')) {
-            return;
+                !CodePane.languages.supports('adopt')) {
+            return; // (a language that cannot take its text back)
         }
         pane.documents.forEach(doc => {
             var canonical;
@@ -296,7 +304,7 @@
         // answer true if the document's text of last time is its text
         // again: it was kept, and the blocks have not changed since
         var kept = this.pendingTexts ? this.pendingTexts[doc.id] : null;
-        if (!kept) {return false; }
+        if (!kept || !CodePane.languages.supports('adopt')) {return false; }
         delete this.pendingTexts[doc.id];
         if (typeof kept.text !== 'string' ||
                 kept.blocks !== this.fingerprint(generated.text)) {
@@ -587,6 +595,33 @@
                 ];
             }
         });
+    };
+
+    project.buildLanguageMenu = function () {
+        // with more than one language around, the toolbar says which one
+        // the pane is showing, and lets one choose
+        var pane = CodePane.pane,
+            languages = CodePane.languages,
+            current = languages.current();
+        if (!pane.element) {return; }
+        if (!pane.buttons.language) {
+            if (languages.list().length < 2) {return; }
+            pane.addMenu({
+                id: 'language',
+                label: current ? current.name : tr('Language'),
+                hint: tr('The language the code is shown in'),
+                before: 'view-split',
+                items: () => languages.list().map(language => ({
+                    id: language.id,
+                    label: language.name,
+                    checked: language === languages.current(),
+                    action: () => languages.setCurrent(language.id)
+                }))
+            });
+        }
+        pane.setButtonVisible('language', languages.list().length > 1);
+        pane.setButtonLabel('language', current ? current.name :
+            tr('Language'));
     };
 
     project.newFile = function () {

@@ -430,7 +430,9 @@
             button;
 
         function items() {
-            return Array.from(menu.querySelectorAll('[role=menuitem]'));
+            return Array.from(menu.querySelectorAll(
+                '[role=menuitem], [role=menuitemradio]'
+            ));
         }
 
         function close(refocus) {
@@ -462,12 +464,16 @@
                     }));
                     return;
                 }
+                // (an item with `checked` is one of several to choose from)
                 entry = el('button', {
                     type: 'button',
                     class: 'cp-menu-item',
                     id: 'cp-menu-' + spec.id + '-' + item.id,
-                    role: 'menuitem',
+                    role: item.checked === undefined ? 'menuitem' :
+                        'menuitemradio',
                     tabindex: '-1',
+                    'aria-checked': item.checked === undefined ? null :
+                        String(!!item.checked),
                     'aria-disabled': item.disabled ? 'true' : null,
                     text: item.label
                 });
@@ -600,6 +606,14 @@
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+
+    pane.setButtonLabel = function (id, label) {
+        var button = this.buttons[id],
+            text = button ? button.querySelector('.cp-button-label') : null;
+        if (text) {
+            text.textContent = label;
+        }
     };
 
     pane.setButtonEnabled = function (id, enabled) {

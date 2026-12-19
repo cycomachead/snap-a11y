@@ -7,7 +7,7 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.5',
+var snapVersion = '12.3.6-a11y.6',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
@@ -36,6 +36,7 @@ var snapVersion = '12.3.6-a11y.5',
         'libraries/codepane/dock.js',
         'libraries/codepane/editor.js',
         'libraries/codepane/languages.js',
+        'libraries/codepane/lisp.js',
         'libraries/codepane/monaco.js',
         'libraries/codepane/pane.css',
         'libraries/codepane/pane.js',

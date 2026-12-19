@@ -162,7 +162,8 @@
                 'M8.5 6H10v1.5H8.5zM11 6h1.5v1.5H11zM4.5 8.5h7V10h-7z',
             close: 'M3.2 2.1 8 6.9l4.8-4.8 1.1 1.1L9.1 8l4.8 4.8-1.1 1.1L8 ' +
                 '9.1l-4.8 4.8-1.1-1.1L6.9 8 2.1 3.2z',
-            clear: 'M2 3h12v1.5H2zM3.5 5.5h9l-.7 8.5H4.2zM6 1.5h4V3H6z'
+            clear: 'M2 3h12v1.5H2zM3.5 5.5h9l-.7 8.5H4.2zM6 1.5h4V3H6z',
+            file: 'M3 1h6.5L13 4.5V15H3zM4.5 2.5v11h7V5.5H8.5v-3z'
         }
     };
 
@@ -411,6 +412,196 @@
         return button;
     };
 
+    pane.addMenu = function (spec) {
+        // spec: {id, label, icon, hint, before, items: function () -> [
+        //     {id, label, action, disabled} | null (a separator)]}
+        // A toolbar button that opens a menu (the WAI-ARIA menu button
+        // pattern): Enter, Space or Down open it, Up / Down move, Home and
+        // End jump, Escape closes it and goes back to the button, Tab
+        // closes it and moves on.
+        var myself = this,
+            menu = el('div', {
+                class: 'cp-menu',
+                id: 'cp-menu-' + spec.id,
+                role: 'menu',
+                'aria-labelledby': 'cp-' + spec.id,
+                hidden: ''
+            }),
+            button;
+
+        function items() {
+            return Array.from(menu.querySelectorAll('[role=menuitem]'));
+        }
+
+        function close(refocus) {
+            if (menu.hidden) {return; }
+            menu.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+            document.removeEventListener('mousedown', outside, true);
+            if (refocus) {
+                button.focus();
+            }
+        }
+
+        function outside(event) {
+            if (!menu.contains(event.target) &&
+                    !button.contains(event.target)) {
+                close(false);
+            }
+        }
+
+        function open(last) {
+            var box, all;
+            menu.textContent = '';
+            spec.items.call(myself).forEach(item => {
+                var entry;
+                if (!item) {
+                    menu.appendChild(el('div', {
+                        class: 'cp-menu-separator',
+                        role: 'separator'
+                    }));
+                    return;
+                }
+                entry = el('button', {
+                    type: 'button',
+                    class: 'cp-menu-item',
+                    id: 'cp-menu-' + spec.id + '-' + item.id,
+                    role: 'menuitem',
+                    tabindex: '-1',
+                    'aria-disabled': item.disabled ? 'true' : null,
+                    text: item.label
+                });
+                entry.addEventListener('click', event => {
+                    if (item.disabled) {return; }
+                    close(true);
+                    item.action.call(myself, event);
+                });
+                menu.appendChild(entry);
+            });
+            box = button.getBoundingClientRect();
+            menu.hidden = false;
+            menu.style.left = Math.max(4, Math.min(
+                box.left - myself.element.getBoundingClientRect().left,
+                myself.element.clientWidth - menu.offsetWidth - 4
+            )) + 'px';
+            menu.style.top = (box.bottom -
+                myself.element.getBoundingClientRect().top + 2) + 'px';
+            button.setAttribute('aria-expanded', 'true');
+            document.addEventListener('mousedown', outside, true);
+            all = items();
+            if (all.length) {
+                all[last ? all.length - 1 : 0].focus();
+            }
+        }
+
+        button = this.addButton({
+            id: spec.id,
+            label: spec.label,
+            icon: spec.icon,
+            hint: spec.hint,
+            before: spec.before,
+            haspopup: 'menu',
+            action: () => (menu.hidden ? open(false) : close(true))
+        });
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-controls', menu.id);
+        button.addEventListener('keydown', event => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                event.preventDefault();
+                event.stopPropagation();
+                open(event.key === 'ArrowUp');
+            }
+        });
+        menu.addEventListener('keydown', event => {
+            var all = items(),
+                index = all.indexOf(document.activeElement),
+                next = null;
+            switch (event.key) {
+            case 'ArrowDown':
+                next = all[(index + 1) % all.length];
+                break;
+            case 'ArrowUp':
+                next = all[(index - 1 + all.length) % all.length];
+                break;
+            case 'Home':
+                next = all[0];
+                break;
+            case 'End':
+                next = all[all.length - 1];
+                break;
+            case 'Escape':
+                close(true);
+                break;
+            case 'Tab':
+                close(true);
+                return; // and on to wherever Tab goes from the button
+            default:
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            if (next) {
+                next.focus();
+            }
+        });
+        this.element.appendChild(menu);
+        this.menus = this.menus || {};
+        this.menus[spec.id] = {element: menu, open: open, close: close};
+        return button;
+    };
+
+    pane.chooseFiles = function (options) {
+        // let the user pick files from the disk; answers a promise for
+        // [{name, text}] (empty if nothing was picked). options:
+        // {multiple, accept}
+        var input = this.fileInput;
+        if (!input) {
+            input = this.fileInput = el('input', {
+                type: 'file',
+                class: 'cp-file-input',
+                id: 'cp-file-input',
+                tabindex: '-1',
+                'aria-hidden': 'true',
+                hidden: ''
+            });
+            this.element.appendChild(input);
+        }
+        input.multiple = !!(options && options.multiple);
+        input.accept = options && options.accept || '';
+        input.value = '';
+        return new Promise(resolve => {
+            input.onchange = () => resolve(
+                this.readFiles(Array.from(input.files || []))
+            );
+            // (no event tells that the dialog was cancelled: the promise
+            // of a cancelled dialog simply stays open)
+            input.click();
+        });
+    };
+
+    pane.readFiles = function (files) {
+        // answer a promise for [{name, text}] of File objects
+        return Promise.all(files.map(file =>
+            file.text().then(text => ({
+                name: file.name,
+                text: text.replace(/\r\n?/g, '\n')
+            }))
+        ));
+    };
+
+    pane.download = function (name, text, type) {
+        // hand a text to the user as a file
+        var url = URL.createObjectURL(new Blob(
+                [text],
+                {type: type || 'text/plain;charset=utf-8'}
+            )),
+            link = el('a', {href: url, download: name, hidden: ''});
+        this.element.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    };
+
     pane.setButtonEnabled = function (id, enabled) {
         // disabled toolbar buttons stay focusable so they remain discoverable
         var button = this.buttons[id];
@@ -615,7 +806,7 @@
             var selected = doc.id === this.activeId,
                 tab = el('button', {
                     type: 'button',
-                    class: 'cp-tab',
+                    class: 'cp-tab' + (doc.isFile ? ' cp-tab-file' : ''),
                     id: this.tabId(doc),
                     role: 'tab',
                     title: doc.hint || null,
@@ -670,6 +861,17 @@
         this.emit('activate', doc, !!byUser);
     };
 
+    pane.editorLanguageFor = function (doc) {
+        var current = CodePane.languages.current(),
+            language = doc && doc.isFile ?
+                CodePane.languages.forFileName(doc.title) : current;
+        if (doc && doc.isFile && !language) {
+            return 'plaintext';
+        }
+        return language ? language.editorLanguage || 'plaintext' :
+            'plaintext';
+    };
+
     pane.showActiveDocument = function () {
         // put the active document into the editor
         var doc = this.activeDocument(),
@@ -690,6 +892,10 @@
             {reset: this.shownId !== (doc ? doc.id : null)}
         );
         this.shownId = doc ? doc.id : null;
+        if (this.editor.setLanguage) {
+            // a file is coloured by what it is (helpers.py, words.txt)
+            this.editor.setLanguage(this.editorLanguageFor(doc));
+        }
         this.editor.setReadOnly(!doc || !!doc.readOnly);
         this.editor.setLabel(this.editorLabel(doc));
         this.editor.setMarkers(doc && doc.markers ? doc.markers : []);
@@ -699,6 +905,11 @@
         var language = CodePane.languages.current(),
             name = language ? language.name : tr('Code');
         if (!doc) {return name; }
+        if (doc.isFile) {
+            // a file is what its name says, whatever the language
+            return tr('File') + ' ' + doc.title +
+                (doc.readOnly ? ', ' + tr('read only') : '');
+        }
         return name + ' ' + tr('code for') + ' ' + doc.title +
             (doc.readOnly ? ', ' + tr('read only') : '');
     };

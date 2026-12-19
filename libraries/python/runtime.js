@@ -301,6 +301,54 @@
         });
     };
 
+    // the files of the project ///////////////////////////////////////////
+
+    runtime.syncFiles = function () {
+        // put the project's files where Python finds them (see
+        // _snaprt.sync_files) - if they have changed since the last time
+        var project = CodePane.project,
+            files = project.files || [];
+        if (!this.python || (this.filesSynced === project.filesVersion &&
+                this.filesFor === project.ide)) {
+            return;
+        }
+        this.filesSynced = project.filesVersion;
+        this.filesFor = project.ide;
+        this.python.sync_files(this.pyodide.toPy(
+            files.map(file => [file.name, file.text])
+        ));
+    };
+
+    runtime.collectFiles = function () {
+        // after a run: files the program wrote or changed are files of
+        // the project
+        var project = CodePane.project,
+            found, list, changed = false;
+        if (!this.python || !project.ide) {return; }
+        found = this.python.read_files();
+        list = found.toJs();
+        found.destroy();
+        list.forEach(pair => {
+            var file = project.file(pair[0]);
+            if (!file) {
+                project.files.push({name: pair[0], text: pair[1]});
+                changed = true;
+            } else if (file.text !== pair[1]) {
+                file.text = pair[1];
+                changed = true;
+            }
+        });
+        if (changed) {
+            project.saveFiles();
+            // (what is in Pyodide's folder is what the project has)
+            this.filesSynced = project.filesVersion;
+            project.changed();
+            if (project.isActive()) {
+                project.refresh(false);
+            }
+        }
+    };
+
     // running ////////////////////////////////////////////////////////////
 
     runtime.fileNameFor = function (doc, used) {
@@ -327,7 +375,14 @@
         CodePane.pane.documents.forEach(doc => {
             var target = project.targetFor(doc.id),
                 fileName;
-            if (target === undefined) {return; } // a plain file: not run
+            if (target === undefined) {
+                // a file of the project: not run, but imported - an error
+                // in it is marked in its tab
+                if (doc.isFile) {
+                    this.fileNames.set('/project/' + doc.title, doc.id);
+                }
+                return;
+            }
             fileName = this.fileNameFor(doc, used);
             this.fileNames.set(fileName, doc.id);
             result.push({
@@ -357,6 +412,7 @@
                 docs = this.documents();
                 this.clearMarkers();
                 this.lastError = null;
+                this.syncFiles();
                 errors = this.python.compile_documents(
                     docs.map(doc => [doc.fileName, doc.source])
                 ).toJs();
@@ -456,6 +512,11 @@
         scheduler.keepPumping = false;
         this.setState('idle');
         this.flush();
+        try {
+            this.collectFiles();
+        } catch (err) {
+            window.console.error('SnapPython files', err);
+        }
         if (message) {
             this.status(message, 'ok');
             CodePane.pane.announce(message, false);
@@ -520,6 +581,7 @@
                 pane.announce(answer[2], true);
                 return {error: answer[2]};
             }
+            this.syncFiles();
             if (!this.isActive()) {
                 // not part of a running program: a little run of its own
                 this.lastError = null;

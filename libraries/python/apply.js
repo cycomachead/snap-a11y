@@ -67,7 +67,7 @@
 */
 
 /*global SnapPython, Scene, Point, BlockMorph, CommentMorph, Context,
-MultiArgMorph, ArgLabelMorph, List, Variable, SnapSerializer,
+MultiArgMorph, ArgLabelMorph, List, CodePane, SnapSerializer,
 CustomBlockDefinition, XML_Element, isSnapObject*/
 
 /*jshint esversion: 11*/
@@ -79,57 +79,8 @@ CustomBlockDefinition, XML_Element, isSnapObject*/
 
     // the project's own Python state //////////////////////////////////////
 
-    SnapPython.store = {
-        read: function (ide) {
-            var variable = (ide || SnapPython.ide).globalVariables
-                    .vars[SnapPython.stateName],
-                state;
-            if (!variable || typeof variable.value !== 'string') {return {}; }
-            try {
-                state = JSON.parse(variable.value);
-            } catch (err) {
-                state = null;
-            }
-            return state && typeof state === 'object' ? state : {};
-        },
-
-        write: function (ide, state) {
-            var vars = (ide || SnapPython.ide).globalVariables.vars,
-                name = SnapPython.stateName,
-                text = JSON.stringify(state);
-            if (vars[name]) {
-                vars[name].value = text;
-            } else if (text !== '{}') {
-                vars[name] = new Variable(text, false, true); // hidden
-            }
-        },
-
-        get: function (ide, key, fallback) {
-            var state = this.read(ide);
-            return Object.prototype.hasOwnProperty.call(state, key) ?
-                state[key] : fallback;
-        },
-
-        set: function (ide, key, value) {
-            var state = this.read(ide),
-                isEmpty = value === undefined || value === null ||
-                    (value instanceof Array && !value.length) ||
-                    (typeof value === 'object' && !(value instanceof Array) &&
-                        !Object.keys(value).length);
-            if (isEmpty) {
-                if (!Object.prototype.hasOwnProperty.call(state, key)) {
-                    return;
-                }
-                delete state[key];
-            } else {
-                if (JSON.stringify(state[key]) === JSON.stringify(value)) {
-                    return;
-                }
-                state[key] = value;
-            }
-            this.write(ide, state);
-        }
-    };
+    // (libraries/codepane/project.js: one hidden global variable, JSON)
+    SnapPython.store = CodePane.project.store;
 
     // text that stays yours ///////////////////////////////////////////////
 

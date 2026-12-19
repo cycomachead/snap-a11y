@@ -129,6 +129,7 @@
     // what the language-neutral pane needs to know
     window.CodePane = window.CodePane || {};
     window.CodePane.config = Object.assign(window.CodePane.config || {}, {
+        stateName: SnapPython.stateName,
         editor: SnapPython.config.editor,
         monacoURL: SnapPython.config.monacoURL
     });

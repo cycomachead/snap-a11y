@@ -365,6 +365,7 @@ SpriteMorph, XML_Element, isNil, localize*/
             begin = () => {
                 var python = scheduler.python,
                     scope = this.scopeFor(proc);
+                SnapPython.runtime.syncFiles();
                 scheduler.spawn(
                     python.run_block,
                     [kind, String(code), scope, state],

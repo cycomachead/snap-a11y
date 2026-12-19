@@ -569,3 +569,67 @@ html.codepane-docked body {
         background: ButtonText;
     }
 }
+
+/* menus of the toolbar */
+
+.cp-menu {
+    position: absolute;
+    z-index: 20;
+    min-width: 13em;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    background: var(--cp-button-bg);
+    color: var(--cp-button-fg);
+    border: 1px solid var(--cp-border);
+    border-radius: 6px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.cp-menu[hidden] {
+    display: none;
+}
+
+.cp-menu-item {
+    font: inherit;
+    text-align: left;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.cp-menu-item:hover,
+.cp-menu-item:focus-visible {
+    background: var(--cp-button-hover);
+}
+
+.cp-menu-item:focus-visible {
+    outline: 2px solid var(--cp-focus);
+    outline-offset: -2px;
+}
+
+.cp-menu-item[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: default;
+}
+
+.cp-menu-separator {
+    height: 1px;
+    margin: 4px 2px;
+    background: var(--cp-border);
+}
+
+.cp-tab-file::before {
+    content: "";
+    display: inline-block;
+    width: 0.6em;
+    height: 0.75em;
+    margin-right: 0.35em;
+    border: 1px solid currentColor;
+    border-radius: 1px;
+    vertical-align: -0.05em;
+    opacity: 0.8;
+}

@@ -57,7 +57,7 @@
 
 */
 
-/*global IDE_Morph, SpriteMorph, StageMorph, localize*/
+/*global IDE_Morph, SpriteMorph, StageMorph, Variable, localize*/
 
 /*jshint esversion: 11*/
 
@@ -103,6 +103,11 @@
             pane.on('run', () => this.run());
             pane.on('stop', () => this.stop());
             pane.on('input', text => this.consoleInput(text));
+            pane.on('drop', data => this.dropped(data));
+            pane.on('built', () => this.buildFileMenu());
+            if (pane.element) {
+                this.buildFileMenu();
+            }
             CodePane.languages.onChange(() => {
                 if (pane.isOpen()) {
                     this.languageChanged();
@@ -154,6 +159,293 @@
             return Promise.resolve();
         }
         return Promise.resolve(language.stop(this.ide));
+    };
+
+    // what belongs to the project but is no block ////////////////////////
+
+    project.store = {
+        // One hidden global variable of the Snap! project holds, as JSON,
+        // whatever the pane has to keep: the project's files, text that
+        // has no blocks ... It is saved, loaded and shared with the
+        // project like any other variable, and plain Snap! leaves it
+        // alone. Its name comes from CodePane.config.stateName.
+        name: function () {
+            return (CodePane.config && CodePane.config.stateName) ||
+                '__codepane__';
+        },
+
+        read: function (ide) {
+            var variable = (ide || project.ide).globalVariables
+                    .vars[this.name()],
+                state;
+            if (!variable || typeof variable.value !== 'string') {return {}; }
+            try {
+                state = JSON.parse(variable.value);
+            } catch (err) {
+                state = null;
+            }
+            return state && typeof state === 'object' ? state : {};
+        },
+
+        write: function (ide, state) {
+            var vars = (ide || project.ide).globalVariables.vars,
+                name = this.name(),
+                text = JSON.stringify(state);
+            if (vars[name]) {
+                vars[name].value = text;
+            } else if (text !== '{}') {
+                vars[name] = new Variable(text, false, true); // hidden
+            }
+        },
+
+        get: function (ide, key, fallback) {
+            var state = this.read(ide);
+            return Object.prototype.hasOwnProperty.call(state, key) ?
+                state[key] : fallback;
+        },
+
+        set: function (ide, key, value) {
+            var state = this.read(ide),
+                isEmpty = value === undefined || value === null ||
+                    (value instanceof Array && !value.length) ||
+                    (typeof value === 'object' && !(value instanceof Array) &&
+                        !Object.keys(value).length);
+            if (isEmpty) {
+                if (!Object.prototype.hasOwnProperty.call(state, key)) {
+                    return;
+                }
+                delete state[key];
+            } else {
+                if (JSON.stringify(state[key]) === JSON.stringify(value)) {
+                    return;
+                }
+                state[key] = value;
+            }
+            this.write(ide, state);
+        }
+    };
+
+    // files //////////////////////////////////////////////////////////////
+
+    project.loadFiles = function () {
+        // the files of the project that is open now
+        var stored = this.ide ? this.store.get(this.ide, 'files', []) : [];
+        this.files = (stored instanceof Array ? stored : []).filter(file =>
+            file && typeof file.name === 'string'
+        ).map(file => ({name: file.name, text: String(file.text || '')}));
+        this.filesVersion = (this.filesVersion || 0) + 1;
+    };
+
+    project.saveFiles = function () {
+        if (!this.ide) {return; }
+        this.store.set(this.ide, 'files', this.files.map(file =>
+            ({name: file.name, text: file.text})));
+        this.filesVersion = (this.filesVersion || 0) + 1;
+    };
+
+    project.cleanFileName = function (name) {
+        // a file name without folders or anything a file system minds
+        var clean = String(name || '').split(/[\\/]/).pop()
+            .replace(/[\u0000-\u001f<>:"|?*]/g, '_').trim();
+        return clean || 'file.txt';
+    };
+
+    project.uniqueFileName = function (name) {
+        var clean = this.cleanFileName(name),
+            dot = clean.lastIndexOf('.'),
+            stem = dot > 0 ? clean.slice(0, dot) : clean,
+            ext = dot > 0 ? clean.slice(dot) : '',
+            candidate = clean,
+            count = 1;
+        while (this.files.some(file => file.name === candidate)) {
+            count += 1;
+            candidate = stem + '_' + count + ext;
+        }
+        return candidate;
+    };
+
+    project.file = function (name) {
+        return this.files.find(file => file.name === name) || null;
+    };
+
+    project.addFile = function (name, text, options) {
+        // add a file to the project (replacing one of the same name if
+        // options.replace), show it as a tab; answers its document id
+        var existing = options && options.replace ?
+                this.file(this.cleanFileName(name)) : null,
+            file = existing || {name: this.uniqueFileName(name), text: ''};
+        file.text = String(text === undefined || text === null ? '' : text);
+        if (!existing) {
+            this.files.push(file);
+        }
+        this.saveFiles();
+        this.changed();
+        if (this.isActive()) {
+            this.refresh(false);
+            if (!options || options.activate !== false) {
+                CodePane.pane.activate('file:' + file.name, false);
+            }
+        }
+        return 'file:' + file.name;
+    };
+
+    project.removeFile = function (name) {
+        var index = this.files.findIndex(file => file.name === name);
+        if (index < 0) {return false; }
+        this.files.splice(index, 1);
+        this.saveFiles();
+        this.changed();
+        if (this.isActive()) {
+            this.refresh(true);
+        }
+        return true;
+    };
+
+    project.openInto = function (id, text) {
+        // make the text the text of a document - for a document that
+        // stands for blocks, as if it had been typed there
+        var pane = CodePane.pane,
+            doc = pane.document(id),
+            file;
+        if (!doc) {return Promise.resolve(false); }
+        pane.setText(id, text);
+        if (doc.isFile) {
+            file = this.file(id.slice(5));
+            if (file) {
+                file.text = text;
+                this.saveFiles();
+                this.changed();
+            }
+            return Promise.resolve(true);
+        }
+        this.state(id).dirty = true;
+        return this.pushText(id);
+    };
+
+    project.documentFileName = function (doc) {
+        // the name a document is saved under: "Sprite.py"
+        var language = CodePane.languages.current(),
+            ext = language && language.fileExtensions ?
+                language.fileExtensions[0] : '.txt';
+        if (doc.isFile) {return doc.title; }
+        return this.cleanFileName(String(doc.title).replace(/\s+/g, '_')) +
+            ext;
+    };
+
+    project.saveDocument = function (id) {
+        var pane = CodePane.pane,
+            doc = pane.document(id || pane.activeId);
+        if (!doc) {return null; }
+        pane.download(this.documentFileName(doc), doc.text || '');
+        return this.documentFileName(doc);
+    };
+
+    project.receive = function (files, intoActive) {
+        // files: [{name, text}] from the disk. One file may go *into* the
+        // active document; everything else becomes files of the project.
+        var pane = CodePane.pane,
+            active = pane.activeDocument(),
+            last = null;
+        if (!files.length) {return Promise.resolve(null); }
+        if (intoActive && files.length === 1 && active) {
+            return this.openInto(active.id, files[0].text).then(() => {
+                pane.announce(files[0].name + ' ' + tr('opened'), false);
+                return active.id;
+            });
+        }
+        files.forEach(file => {
+            last = this.addFile(file.name, file.text, {activate: false});
+        });
+        if (last && this.isActive()) {
+            pane.activate(last, false);
+        }
+        pane.announce(files.length === 1 ?
+            files[0].name + ' ' + tr('added') :
+            files.length + ' ' + tr('files added'), false);
+        return Promise.resolve(last);
+    };
+
+    project.dropped = function (data) {
+        // files were dropped onto the pane
+        var pane = CodePane.pane,
+            files = data && data.files ? Array.from(data.files) : [],
+            active = pane.activeDocument();
+        if (!files.length) {return Promise.resolve(null); }
+        return pane.readFiles(files).then(read =>
+            // a single file dropped onto an empty document is its text
+            this.receive(read, read.length === 1 && !!active &&
+                !active.isFile && !String(active.text || '').trim()));
+    };
+
+    project.acceptedFiles = function () {
+        var extensions = ['.txt', '.csv', '.json', '.md'];
+        CodePane.languages.list().forEach(language =>
+            (language.fileExtensions || []).forEach(ext => {
+                if (!extensions.includes(ext)) {extensions.unshift(ext); }
+            }));
+        return extensions.join(',');
+    };
+
+    project.buildFileMenu = function () {
+        var pane = CodePane.pane;
+        if (!pane.element || pane.buttons.file) {return; }
+        pane.addMenu({
+            id: 'file',
+            label: tr('File'),
+            icon: 'file',
+            hint: tr('Open, add, save and remove files'),
+            before: 'view-split',
+            items: () => {
+                var doc = pane.activeDocument();
+                return [
+                    {
+                        id: 'open',
+                        label: tr('Open into this document…'),
+                        disabled: !doc || !!doc.readOnly,
+                        action: () => pane.chooseFiles({
+                            accept: this.acceptedFiles()
+                        }).then(files => this.receive(files, true))
+                    },
+                    {
+                        id: 'add',
+                        label: tr('Add files…'),
+                        action: () => pane.chooseFiles({
+                            multiple: true,
+                            accept: this.acceptedFiles()
+                        }).then(files => this.receive(files, false))
+                    },
+                    {
+                        id: 'new',
+                        label: tr('New file…'),
+                        action: () => this.newFile()
+                    },
+                    null,
+                    {
+                        id: 'save',
+                        label: tr('Save as') + ' ' +
+                            (doc ? this.documentFileName(doc) : ''),
+                        disabled: !doc,
+                        action: () => this.saveDocument()
+                    },
+                    null,
+                    {
+                        id: 'remove',
+                        label: tr('Remove this file'),
+                        disabled: !doc || !doc.isFile,
+                        action: () => this.removeFile(doc.title)
+                    }
+                ];
+            }
+        });
+    };
+
+    project.newFile = function () {
+        var language = CodePane.languages.current(),
+            ext = language && language.fileExtensions ?
+                language.fileExtensions[0] : '.txt',
+            name = window.prompt(tr('Name of the new file'), 'module' + ext);
+        if (name === null || !name.trim()) {return null; }
+        return this.addFile(name.trim(), '');
     };
 
     // the console ////////////////////////////////////////////////////////
@@ -256,6 +548,7 @@
         this.files.forEach(file => docs.push({
             id: 'file:' + file.name,
             title: file.name,
+            hint: tr('A file of the project'),
             isFile: true
         }));
         return docs;
@@ -280,7 +573,9 @@
         var signature;
         if (!this.isActive()) {return; }
         signature = this.computeSignature();
-        if (signature !== this.signature) {
+        if (signature !== this.signature ||
+                this.variablesSeen !== this.ide.globalVariables) {
+            // sprites came or went - or the whole project is another one
             this.refresh(true);
         }
         CodePane.pane.syncTheme();
@@ -308,6 +603,14 @@
             docs,
             active;
         if (!this.isActive()) {return; }
+        if (this.variablesSeen !== ide.globalVariables) {
+            // another project: it has files of its own, and nothing that
+            // was typed for the last one is its text
+            this.variablesSeen = ide.globalVariables;
+            this.loadFiles();
+            this.states.clear();
+            structureChanged = true;
+        }
         // sprites added / removed / renamed / selected since the last look?
         // (a block edit and a new sprite both arrive as "user edits")
         signature = this.computeSignature();
@@ -437,6 +740,7 @@
             file = this.files.find(each => 'file:' + each.name === doc.id);
             if (file) {
                 file.text = text;
+                this.saveFiles();
                 this.changed();
             }
             return;
@@ -595,4 +899,23 @@
     wrap(IDE_Morph.prototype, 'selectSprite', function (sprite) {
         project.spriteSelected(sprite);
     });
+
+    // a source file dropped onto Snap! itself (which would import it as a
+    // text value for a variable) goes to the pane
+    (function () {
+        var original = IDE_Morph.prototype.droppedText;
+        if (!original || original.codePaneWrapped) {return; }
+        IDE_Morph.prototype.droppedText = function (aString, name, fileType) {
+            var language = name ? CodePane.languages.forFileName(name) : null;
+            if (project.ide === this && language && project.isActive() &&
+                    !/^\s*</.test(aString)) {
+                return project.receive([{
+                    name: name,
+                    text: String(aString).replace(/\r\n?/g, '\n')
+                }], false);
+            }
+            return original.apply(this, arguments);
+        };
+        IDE_Morph.prototype.droppedText.codePaneWrapped = true;
+    }());
 }());

@@ -393,7 +393,10 @@ def register_source(filename, source):
 def compile_documents(documents):
     """documents: [(file name, source)]. Answers [] or, for the first
     document that does not compile, the error as format_error() gives it."""
-    _documents.clear()
+    for known in list(_documents):
+        # (the files of the project stay known: sync_files registers them)
+        if not known.startswith(PROJECT_DIR + "/"):
+            del _documents[known]
     for filename, source in documents:
         register_source(filename, source)
     for filename, source in documents:
@@ -569,6 +572,60 @@ def run_block(kind, code, scope, state):
         elif where[1]:
             summary += f" ({where[1]}, line {where[2]})"
         state.error = summary
+
+
+# the files of the project ##################################################
+
+PROJECT_DIR = "/project"
+
+
+def sync_files(files):
+    """files: [(name, text)] - the files of the project. They are written
+    to the folder the program runs in, which is first on sys.path: a
+    program can import them and open() them. Modules imported from there
+    by an earlier run are forgotten, so that an edited file is read anew."""
+    import importlib
+    import os
+    os.makedirs(PROJECT_DIR, exist_ok=True)
+    wanted = {name for name, _text in files}
+    for name in os.listdir(PROJECT_DIR):
+        path = os.path.join(PROJECT_DIR, name)
+        if name not in wanted and os.path.isfile(path):
+            os.remove(path)
+    for name, text in files:
+        path = os.path.join(PROJECT_DIR, name)
+        with open(path, "w", encoding="utf-8", newline="") as file:
+            file.write(text)
+        if name.endswith(".py"):
+            register_source(path, text)
+    if PROJECT_DIR not in sys.path:
+        sys.path.insert(0, PROJECT_DIR)
+    os.chdir(PROJECT_DIR)
+    for name, module in list(sys.modules.items()):
+        origin = getattr(module, "__file__", None) or ""
+        if origin.startswith(PROJECT_DIR + "/"):
+            del sys.modules[name]
+    importlib.invalidate_caches()
+    linecache.checkcache()
+
+
+def read_files(limit=500_000):
+    """What is in the program's folder now: [(name, text)] of the files
+    that are text (and not huge) - a program may have written some."""
+    import os
+    found = []
+    if not os.path.isdir(PROJECT_DIR):
+        return found
+    for name in sorted(os.listdir(PROJECT_DIR)):
+        path = os.path.join(PROJECT_DIR, name)
+        if not os.path.isfile(path) or os.path.getsize(path) > limit:
+            continue
+        try:
+            with open(path, encoding="utf-8", newline="") as file:
+                found.append((name, file.read()))
+        except (UnicodeDecodeError, OSError):
+            pass
+    return found
 
 
 # the interactive console ###################################################

@@ -118,7 +118,10 @@
             'highlight.js',
             'scheduler.js',
             'bridge.js',
-            'runtime.js'
+            'runtime.js',
+            'library.js',
+            'parse.js',
+            'apply.js'
         ]
     };
 

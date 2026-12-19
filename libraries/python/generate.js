@@ -269,8 +269,9 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         this.ide = ide;
         this.target = target || null;
         this.lines = [];    // {text, marks}
-        this.spans = [];    // statement marks {block, fromLine, toLine, ...}
+        this.spans = [];    // statement marks {block, first, last} (lines)
         this.items = [];
+        this.chunks = [];   // text written as it was typed, see keep()
         this.definitionNames = map.definitionNames(ide, this.target);
         this.functionNames = new Set(this.definitionNames.values());
         this.problems = [];
@@ -322,66 +323,128 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         if (!block || this.lines.length <= fromLine) {return; }
         this.spans.push({
             block: block,
-            fromLine: fromLine,
-            toLine: this.lines.length - 1
+            first: this.lines[fromLine],
+            last: this.lines[this.lines.length - 1]
         });
     };
 
-    Generator.prototype.item = function (kind, fromLine, properties) {
-        var item = Object.assign({
+    Generator.prototype.item = function (kind, fromLine, properties, subject) {
+        // remember a top-level piece of the document: the lines from
+        // fromLine up to the last one written so far. `subject` (optional)
+        // is the script / definition / note it stands for: if it came
+        // from text, that text's place in the document is known.
+        var gap = 0,
+            i = fromLine - 1,
+            entry = subject && SnapPython.chunks ?
+                SnapPython.chunks.get(subject) : null,
+            item;
+        if (this.lines.length <= fromLine) {return null; }
+        while (i >= 0 && this.lines[i].text === '') {
+            gap += 1;
+            i -= 1;
+        }
+        item = Object.assign({
             kind: kind,
-            fromLine: fromLine,
-            toLine: this.lines.length - 1
+            first: this.lines[fromLine],
+            last: this.lines[this.lines.length - 1],
+            defaultGap: gap
         }, properties || {});
+        if (entry && entry.order !== undefined) {
+            item.order = entry.order;
+            item.gap = entry.gap;
+        }
         this.items.push(item);
         return item;
     };
 
+    Generator.prototype.arrange = function () {
+        // Put the pieces of the document where they were in the text they
+        // came from, with the empty lines they had above them. A piece
+        // made of blocks alone goes after the piece it follows by default
+        // (custom blocks first, then the scripts from top to bottom).
+        var index = new Map(),
+            previous = -Infinity,
+            pieces,
+            lines = [];
+        if (!this.items.some(item => item.order !== undefined)) {
+            return; // nothing came from text: the default layout
+        }
+        this.lines.forEach((line, i) => index.set(line, i));
+        pieces = this.items.map((item, i) => {
+            if (item.order !== undefined) {
+                previous = item.order;
+            }
+            return {item: item, key: previous, sequence: i};
+        }).sort((a, b) => a.key - b.key || a.sequence - b.sequence);
+        pieces.forEach((piece, i) => {
+            var item = piece.item,
+                // (no empty lines at the very top, whatever stood there)
+                gap = i === 0 ? 0 :
+                        (item.gap !== undefined ? item.gap : item.defaultGap),
+                k;
+            for (k = 0; k < gap; k += 1) {
+                lines.push({text: '', marks: []});
+            }
+            for (k = index.get(item.first); k <= index.get(item.last);
+                    k += 1) {
+                lines.push(this.lines[k]);
+            }
+        });
+        this.lines = lines;
+    };
+
     Generator.prototype.result = function () {
-        var starts = [],
+        var starts = new Map(),
             offset = 0,
             marks = [],
             text;
+        this.arrange();
         // no trailing empty lines, one final line break
         while (this.lines.length &&
                 this.lines[this.lines.length - 1].text === '') {
             this.lines.pop();
         }
         this.lines.forEach(line => {
-            starts.push(offset);
+            starts.set(line, offset);
             offset += line.text.length + 1;
         });
         text = this.lines.map(line => line.text).join('\n') +
             (this.lines.length ? '\n' : '');
-        this.lines.forEach((line, i) => line.marks.forEach(mark =>
+        this.lines.forEach(line => line.marks.forEach(mark =>
             marks.push({
                 block: mark.block,
-                from: starts[i] + mark.from,
-                to: starts[i] + mark.to
+                from: starts.get(line) + mark.from,
+                to: starts.get(line) + mark.to
             })
         ));
+        this.chunks.forEach(chunk => {
+            if (!starts.has(chunk.first)) {return; }
+            chunk.marks.forEach(mark => marks.push({
+                block: mark.block,
+                from: starts.get(chunk.first) + mark.from,
+                to: starts.get(chunk.first) + mark.to
+            }));
+        });
         this.spans.forEach(span => {
-            var last = Math.min(span.toLine, this.lines.length - 1),
-                first = this.lines[span.fromLine];
-            if (span.fromLine > last) {return; }
+            if (!starts.has(span.first) || !starts.has(span.last)) {
+                return;
+            }
             marks.push({
                 block: span.block,
-                from: starts[span.fromLine] +
-                    (first.text.length - first.text.trimStart().length),
-                to: starts[last] + this.lines[last].text.length
+                from: starts.get(span.first) + (span.first.text.length -
+                    span.first.text.trimStart().length),
+                to: starts.get(span.last) + span.last.text.length
             });
         });
         return {
             text: text,
             map: marks,
             items: this.items.filter(item =>
-                item.fromLine < this.lines.length).map(item => {
-                var last = Math.min(item.toLine, this.lines.length - 1);
-                return Object.assign({}, item, {
-                    from: starts[item.fromLine],
-                    to: starts[last] + this.lines[last].text.length
-                });
-            }),
+                starts.has(item.first) && starts.has(item.last)
+            ).map(item => Object.assign({}, item, {
+                from: starts.get(item.first),
+                to: starts.get(item.last) + item.last.text.length
+            })).sort((a, b) => a.from - b.from),
             problems: this.problems
         };
     };
@@ -396,18 +459,98 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
                 SnapPython.library.isLibraryDefinition(definition));
     };
 
+    Generator.prototype.verbatim = function (text) {
+        // write text as it is; answers the number of its first line
+        var from = this.lines.length;
+        String(text).split('\n').forEach(line =>
+            this.lines.push({text: line, marks: []}));
+        return from;
+    };
+
+    Generator.prototype.keep = function (subject, kind, properties) {
+        // "text that stays yours": a script or a definition that was made
+        // from text is written back exactly as it was typed, for as long
+        // as its blocks are what that text said (apply.js keeps track).
+        // Answers true if it was.
+        var entry = SnapPython.keptChunk ? SnapPython.keptChunk(subject) :
+                null,
+            from;
+        if (!entry) {return false; }
+        if (entry.name) {
+            this.functionNames.add(entry.name);
+        }
+        if (entry.segments && entry.segments.length > 1) {
+            // the statements at the top level, where functions stood
+            // between them: each run of them is a piece of its own
+            entry.segments.forEach((segment, i) => {
+                var item;
+                this.blank(this.lines.length ? 2 : 0);
+                from = this.verbatim(entry.text.slice(segment.at,
+                    segment.at + segment.length));
+                this.chunks.push({
+                    first: this.lines[from],
+                    marks: (entry.marks || []).filter(mark =>
+                        mark.from >= segment.at &&
+                            mark.to <= segment.at + segment.length
+                    ).map(mark => ({
+                        block: mark.block,
+                        from: mark.from - segment.at,
+                        to: mark.to - segment.at
+                    }))
+                });
+                item = this.item(kind, from, Object.assign(
+                    {part: i, parts: entry.segments.length},
+                    properties
+                ));
+                item.order = segment.order;
+                item.gap = segment.gap;
+            });
+            return true;
+        }
+        this.blank(this.lines.length ? 2 : 0);
+        from = this.verbatim(entry.text);
+        this.chunks.push({first: this.lines[from], marks: entry.marks || []});
+        this.item(kind, from, properties, subject);
+        return true;
+    };
+
     Generator.prototype.globalDocument = function () {
         var ide = this.ide,
             vars = ide.globalVariables.vars,
             names = Object.keys(vars).filter(name => !vars[name].isHidden),
-            ids = map.uniqueIdentifiers(names, this.functionNames);
+            ids = map.uniqueIdentifiers(names, this.functionNames),
+            store = SnapPython.store,
+            extras = store ? store.get(ide, 'extras', []) : [],
+            notes = store ? store.get(ide, 'vars', {}) : {};
 
+        // Python that has no block (import, class ...), kept as text
+        extras.forEach(extra => {
+            var from, item;
+            this.blank(this.lines.length ? 1 : 0);
+            from = this.verbatim(extra.text);
+            item = this.item('code', from);
+            item.order = extra.order;
+            item.gap = extra.gap;
+        });
+        if (extras.length && names.length) {
+            this.blank(1);
+        }
         names.forEach(name => {
             var literal = valueLiteral(vars[name].value),
-                from = this.lines.length;
+                note = Object.prototype.hasOwnProperty.call(notes, name) ?
+                    notes[name] : null,
+                from = this.lines.length,
+                item;
+            if (note && note.note) {
+                this.commentText(note.note, 0);
+            }
             this.line(0, ids.get(name) + ' = ' +
                 (literal === null ? '0  # (value not shown)' : literal));
-            this.item('variable', from, {name: name});
+            item = this.item('variable', from, {name: name});
+            if (note && note.order !== undefined) {
+                item.order = note.order;
+                item.gap = note.gap;
+            }
         });
         ide.stage.globalBlocks.forEach(definition => {
             if (!this.isOwnDefinition(definition)) {
@@ -417,8 +560,7 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     };
 
     Generator.prototype.spriteDocument = function () {
-        var sprite = this.target,
-            hatCounts = new Map();
+        var sprite = this.target;
         (sprite.customBlocks || []).forEach(definition =>
             this.definition(definition));
         sprite.scripts.sortedElements().forEach(element => {
@@ -427,15 +569,19 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
                 this.blank(this.lines.length ? 2 : 0);
                 from = this.lines.length;
                 this.comment(element, 0);
-                this.item('comment', from, {comment: element});
+                this.item('comment', from, {comment: element}, element);
             } else if (element instanceof BlockMorph) {
-                this.script(element, hatCounts);
+                this.script(element);
             }
         });
     };
 
     Generator.prototype.comment = function (comment, indent) {
-        var text = comment && comment.text ? comment.text() : '';
+        this.commentText(comment && comment.text ? comment.text() : '',
+            indent);
+    };
+
+    Generator.prototype.commentText = function (text, indent) {
         String(text).split('\n').forEach(each =>
             this.line(indent, each.trim() ? '# ' + each.trimEnd() : '#'));
     };
@@ -490,6 +636,13 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             name,
             from;
 
+        if (this.keep(top, 'script', {block: top})) {
+            return;
+        }
+        if (top.pyMain && selector === 'receiveGo' && this.canBeMain(top)) {
+            this.mainScript(top, scope);
+            return;
+        }
         this.blank(this.lines.length ? 2 : 0);
         from = this.lines.length;
         if (isHat) {
@@ -517,13 +670,70 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             body instanceof ReporterBlockMorph
         );
         if (isHat) {
-            this.spans.push({
-                block: top,
-                fromLine: from,
-                toLine: this.lines.length - 1
-            });
+            this.span(top, from);
         }
-        this.item('script', from, {block: top, name: name});
+        this.item('script', from, {block: top, name: name}, top);
+    };
+
+    Generator.prototype.canBeMain = function (top) {
+        // can the script be written as statements at the top level of the
+        // document? Not if it needs what only a function has: variables
+        // of its own, "report".
+        var ok = true,
+            visit = element => {
+                var selector;
+                if (!ok || element instanceof RingMorph) {return; }
+                if (element instanceof BlockMorph) {
+                    selector = map.selectorOf(element);
+                    if (selector === 'doDeclareVariables' ||
+                            selector === 'doReport') {
+                        ok = false;
+                        return;
+                    }
+                    element.inputs().forEach(visit);
+                    if (element.nextBlock && element.nextBlock()) {
+                        visit(element.nextBlock());
+                    }
+                } else if (element instanceof MultiArgMorph ||
+                        element instanceof ArgLabelMorph) {
+                    element.inputs().forEach(visit);
+                } else if (element instanceof CommandSlotMorph &&
+                        element.nestedBlock()) {
+                    visit(element.nestedBlock());
+                }
+            };
+        if (top.nextBlock()) {
+            visit(top.nextBlock());
+        }
+        return ok;
+    };
+
+    Generator.prototype.mainScript = function (top, scope) {
+        // the script that came from the statements at the top level of the
+        // document (parse.js marks it) is written as those again
+        var ctx = this.context(scope, 0),
+            first = top.nextBlock(),
+            from,
+            item,
+            entry;
+        this.blank(this.lines.length ? 2 : 0);
+        from = this.lines.length;
+        if (top.comment) {
+            this.comment(top.comment, 0);
+        }
+        if (first) {
+            this.collectLocals(first, scope);
+            this.statements(first, ctx);
+        }
+        // (written anew, the statements stand together - where the last
+        // of them were, which is after everything they may refer to)
+        this.span(top, from);
+        item = this.item('script', from, {block: top, name: null});
+        entry = SnapPython.chunks ? SnapPython.chunks.get(top) : null;
+        if (item && entry && entry.segments && entry.segments.length) {
+            item.order = entry.segments[entry.segments.length - 1].order;
+            item.gap = entry.segments[entry.segments.length - 1].gap;
+        }
     };
 
     Generator.prototype.hatFunctionName = function (hat, selector) {
@@ -618,6 +828,10 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             body = definition.body ? definition.body.expression : null,
             from;
 
+        if (this.keep(definition, 'definition', {definition: definition,
+                name: name})) {
+            return;
+        }
         this.blank(this.lines.length ? 2 : 0);
         from = this.lines.length;
         if (definition.comment) {
@@ -640,7 +854,8 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             false,
             definition.variableNames || []
         );
-        this.item('definition', from, {definition: definition, name: name});
+        this.item('definition', from, {definition: definition, name: name},
+            definition);
     };
 
     Generator.prototype.annotationFor = function (slotSpec) {
@@ -691,6 +906,11 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             this.collectLocals(first, scope);
         }
         if (isLoneReporter) {
+            if (first.comment) {
+                this.comment(first.comment, indent + 1);
+            }
+            this.nestedComments(first).forEach(each =>
+                this.comment(each, indent + 1));
             value = this.expression(first, ctx);
             this.line(indent + 1, cat('return ', value));
         } else if (first) {
@@ -714,17 +934,10 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     };
 
     Generator.prototype.insertLine = function (index, indent, text) {
+        // (spans and items hold on to their lines, not to line numbers)
         this.lines.splice(index, 0, {
             text: INDENT.repeat(indent) + text,
             marks: []
-        });
-        this.spans.forEach(span => {
-            if (span.fromLine >= index) {span.fromLine += 1; }
-            if (span.toLine >= index) {span.toLine += 1; }
-        });
-        this.items.forEach(item => {
-            if (item.fromLine >= index) {item.fromLine += 1; }
-            if (item.toLine >= index) {item.toLine += 1; }
         });
     };
 
@@ -825,6 +1038,32 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         }
     };
 
+    Generator.prototype.nestedComments = function (block) {
+        // the comments on the reporters inside a statement: in the text
+        // they go above it, together with its own (scripts in C-shaped
+        // slots and in rings are statements themselves)
+        var found = [],
+            visit = (element, isTop) => {
+                var nested;
+                if (element instanceof BlockMorph) {
+                    if (!isTop && element.comment) {
+                        found.push(element.comment);
+                    }
+                    element.inputs().forEach(input => visit(input, false));
+                } else if (element instanceof MultiArgMorph ||
+                        element instanceof ArgLabelMorph) {
+                    element.inputs().forEach(input => visit(input, false));
+                } else if (element && element.nestedBlock) {
+                    nested = element.nestedBlock();
+                    if (nested instanceof ReporterBlockMorph) {
+                        visit(nested, false);
+                    }
+                }
+            };
+        visit(block, true);
+        return found;
+    };
+
     Generator.prototype.statement = function (block, ctx) {
         var from = this.lines.length,
             selector = map.selectorOf(block),
@@ -832,6 +1071,14 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             record;
         if (block.comment) {
             this.comment(block.comment, ctx.indent);
+        }
+        this.nestedComments(block).forEach(each =>
+            this.comment(each, ctx.indent));
+        if (SnapPython.library &&
+                SnapPython.library.statement(block, ctx, this)) {
+            // a "python" block: the lines are the code it holds
+            this.span(block, from);
+            return;
         }
         if (block instanceof ReporterBlockMorph) {
             // a reporter where a command is expected
@@ -854,32 +1101,55 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     Generator.prototype.statementForms = {
         doSetVar: function (block, ctx) {
             var inputs = block.inputs(),
+                target,
                 value;
             if (!(inputs[0] instanceof InputSlotMorph) ||
                     inputs[0].isEmptySlot()) {
                 return false; // the variable's name is computed
             }
-            value = this.argument(inputs[1], ctx);
-            this.line(ctx.indent, cat(
-                this.variable(inputs[0].evaluateOption(), ctx, true),
-                ' = ',
-                value
-            ));
+            target = this.variable(inputs[0].evaluateOption(), ctx, true);
+            if (inputs[1] instanceof RingMorph && ctx.indent > 0 &&
+                    target.indexOf('.') < 0) {
+                // a function of several statements is written as a def
+                // of that name (at the top level a def is a custom block)
+                value = this.ring(inputs[1], ctx, target);
+                if (value.text === target) {return; }
+            } else {
+                value = this.argument(inputs[1], ctx);
+            }
+            this.line(ctx.indent, cat(target, ' = ', value));
         },
 
         doChangeVar: function (block, ctx) {
             var inputs = block.inputs(),
+                name,
+                delta,
                 value;
             if (!(inputs[0] instanceof InputSlotMorph) ||
                     inputs[0].isEmptySlot()) {
                 return false;
             }
-            value = this.argument(inputs[1], ctx);
-            this.line(ctx.indent, cat(
-                this.variable(inputs[0].evaluateOption(), ctx, true),
-                ' += ',
-                atLeast(value, P.ternary)
-            ));
+            name = this.variable(inputs[0].evaluateOption(), ctx, true);
+            delta = inputs[1];
+            if (delta instanceof BlockMorph &&
+                    map.selectorOf(delta) === 'reportMonadic' &&
+                    !delta.isCustomBlock &&
+                    this.optionOf(delta.inputs()[0]) === 'neg') {
+                // change by (neg x)  ->  -= x
+                this.line(ctx.indent, cat(name, ' -= ', marked(atLeast(
+                    this.argument(delta.inputs()[1], ctx),
+                    P.ternary
+                ), delta)));
+                return;
+            }
+            value = this.argument(delta, ctx);
+            if (delta instanceof InputSlotMorph &&
+                    /^-\d/.test(value.text)) {
+                this.line(ctx.indent, name + ' -= ' + value.text.slice(1));
+                return;
+            }
+            this.line(ctx.indent, cat(name, ' += ',
+                atLeast(value, P.ternary)));
         },
 
         doDeclareVariables: function (block, ctx) {
@@ -888,7 +1158,11 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             var names = block.inputs()[0].inputs().map(each =>
                     each.contents()),
                 assigned = this.assignedIn(block.topBlock());
-            names.filter(name => !assigned.has(name)).forEach(name =>
+            // (Python code in a block that mentions the variable is taken
+            // to see to it itself: "for n in ...", "with ... as f")
+            names.filter(name => !assigned.has(name) &&
+                !this.assignedCache.words.has(this.variable(name, ctx))
+            ).forEach(name =>
                 this.line(ctx.indent, this.variable(name, ctx) + ' = 0'));
         },
 
@@ -945,8 +1219,21 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
 
         doUntil: function (block, ctx) {
             var inputs = block.inputs(),
-                test = this.condition(inputs[0], ctx);
-            this.line(ctx.indent, cat('while not ', atLeast(test, P.not), ':'));
+                condition = inputs[0],
+                test;
+            if (condition instanceof BlockMorph && !condition.isCustomBlock &&
+                    map.selectorOf(condition) === 'reportNot') {
+                // repeat until not c  ->  while c
+                test = marked(atLeast(this.argument(
+                    condition.inputs()[0],
+                    ctx
+                ), P.ternary), condition);
+                this.line(ctx.indent, cat('while ', test, ':'));
+            } else {
+                test = this.condition(condition, ctx);
+                this.line(ctx.indent,
+                    cat('while not ', atLeast(test, P.not), ':'));
+            }
             this.body(inputs[1], ctx);
         },
 
@@ -955,9 +1242,10 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
                 name = this.variable(inputs[0].contents(), ctx),
                 start = this.argument(inputs[1], ctx),
                 end = this.plusOne(inputs[2], ctx);
-            this.line(ctx.indent, cat(
-                'for ', name, ' in range(', start, ', ', end, '):'
-            ));
+            this.line(ctx.indent, inputs[1] instanceof InputSlotMorph &&
+                    start.text === '0' ?
+                cat('for ', name, ' in range(', end, '):') :
+                cat('for ', name, ' in range(', start, ', ', end, '):'));
             this.body(inputs[3], ctx);
         },
 
@@ -1056,14 +1344,22 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     Generator.prototype.assignedIn = function (top) {
         // the names a script sets or changes somewhere (cached per script)
         var names = new Set(),
+            words = new Set(),
+            library = SnapPython.library,
             visit;
         if (this.assignedCache && this.assignedCache.top === top) {
             return this.assignedCache.names;
         }
         visit = element => {
-            var selector, slot;
+            var selector, slot, code;
             if (element instanceof BlockMorph) {
                 selector = map.selectorOf(element);
+                if (library && element.isCustomBlock &&
+                        library.roleOf(element.definition)) {
+                    code = library.codeOf(element);
+                    (code ? code.match(/[\p{L}_][\p{L}\p{N}_]*/gu) || [] : [])
+                        .forEach(word => words.add(word));
+                }
                 if (selector === 'doSetVar' || selector === 'doChangeVar') {
                     slot = element.inputs()[0];
                     if (slot instanceof InputSlotMorph) {
@@ -1085,7 +1381,7 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             }
         };
         visit(top);
-        this.assignedCache = {top: top, names: names};
+        this.assignedCache = {top: top, names: names, words: words};
         return names;
     };
 
@@ -1109,12 +1405,21 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     Generator.prototype.plusOne = function (slot, ctx) {
         // Snap! counts up to and including the end value, range() stops
         // before it
-        var literal;
+        var literal, parts;
         if (slot instanceof InputSlotMorph && !slot.isEmptySlot() &&
                 !slot.constant) {
             literal = numberLiteral(slot.contents().text);
             if (literal !== null && /^-?\d+$/.test(literal)) {
                 return marked(code(String(+literal + 1)), null);
+            }
+        }
+        if (slot instanceof BlockMorph && !slot.isCustomBlock &&
+                map.selectorOf(slot) === 'reportDifference') {
+            // up to n - 1  ->  range(n)
+            parts = slot.inputs();
+            if (parts[1] instanceof InputSlotMorph && !parts[1].constant &&
+                    parts[1].contents().text.trim() === '1') {
+                return marked(this.argument(parts[0], ctx), slot);
             }
         }
         return withPrec(
@@ -1161,10 +1466,17 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     // calls //////////////////////////////////////////////////////////////
 
     Generator.prototype.callName = function (block) {
+        var definition;
         if (block.isCustomBlock && !map.isBootstrapped(block)) {
-            return this.definitionNames.get(block.definition) ||
-                map.identifier(map.definitionWords(block.definition) ||
-                    'block');
+            definition = map.definitionOf(block, this.target);
+            return (definition && this.definitionNames.get(definition)) ||
+                map.identifier(
+                    (definition ? map.definitionWords(definition) :
+                        // its definition is gone: the label is all there is
+                        String(block.semanticSpec || '').split(' ')
+                            .filter(word => word[0] !== '%').join(' ')) ||
+                                'block'
+                );
         }
         return map.pyName(map.selectorOf(block));
     };
@@ -1187,7 +1499,10 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         // what kind of slot each input position of the block is
         var definition;
         if (block.isCustomBlock && !map.isBootstrapped(block)) {
-            definition = block.definition;
+            definition = map.definitionOf(block, this.target);
+            if (!definition) {
+                return block.inputs().map(() => map.slot('%s'));
+            }
             return definition.inputNames().map(name =>
                 map.slot(definition.typeOf(name)));
         }
@@ -1340,16 +1655,20 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
 
     // rings //////////////////////////////////////////////////////////////
 
-    Generator.prototype.ring = function (ring, ctx) {
+    Generator.prototype.ring = function (ring, ctx, wantedName) {
+        // wantedName (optional): the name to define the function under,
+        // should it take a def
         var names = ring.inputNames(),
             body = ring.contents();
+        // (a reporter ring can hold a script, too - one that reports: that
+        // is a function of several statements like any command ring)
         return this.scriptValue(
             body,
             names,
             ctx,
             ring,
-            map.selectorOf(ring) !== 'reifyScript' ||
-                body instanceof ReporterBlockMorph
+            body instanceof ReporterBlockMorph,
+            wantedName
         );
     };
 
@@ -1382,7 +1701,8 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         paramNames,
         ctx,
         owner,
-        isReporter
+        isReporter,
+        wantedName
     ) {
         // a ring: lambda if its body is one expression, else a nested def
         // written before the current statement
@@ -1435,7 +1755,7 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             ), owner);
         }
         // several commands: a nested function, defined right here
-        name = ctx.scope.helperName('_ring');
+        name = wantedName || ctx.scope.helperName('_ring');
         from = this.lines.length;
         // implicit parameters only exist for one-expression rings; a script
         // with empty slots gets a parameter all the same
@@ -1792,9 +2112,31 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
         },
 
         reportNot: function (block, ctx) {
+            var inner = block.inputs()[0],
+                selector = inner instanceof BlockMorph &&
+                    !inner.isCustomBlock ? map.selectorOf(inner) : null,
+                parts;
+            if (selector === 'reportListContainsItem') {
+                parts = inner.inputs();
+                return marked(withPrec(cat(
+                    atLeast(this.argument(parts[1], ctx), P.compare + 1),
+                    ' not in ',
+                    atLeast(this.argument(parts[0], ctx), P.compare + 1)
+                ), P.compare), inner);
+            }
+            if (selector === 'reportVariadicIsIdentical' &&
+                    inner.inputs()[0] instanceof MultiArgMorph &&
+                    inner.inputs()[0].inputs().length === 2) {
+                parts = inner.inputs()[0].inputs();
+                return marked(withPrec(cat(
+                    atLeast(this.argument(parts[0], ctx), P.compare + 1),
+                    ' is not ',
+                    atLeast(this.argument(parts[1], ctx), P.compare + 1)
+                ), P.compare), inner);
+            }
             return withPrec(cat(
                 'not ',
-                atLeast(this.argument(block.inputs()[0], ctx), P.not)
+                atLeast(this.argument(inner, ctx), P.not)
             ), P.not);
         },
 

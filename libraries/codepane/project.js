@@ -449,6 +449,9 @@
                 }
                 pane.setStatus(tr('Blocks are up to date'), 'ok');
                 this.changed();
+                // what was typed here may show in other documents, too (a
+                // new global variable, a function that was renamed)
+                this.refresh(false);
                 return true;
             }).catch(err => {
                 window.console.error('CodePane parse ' + id, err);

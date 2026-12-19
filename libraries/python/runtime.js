@@ -72,7 +72,7 @@
         python: null,       // _snaprt
         snap: null,         // the snap module
         libraryDir: '/snaplib',
-        pythonFiles: ['_snaprt.py', 'snap.py'],
+        pythonFiles: ['_snaprt.py', 'snap.py', '_snapparse.py'],
         output: [],         // [text, stream] waiting to be shown
         fileNames: new Map(), // "Sprite.py" -> document id
         runCount: 0,

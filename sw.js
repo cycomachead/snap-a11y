@@ -7,7 +7,7 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.3',
+var snapVersion = '12.3.6-a11y.4',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
@@ -17,15 +17,19 @@ var snapVersion = '12.3.6-a11y.3',
         // SnapPythonConfig points) and are cached by the browser, not here.
         'python.html',
         'libraries/python.xml',
+        'libraries/python/apply.js',
         'libraries/python/blockmap.js',
         'libraries/python/bridge.js',
         'libraries/python/generate.js',
         'libraries/python/highlight.js',
         'libraries/python/init.js',
+        'libraries/python/library.js',
+        'libraries/python/parse.js',
         'libraries/python/python.js',
         'libraries/python/runtime.js',
         'libraries/python/scheduler.js',
         'libraries/python/py/_snaprt.py',
+        'libraries/python/py/_snapparse.py',
         'libraries/python/py/snap.py',
         'libraries/codepane/dock.js',
         'libraries/codepane/editor.js',

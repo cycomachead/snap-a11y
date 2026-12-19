@@ -404,12 +404,24 @@ def compile_documents(documents):
     return []
 
 
+_run_hooks = []
+
+
+def on_new_run(hook):
+    """Modules that keep state per program (turtle: the screen and its
+    turtles) are told when a new one starts."""
+    if hook not in _run_hooks:
+        _run_hooks.append(hook)
+
+
 def new_namespace():
     """A fresh global namespace for a run, with the Snap! API in it."""
     global namespace
     import snap
     _handlers.clear()
     _mirror.clear()
+    for hook in _run_hooks:
+        hook()
     namespace = {"__name__": "__main__", "__builtins__": builtins}
     for name in snap.__all__:
         namespace[name] = getattr(snap, name)

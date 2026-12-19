@@ -119,6 +119,7 @@
             'scheduler.js',
             'bridge.js',
             'runtime.js',
+            'turtle.js',
             'library.js',
             'parse.js',
             'apply.js'

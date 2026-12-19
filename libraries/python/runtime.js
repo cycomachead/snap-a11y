@@ -72,7 +72,7 @@
         python: null,       // _snaprt
         snap: null,         // the snap module
         libraryDir: '/snaplib',
-        pythonFiles: ['_snaprt.py', 'snap.py', '_snapparse.py'],
+        pythonFiles: ['_snaprt.py', 'snap.py', '_snapparse.py', 'turtle.py'],
         output: [],         // [text, stream] waiting to be shown
         fileNames: new Map(), // "Sprite.py" -> document id
         runCount: 0,
@@ -478,6 +478,10 @@
         bridge.stopProcesses();
         this.python.forget_handlers();
         this.hasConditions = false;
+        if (!quietly) {
+            // as Snap!'s stop sign does: clones (and extra turtles) go
+            SnapPython.ide.stage.removeAllClones();
+        }
         if (wasActive) {
             this.finish(quietly ? null : tr('Stopped'));
         }

@@ -51,7 +51,7 @@
 
 */
 
-/*global SnapPython, SpriteMorph, SyntaxElementMorph, BlockMorph,
+/*global TemplateSlotMorph, SnapPython, SpriteMorph, SyntaxElementMorph, BlockMorph,
 CustomBlockDefinition, InputSlotMorph*/
 
 /*jshint esversion: 11*/
@@ -808,6 +808,60 @@ CustomBlockDefinition, InputSlotMorph*/
             .filter(part => !(part[0] === '%' && part.length > 1) &&
                 part[0] !== '$')
             .join(' ');
+    };
+
+    map.definitionParts = function (spec) {
+        // the parts of a custom block's label in order: [{word} | {input}]
+        // where input is the index of the input slot at that place
+        var index = -1;
+        return CustomBlockDefinition.prototype.parseSpec(spec).map(part => {
+            if (part[0] === '%' && part.length > 1) {
+                index += 1;
+                return {input: index, name: part.slice(1)};
+            }
+            return {word: part};
+        });
+    };
+
+    map.blockSpecFor = function (spec, typeOf) {
+        // what CustomBlockDefinition.blockSpec() answers for a definition
+        // with this label, given the slot type of each input name - the
+        // spec its instances are stored under
+        return CustomBlockDefinition.prototype.parseSpec(spec).map(part => {
+            if (part[0] === '%' && part.length > 1) {
+                return typeOf(part.slice(1));
+            }
+            return part === '$nl' ? '%br' : part;
+        }).join(' ').trim();
+    };
+
+    map.templateNames = function (top) {
+        // the names of the variables a script declares for itself: script
+        // variables, loop variables, parameters of rings
+        var names = [];
+        if (top && top.forAllChildren) {
+            top.forAllChildren(morph => {
+                var name;
+                if (morph instanceof TemplateSlotMorph) {
+                    name = morph.contents();
+                    if (!names.includes(name)) {names.push(name); }
+                }
+            });
+        }
+        return names;
+    };
+
+    map.definitionOf = function (block, target) {
+        // the definition of a custom block instance. Blocks "for this
+        // sprite only" do not hold on to theirs: it is looked up by spec
+        // in the sprite that owns the script.
+        var owner;
+        if (!block || !block.isCustomBlock) {return null; }
+        if (block.definition) {return block.definition; }
+        owner = target || (block.scriptTarget ? block.scriptTarget(true) :
+            null);
+        return owner && owner.getMethod ?
+            owner.getMethod(block.semanticSpec) || null : null;
     };
 
     map.definitions = function (ide, sprite) {

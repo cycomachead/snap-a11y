@@ -214,17 +214,14 @@ function prepareProject(page, { variables = {}, blocks = null } = {}) {
 }
 
 /**
- * Compile Python sources with real CPython (Pyodide from
- * tests/node_modules) and answer the error message for each source that
- * does not compile. `sources` is {name: text}.
+ * Compile Python sources with real CPython (the extension's own Pyodide,
+ * served from tests/node_modules) and answer the error message for each
+ * source that does not compile. `sources` is {name: text}.
  */
 function pythonSyntaxErrors(page, sources) {
-    return page.evaluate(async ([files, url]) => {
-        if (!window.testPyodide) {
-            const module = await import(url + 'pyodide.mjs');
-            window.testPyodide = await module.loadPyodide({ indexURL: url });
-        }
-        const check = window.testPyodide.runPython(`
+    return page.evaluate(async files => {
+        await window.SnapPython.runtime.load();
+        const check = window.SnapPython.runtime.pyodide.runPython(`
 def _check(name, source):
     try:
         compile(source, name, "exec")
@@ -238,8 +235,113 @@ _check
             const error = check(name, files[name]);
             if (error) { errors.push(error); }
         });
+        check.destroy();
         return errors;
-    }, [sources, LOCAL_COMPONENTS.pyodideURL]);
+    }, sources);
+}
+
+/** Load Python (Pyodide) and wait until it is ready. */
+async function loadRuntime(page) {
+    await page.evaluate(() =>
+        window.SnapPython.runtime.load().then(() => true));
+}
+
+/** The text of the pane's console. */
+function consoleText(page) {
+    return page.evaluate(() => {
+        window.SnapPython.runtime.flush();
+        return window.CodePane.pane.consoleText();
+    });
+}
+
+/** What the program is doing: idle | loading | running | listening. */
+function runState(page) {
+    return page.evaluate(() => window.SnapPython.runtime.state);
+}
+
+/**
+ * Put Python into the pane's documents and press Run.
+ *   source          the current sprite's document
+ *   options.global  the Global document
+ *   options.stage   the Stage document
+ *   options.docs    {document id: text} for anything else
+ *   options.wait    false: answer as soon as the program has started
+ * Answers {started, state, status, out, markers, alert} once the program
+ * has ended or is only waiting for events.
+ */
+async function runPython(page, source, options = {}) {
+    const started = await page.evaluate(([src, opts]) => {
+        const pane = window.CodePane.pane,
+            ide = window.SnapPython.ide,
+            sprite = 'sprite:' + ide.currentSprite.name;
+        pane.clearConsole();
+        pane.documents.forEach(doc => pane.setText(doc.id, ''));
+        pane.setText(sprite, src);
+        if (opts.global) { pane.setText('global', opts.global); }
+        if (opts.stage) { pane.setText('stage', opts.stage); }
+        Object.keys(opts.docs || {}).forEach(id =>
+            pane.setText(id, opts.docs[id]));
+        return window.SnapPython.runtime.run();
+    }, [source, { global: options.global, stage: options.stage, docs: options.docs }]);
+    if (options.wait !== false) {
+        await page.waitForFunction(
+            () => ['idle', 'listening'].includes(window.SnapPython.runtime.state),
+            null,
+            { timeout: options.timeout || 15000 }
+        );
+    }
+    return { started, ...(await programState(page)) };
+}
+
+/** A snapshot of the program and the pane after / during a run. */
+function programState(page) {
+    return page.evaluate(() => {
+        const pane = window.CodePane.pane,
+            runtime = window.SnapPython.runtime,
+            markers = {};
+        runtime.flush();
+        pane.documents.forEach(doc => {
+            if (doc.markers && doc.markers.length) {
+                markers[doc.id] = doc.markers.map(m => [m.line, m.message]);
+            }
+        });
+        return {
+            state: runtime.state,
+            status: pane.status.textContent,
+            out: pane.consoleText(),
+            markers,
+            alert: pane.alert.textContent,
+            active: pane.activeId,
+            threads: window.SnapPython.scheduler.threads.size
+        };
+    });
+}
+
+/** Put the current sprite back to the middle, facing right, pen up. */
+function resetSprite(page) {
+    return ideEval(page, ide => {
+        const sprite = ide.currentSprite;
+        ide.stage.removeAllClones();
+        sprite.gotoXY(0, 0);
+        sprite.setHeading(90);
+        sprite.up();
+        sprite.clear();
+        sprite.stopTalking();
+        sprite.show();
+    });
+}
+
+/** Where the current sprite is. */
+function spriteState(page) {
+    return ideEval(page, ide => {
+        const sprite = ide.currentSprite,
+            round = n => Math.round(n * 1000) / 1000;
+        return {
+            x: round(sprite.xPosition()),
+            y: round(sprite.yPosition()),
+            direction: round(sprite.direction())
+        };
+    });
 }
 
 /** Strip "@script / def script_1():" and one level of indentation. */
@@ -259,6 +361,13 @@ module.exports = {
     prepareProject,
     pythonSyntaxErrors,
     functionBody,
+    loadRuntime,
+    consoleText,
+    runState,
+    runPython,
+    programState,
+    resetSprite,
+    spriteState,
     AXE_TAGS,
     configurePython,
     waitForPane,

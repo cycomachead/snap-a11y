@@ -1,6 +1,6 @@
 # Plan 04 — The Python runtime
 
-*Status: planned.* Requirements touched: R4 (stdlib in the browser), R8
+*Status: done.* Requirements touched: R4 (stdlib in the browser), R8
 (real Python, real errors), R5 (prerequisite: the stage API), R1 (parsing
 with CPython needs this), R10.
 
@@ -91,3 +91,73 @@ Python traceback, marks the line and is announced.
 The interactive console and `input()` UI (step 6), `turtle` (step 7),
 files and imports of project modules (step 8), making the green flag run
 Python (step 9).
+
+## Outcome
+
+`libraries/python/runtime.js`, `scheduler.js`, `bridge.js`, `py/_snaprt.py`,
+`py/snap.py`; `tests/specs/94-python-runtime.spec.js` (49 tests, ≈ 40 s -
+the tests of a group share one page because starting Python takes ≈ 2 s).
+
+What works, as measured in the tests:
+
+* Pyodide 314.0.8 (CPython 3.14.2) loads lazily from the configured URL in
+  ≈ 2 s; 70 standard-library modules import; classes, decorators,
+  generators, context managers, `match`, dataclasses run; nothing leaves
+  the browser.
+* Tracebacks are CPython's, character for character (carets, "Did you
+  mean"), with the runtime's own frames removed; the innermost line in the
+  user's code is marked, its document is shown, the message is announced.
+* 40 iterations of a loop that moves the sprite take 40-odd frames; 400 000
+  iterations of a computing loop take a few frames; `with warp():` turns
+  the frame sync off; flag scripts interleave (`a0 b0 a1 b1 ...`); `wait`
+  pauses one script only; `while True: pass` leaves the page responsive
+  and stops on Stop or on Snap!'s stop sign; `finally` blocks run; a script
+  that swallows the interruption is parked.
+* The generated text of a script moves the sprite to exactly the same
+  place, with the same pen trails, as the blocks evaluated by Snap!.
+* Events: green flag (after all documents ran), keys (also from a real key
+  press), clicks, messages with data, `broadcast_and_wait`, messages sent
+  by blocks, clones, `when(condition)`. While a program is live Snap!'s
+  hat blocks are muted, and they come back when it stops.
+
+Decisions made while implementing:
+
+* **Three ways to call a primitive** (bridge.js): a method of the sprite, a
+  synchronous `Process` primitive on a stand-in process, or a real Snap!
+  process built around a block whose inputs are variables. The third is
+  slower but always right, and it is the default for anything not known to
+  be synchronous. A primitive that tries to yield on the stand-in process
+  is caught and re-routed to a real process from then on.
+* **Options are options.** Snap! primitives tell the menu option
+  `"x position"` from a text of the same content. The bridge turns a string
+  argument into an option when the slot's own menu offers it; the lists
+  come from Snap!'s menu functions themselves, called on stand-in slots
+  (`blockmap.optionsOf`), so they cannot go stale.
+* **One function per block is built from the block map** at start-up
+  (`snap._install_primitives`); blocks that share a name dispatch on the
+  number of arguments, and a wrong number is a `TypeError` in Python's own
+  words. Names of Python builtins are never defined.
+* **Frame sync only for the stage.** Wrappers of blocks from the
+  *operators* and *lists* categories do not mark the thread, so a loop
+  that only uses `pick_random` or `split` still runs at full speed.
+* **`stop("all")` stops the scripts, not the program** (as in Snap!, hat
+  blocks keep listening); the pane's Stop ends the program. `exit()` ends
+  it as well.
+* **Global variables are mirrored once per frame** between the project's
+  namespace and Snap!'s global variable frame (identity comparison, plus
+  length for lists). Sprite-local variables need no mirroring: `my.x`
+  reads and writes Snap!'s variable directly.
+* **JavaScript `null` is not `None`** in this Pyodide (`jsnull`); the
+  functions Python calls answer `undefined` where they mean "nothing".
+
+Known limits (to be listed in the manual):
+
+* Lists are copied when they cross between Python and Snap!; a list
+  mutated in place on the Snap! side by a block is not seen by Python (and
+  vice versa beyond the length check above).
+* A Python function that Snap! calls as a ring runs to completion - it
+  cannot `wait`.
+* Without JSPI there is no concurrency and no animation, and timed Snap!
+  blocks cannot be awaited; the program still runs and errors are reported
+  the same way.
+* The green flag still runs the blocks; making it run Python is step 9.

@@ -60,6 +60,28 @@
 * tests: tests/specs/93-python-generate.spec.js with the shared case table
   tests/helpers/python-cases.js; generated code is compiled with CPython
 
+### 2026-12-19 — Snap! + Python side by side, step 4: running Python
+* new libraries/python/runtime.js: loads CPython (Pyodide, pinned, lazily)
+  and runs the project's Python - every document is compiled first, then
+  Global, Stage and the sprites run in one namespace, then the green flag
+  handlers start. Run / Stop buttons, Ctrl+Enter / Ctrl+. in the pane
+* new libraries/python/scheduler.js: every script is a green thread on a
+  JSPI stack; time slices through Pyodide's interrupt buffer, one loop
+  iteration per frame for loops that touch the stage, wait(), stop;
+  blocking fallback for browsers without JSPI
+* new libraries/python/bridge.js: values, primitives (sprite method /
+  synchronous Process primitive / a real Snap! process for everything
+  else) and events between Python and Snap!; Snap!'s hat blocks are muted
+  while a Python program is live; the stop sign stops Python too; global
+  variables are mirrored
+* new libraries/python/py/_snaprt.py and snap.py: the Python side - thread
+  entry, signal handler, back-edge hook, stdout / stderr, traceback
+  clean-up, and the snap API (decorators, my, warp, Sprite, helpers) with
+  one generated function per primitive block
+* real CPython tracebacks in the console, the line marked in the editor,
+  the message announced
+* tests: tests/specs/94-python-runtime.spec.js
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

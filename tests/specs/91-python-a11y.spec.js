@@ -110,6 +110,8 @@ test.describe('python pane a11y: semantics', () => {
             - region "Code":
               - separator "Resize code pane"
               - toolbar "Code pane":
+                - button "Run"
+                - button "Stop" [disabled]
                 - button "Blocks and code" [pressed]
                 - button "Code only"
                 - button "Dock below"
@@ -193,11 +195,16 @@ test.describe('python pane a11y: keyboard', () => {
         await page.keyboard.press('End');
         expect((await focused(page)).label).toBe('Close');
         await page.keyboard.press('ArrowRight'); // wraps
-        expect((await focused(page)).label).toBe('Blocks and code');
+        expect((await focused(page)).label).toBe('Run');
         await page.keyboard.press('ArrowLeft');
         expect((await focused(page)).label).toBe('Close');
         await page.keyboard.press('Home');
-        expect((await focused(page)).label).toBe('Blocks and code');
+        expect((await focused(page)).label).toBe('Run');
+        // a button that cannot be used right now stays reachable
+        await page.keyboard.press('ArrowRight');
+        expect((await focused(page)).label).toBe('Stop');
+        await expect(toolbar.getByRole('button', { name: 'Stop' }))
+            .toHaveAttribute('aria-disabled', 'true');
         expect(await toolbar.locator('button[tabindex="0"]').count()).toBe(1);
         // Tab leaves the toolbar instead of walking through its buttons
         await page.keyboard.press('Tab');

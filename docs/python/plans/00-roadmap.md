@@ -98,7 +98,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 1 | `01-foundation.md` | extension skeleton, dock, accessible pane shell, `python.html`, library entry, CI workflow, first axe tests | done |
 | 2 | `02-editor.md` | Monaco editor (lazy, pinned), textarea fallback, keyboard escape hatch, themes | done |
 | 3 | `03-blocks-to-python.md` | block map + generator, live Python view of the current sprite, block ⇄ text highlighting | done |
-| 4 | `04-runtime.md` | Pyodide runtime, scheduler (run / stop / yield), console output, `snap` API bridge, events, real tracebacks | planned |
+| 4 | `04-runtime.md` | Pyodide runtime, scheduler (run / stop / yield), console output, `snap` API bridge, events, real tracebacks | done |
 | 5 | `05-python-to-blocks.md` | parser (CPython `ast`), bidirectional sync, custom blocks from `def`, "Python code" blocks for everything else | planned |
 | 6 | `06-console.md` | interactive console (REPL), `input()` | planned |
 | 7 | `07-turtle.md` | `turtle` module drawing on the Snap<em>!</em> stage | planned |

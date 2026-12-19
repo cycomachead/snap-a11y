@@ -57,6 +57,26 @@ only the hard-won, non-obvious part.
 - `SpriteMorph.prototype.blockForSelector` applies `blockMigrations`:
   asking for `reportCostumes` gives a `reportGet` block.
 
+## Pyodide
+
+- JavaScript `null` arrives in Python as `jsnull`, not `None`. Functions
+  that Python calls must answer `undefined` for "nothing".
+- A JavaScript promise arrives as a `PyodideFuture`; a Python list passed
+  to JavaScript is a `PyProxy` with `.type === 'list'`; a JavaScript array
+  answered to Python is a `JsProxy` unless built with `pyodide.toPy`.
+- Never return the runtime (or anything holding PyProxies) from
+  `page.evaluate`: Playwright serializes it by walking every property and
+  Python prints fifteen `TypeError`s. End with `.then(() => true)`.
+- `pyodide.setInterruptBuffer` takes any object. Its element `0` must be a
+  strictly one-shot signal or the Python handler recurses until the stack
+  overflows.
+- The SIGINT handler also fires inside Pyodide's own event-loop code;
+  `_snaprt._on_signal` only acts when the stack contains `_run_user`.
+- A thread that is stopped before its first step never runs (so no
+  `finally`); tests must wait until the script is inside its loop.
+- Tests of a group share one page (`sharedPage()` in the 94 spec): start
+  each test from `runtime.stop(true)` + `resetSprite`.
+
 ## Monaco
 
 - Its accessible text box is a 1 px `div.native-edit-context`

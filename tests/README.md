@@ -64,6 +64,7 @@ npm run report                    # open the HTML report
 | `specs/91-python-a11y.spec.js` | passing | accessibility of the pane: axe in both themes, roles and names, toolbar / tabs / separators / F6 with the keyboard, coexistence with Snap!'s own a11y layer |
 | `specs/92-python-editor.spec.js` | passing | the Monaco editor in the pane: name / description, typing, undo, Tab / Escape contract, markers, themes, axe, fallback to the text area |
 | `specs/93-python-generate.spec.js` | passing | blocks → Python: the block map, ≈ 120 block / text cases (`helpers/python-cases.js`), the whole palette and the fixtures compile as Python, live view, block ⇄ text highlighting |
+| `specs/94-python-runtime.spec.js` | passing | running Python in the browser: loading, output, the standard library, CPython tracebacks and markers, scheduling (frame sync, slices, warp, stop), the stage API through the bridge, events, the fallback without JSPI |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

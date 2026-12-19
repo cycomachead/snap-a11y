@@ -136,3 +136,47 @@ module, which needs Pyodide.
 | Snap<em>!</em> semantics ≠ Python semantics (1-based lists, `=` vs `==`, hyper-blocks) | the text is honest Python; index shifting is explicit in the generated code; differences are listed in the manual |
 | Round-trip drift (blocks → text → blocks changes blocks) | automated round-trip test over every palette block and over the fixture projects |
 | Upstream merges touching wrapped functions | all wrapping is in one place per file and guarded; CI runs the whole existing suite |
+
+## 7. Where it stands
+
+All ten steps are done; each plan file ends with its outcome, its checks
+and its known limits.
+
+**The last run of the whole suite** (`cd tests && npm test`, Chromium,
+one worker): 295 tests — 273 passed, 22 skipped, none failed. The 22 are
+the `fixme` specs of the accessibility work that were skipped before this
+branch (`tests/README.md`); the suite that existed before was 61 tests
+(39 passing, 22 skipped) and is unchanged. The specs of this work:
+
+| Spec | Tests | What |
+| --- | --- | --- |
+| `88-python-docs` | 7 | the documentation, checked like code |
+| `89-codepane-languages` | 6 | the pane with a second language |
+| `90-python-pane`, `91-python-a11y` | 46 | the pane, its accessibility (axe, keyboard, ARIA) |
+| `92-python-editor` | 16 | Monaco and the fallback editor |
+| `93-python-generate` | 23 | blocks → Python |
+| `94-python-runtime` | 49 | CPython in the browser, scheduling, the bridge |
+| `95-python-parse` | 36 | Python → blocks, two-way editing |
+| `96-python-console` | 18 | the console, `input()` |
+| `97-python-turtle` | 16 | turtle graphics |
+| `98-python-files` | 8 | files, multi-file projects |
+| `99-python-project` | 9 | saving, the cloud, views, the green flag |
+
+**Not verified**, and said so where it matters:
+
+* the GitHub Actions workflow (`.github/workflows/tests.yml`: the suite,
+  and a strict build of the manual) has not run on GitHub from this
+  branch — the same commands pass locally;
+* saving to the real Snap<em>!</em>Cloud: the test uses a stand-in for
+  `cloud.saveProject` and the real loading path;
+* browsers other than Chromium (the suite's only project). The design
+  degrades without WebAssembly stack switching — tested with a switch
+  that forces the fallback, not in such a browser;
+* screen readers were not used by hand; what they are given (roles,
+  names, live regions, focus) is asserted by the tests.
+
+**Open questions for a next round** are collected in the "Known limits"
+of the plans and in `manual/limits.md`; the ones that would change the
+design are types (D7: `+`, `len`, subscripts on values whose type is only
+known at run time) and sharing lists between Python and Snap<em>!</em>
+instead of copying them.

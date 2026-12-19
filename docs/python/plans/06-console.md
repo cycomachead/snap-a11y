@@ -1,6 +1,6 @@
 # Plan 06 — The interactive console
 
-*Status: planned.* Requirements touched: R6 (an interactive Python mode),
+*Status: done.* Requirements touched: R6 (an interactive Python mode),
 R3 (accessible), R8 (Python behaves like Python).
 
 ## Goal
@@ -57,3 +57,58 @@ place.
 ## Out of scope
 
 Tab completion, `help()` paging, a debugger.
+
+## Outcome
+
+Done as planned.
+
+* **The console is the pane's, the Python is the language's.** `pane.js`
+  knows prompts, echo, history, questions (`ask` / `answer` /
+  `cancelQuestions`); `project.js` hands what was entered to the current
+  language's `evaluate(source, ide, echo)` and puts an unfinished
+  statement back into the input line; everything Python-specific is in
+  `runtime.evaluate` and `_snaprt.console_check / console_run`. Another
+  language gets a console by implementing `evaluate`.
+* **"Complete?" is decided by `codeop`**, as in Python's own REPL: a
+  compound statement wants its empty line, an open bracket continues.
+  Several statements at once (pasted) are run as a script.
+* **A console entry is a small run of its own**: a green thread like any
+  script, so `wait`, animation and Stop work; it ends without the
+  "Finished" ceremony. It runs in the namespace of the last program (made
+  on first use), on the sprite whose document is showing.
+* **The project's global variables are primed into the namespace** before
+  an entry runs (and synced back after it), so the console is useful
+  before anything was run.
+* **`input()`**: the question is printed by Python (so the log announces
+  it), the prompt turns into `?`, the input line is named "Answer for the
+  program". Focus goes to it only if the user is working in the pane.
+  Answers are not Python and stay out of the history. Stop withdraws the
+  question.
+* **Found on the way: a stopped script lost its `finally`** when the stop
+  came right after it had suspended - the interrupt that ends its time
+  slice arrived a second time during the clean-up, and the thread was
+  parked as "does not want to stop". A stopped thread now has a quarter
+  of a second to clean up before that (`_snaprt._stopped`).
+* A stopped program no longer listens: its handlers are forgotten
+  (`forget_handlers`), so a later console entry does not put the pane into
+  "waiting for events".
+
+### Checks
+
+* `tests/specs/96-python-console.spec.js`, 18 tests: values and their
+  repr, `_`, continuation and the empty line, Shift+Enter, errors as the
+  REPL shows them (and none of them a marker in a document), history,
+  Ctrl+L, the receiver follows the tab, global variables before any run
+  and back, the namespace of a finished program, the console while a
+  program listens, `wait` and Stop, `input()` in a program / at the
+  prompt / withdrawn by Stop / without stealing focus from Snap!, the
+  blocking fallback (the browser's own dialog), axe and an ARIA snapshot
+  with output, an error and a question showing. Run twice in a row: 36 of
+  36.
+* Specs 90, 91, 94 unchanged and passing.
+
+### Known limits
+
+* No completion, no `help()` paging.
+* While an entry runs, Snap!'s hat blocks are muted like during a program
+  (D10).

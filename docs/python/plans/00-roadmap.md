@@ -100,7 +100,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 3 | `03-blocks-to-python.md` | block map + generator, live Python view of the current sprite, block ⇄ text highlighting | done |
 | 4 | `04-runtime.md` | Pyodide runtime, scheduler (run / stop / yield), console output, `snap` API bridge, events, real tracebacks | done |
 | 5 | `05-python-to-blocks.md` | parser (CPython `ast`), bidirectional sync, custom blocks from `def`, "Python code" blocks for everything else | done |
-| 6 | `06-console.md` | interactive console (REPL), `input()` | planned |
+| 6 | `06-console.md` | interactive console (REPL), `input()` | done |
 | 7 | `07-turtle.md` | `turtle` module drawing on the Snap<em>!</em> stage | planned |
 | 8 | `08-files.md` | open / export `.py`, multi-file projects | planned |
 | 9 | `09-project.md` | saving with the project (cloud-compatible), view modes incl. Python only, green flag / stop integration | planned |

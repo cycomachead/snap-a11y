@@ -114,6 +114,20 @@
   helpers/python-cases.js now run in both directions
 * sw.js: precache list extended, cache version 12.3.6-a11y.4
 
+### 2026-12-19 — Snap! + Python side by side, step 6: the console
+* the line at the bottom of the pane is a Python prompt: Enter runs what
+  was typed with CPython, in the namespace of the program and on the
+  sprite whose document is showing; the value of an expression is shown,
+  an unfinished statement is continued (codeop decides, as in Python's
+  REPL), errors are tracebacks
+* input() asks in the console (the browser's own dialog where Python
+  cannot be suspended); Stop withdraws the question
+* codepane: pane.ask / answer / cancelQuestions / echo / setPrompt, the
+  language interface's evaluate(source, ide, echo)
+* a stopped script gets a moment for its "finally" before it is parked;
+  a stopped program's event handlers are forgotten
+* tests: tests/specs/96-python-console.spec.js
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

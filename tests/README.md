@@ -66,6 +66,7 @@ npm run report                    # open the HTML report
 | `specs/93-python-generate.spec.js` | passing | blocks → Python: the block map, ≈ 120 block / text cases (`helpers/python-cases.js`, also run backwards by `95`), the whole palette and the fixtures compile as Python, live view, block ⇄ text highlighting |
 | `specs/94-python-runtime.spec.js` | passing | running Python in the browser: loading, output, the standard library, CPython tracebacks and markers, scheduling (frame sync, slices, warp, stop), the stage API through the bridge, events, the fallback without JSPI |
 | `specs/95-python-parse.spec.js` | passing | Python → blocks and the two directions together: the case tables backwards, Python as people write it, code without blocks kept in "python" blocks, `def` as custom blocks, the palette and the fixtures round-trip, the blocks run in Snap!'s engine, live two-way editing |
+| `specs/96-python-console.spec.js` | passing | the interactive console: values, continuation lines, errors, history, the program's namespace, the receiver, Stop, `input()` (also without stack switching), axe |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

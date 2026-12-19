@@ -345,6 +345,8 @@
                 ['Ctrl+Enter', tr('run the program (in the editor)')],
                 ['Ctrl+.', tr('stop')],
                 [tr('Left / Right'), tr('move within the toolbar and the tabs')],
+                [tr('Down'), tr('on a menu button: open its menu')],
+                ['Ctrl+L', tr('in the console: clear the log')],
                 [tr('Arrow keys'), tr('on a separator: resize')],
                 [tr('Home / End'), tr('on a separator: largest / smallest')],
                 ['Enter', tr('in the console: run the input')],

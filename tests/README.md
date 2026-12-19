@@ -60,6 +60,8 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/88-python-docs.spec.js` | passing | the documentation in `docs/python`: chapters, links and pictures exist, every picture is described and made by the screenshot script, the table of blocks is up to date, plans have outcomes, named files exist |
+| `specs/89-codepane-languages.spec.js` | passing | the pane is language-neutral: the registry, the Language menu, Snap<em>!</em>'s Lisp notation as a second language (both ways, console), a generate-only language |
 | `specs/90-python-pane.spec.js` | passing | the Python code pane (`libraries/codepane`, `libraries/python`): the three ways in, `snap.html` untouched, docking geometry, document tabs |
 | `specs/91-python-a11y.spec.js` | passing | accessibility of the pane: axe in both themes, roles and names, toolbar / tabs / separators / F6 with the keyboard, coexistence with Snap!'s own a11y layer |
 | `specs/92-python-editor.spec.js` | passing | the Monaco editor in the pane: name / description, typing, undo, Tab / Escape contract, markers, themes, axe, fallback to the text area |

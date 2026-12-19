@@ -1,0 +1,60 @@
+---
+title: "What does not work (yet)"
+short_title: Limits
+---
+
+This is a prototype. What it cannot do is listed here rather than left to
+be found.
+
+## Blocks and code
+
+* **Types.** Blocks choose where Python decides at run time: `xs + [x]`
+  is Snap<em>!</em>'s *+* (which adds lists item by item), `len(word)` on
+  a text needs `len(str(word))` to become *length of text*. Run with
+  **Run**, the text is always right; it is the blocks that can differ.
+* **A few blocks share a spelling.** An empty slot is written as the value
+  it stands for (`move(0)`); `True` is both the block and a slot's own
+  value. Such blocks come back as the equivalent block the text names.
+* **Inside a function whose blocks were edited**, your own layout is not
+  kept: the function is written in the generator's words (comments stay
+  with their statements).
+* **A custom block that changes from command to reporter** takes the
+  scripts of the document being edited along; uses in *other* sprites
+  keep their old shape until their text is read again.
+* **A deleted function** leaves its calls in other documents as blocks
+  without a definition.
+* A block editor that is open while the text changes its block shows the
+  old state. Undo in the scripting area does not know about text edits
+  (the editor has its own undo).
+
+## Running
+
+* Python and the blocks do not share lists: a list is copied when it
+  crosses from one side to the other. (Code in a *python* block that
+  changes a Snap<em>!</em> list in place changes the Snap<em>!</em>
+  list.)
+* A Python function that Snap<em>!</em> calls as a ring runs to its end;
+  it cannot `wait`.
+* Browsers without WebAssembly stack switching (JSPI) run a Python
+  program without concurrency and without animation; `input()` then uses
+  the browser's own dialog.
+* Threads (`threading`), sockets and anything else a web page may not do
+  are not available. Packages beyond the standard library are not
+  installed.
+
+## Turtle
+
+* The turtle looks like Snap<em>!</em>'s arrow; there are no custom
+  shapes. `clear()` wipes the whole stage. No `undo()`.
+
+## Files and projects
+
+* No folders, packages or binary files.
+* A sprite that is renamed while the pane is closed loses its typed text
+  (not its blocks).
+* Saving to the Snap<em>!</em>Cloud needs nothing new on the server; it
+  was tested against a stand-in, not against the real service.
+
+## The console
+
+* No completion, no `help()` paging.

@@ -172,6 +172,23 @@
   not only by their palette category
 * tests: tests/specs/99-python-project.spec.js
 
+### 2026-12-19 — Snap! + Python side by side, step 10: manual, API, a second language
+* docs/python/manual: the chapter "Python in Snap!" as a MyST project
+  (the format of the Snap! Manual) - eight pages; its pictures are made
+  by tests/tools/docs-screenshots.js, its table of all blocks as Python
+  by tests/tools/docs-reference.js (npm run docs:screenshots /
+  docs:reference in tests/)
+* docs/python/EXTENSION-API.md: what the plug-in uses of Snap!'s
+  extension interface, where it wraps methods instead and which API would
+  replace each wrapper, the CodePane API, bringing another language
+* new libraries/codepane/lisp.js: Snap!'s own Lisp notation as a second
+  language of the pane (an example, not loaded by default); with more
+  than one language the toolbar has a Language menu
+* tests: tests/specs/88-python-docs.spec.js (the documentation is checked
+  like code) and 89-codepane-languages.spec.js
+* CI: a job that builds the manual with mystmd
+* sw.js: cache version 12.3.6-a11y.6
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

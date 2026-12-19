@@ -1,0 +1,214 @@
+// Makes the pictures of the manual (docs/python/manual/images) by driving
+// the real page - so they show what the code does today.
+//
+//   npm run docs:screenshots
+
+const path = require('path');
+const { test } = require('@playwright/test');
+const {
+    loadPython, loadRuntime, ideEval, setBrightTheme
+} = require('../helpers/python');
+
+const IMAGES = path.join(__dirname, '..', '..', 'docs', 'python', 'manual',
+    'images');
+const shot = (page, name) => page.screenshot({
+    path: path.join(IMAGES, name + '.png')
+});
+
+// put text into the sprite's document and let it become blocks
+async function type(page, text, id) {
+    await page.evaluate(([source, docId]) => {
+        const ide = window.SnapPython.ide,
+            doc = docId || 'sprite:' + ide.currentSprite.name;
+        return window.CodePane.project.openInto(doc, source);
+    }, [text, id || null]);
+}
+
+async function run(page) {
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Run' }).click();
+    await page.waitForFunction(() => {
+        const runtime = window.SnapPython.runtime;
+        return ['idle', 'listening'].includes(runtime.state) &&
+            !window.SnapPython.scheduler.threads.size &&
+            window.CodePane.pane.status.textContent !== 'Running…';
+    }, null, { timeout: 60000 });
+}
+
+test.beforeEach(async ({ page }) => {
+    await loadPython(page);
+    await loadRuntime(page);
+});
+
+test('overview', async ({ page }) => {
+    await type(page, [
+        '@when_flag_clicked',
+        'def square():',
+        '    clear()',
+        '    set_pen_color(rgb(220, 20, 60))',
+        '    set_pen_size(3)',
+        '    pen_down()',
+        '    for _ in range(4):',
+        '        move(100)',
+        '        turn_right(90)',
+        '',
+        '',
+        '@when_key_pressed("space")',
+        'def jump():',
+        '    change_y(40)',
+        '    wait(0.2)',
+        '    change_y(-40)',
+        ''
+    ].join('\n'));
+    await ideEval(page, ide => {
+        ide.currentSprite.gotoXY(-50, 50);
+    });
+    await run(page);
+    await page.locator('#codepane .cp-editor-host').click({ position: { x: 200, y: 150 } });
+    await page.waitForTimeout(400);
+    await shot(page, 'overview');
+});
+
+test('python blocks', async ({ page }) => {
+    await type(page, [
+        'import random',
+        '',
+        'class Dice:',
+        '    def __init__(self, sides=6):',
+        '        self.sides = sides',
+        '',
+        '    def roll(self):',
+        '        return random.randint(1, self.sides)',
+        '',
+        'dice = Dice()',
+        'total = 0',
+        'for _ in range(3):',
+        '    total += dice.roll()',
+        'say(f"You rolled {total}")',
+        ''
+    ].join('\n'));
+    await page.waitForTimeout(400);
+    await shot(page, 'python-blocks');
+});
+
+test('console', async ({ page }) => {
+    await type(page, [
+        'def area(width, height):',
+        '    return width * height',
+        '',
+        'name = input("What is your name? ")',
+        'print("Hello,", name)',
+        ''
+    ].join('\n'));
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Run' }).click();
+    await page.waitForFunction(() => window.CodePane.pane.questions.length > 0);
+    await page.keyboard.type('Ada');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() =>
+        window.SnapPython.runtime.state === 'idle');
+    const enter = async text => {
+        await page.getByRole('textbox', { name: 'Console input' }).click();
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() =>
+            window.SnapPython.runtime.state === 'idle' &&
+                !window.SnapPython.scheduler.threads.size);
+    };
+    await enter('2 + 2');
+    await enter('area(3, 4)');
+    await enter('name.upper()');
+    await enter('[n * n for n in range(6)]');
+    await page.evaluate(() => window.CodePane.pane.setConsoleShare(0.45));
+    await page.waitForTimeout(300);
+    await shot(page, 'console');
+});
+
+test('error', async ({ page }) => {
+    await type(page, [
+        'def average(numbers):',
+        '    return sum(numbers) / len(numbers)',
+        '',
+        'scores = []',
+        'print("average:", average(scores))',
+        ''
+    ].join('\n'));
+    await run(page);
+    await page.evaluate(() => window.CodePane.pane.setConsoleShare(0.4));
+    await page.waitForTimeout(400);
+    await shot(page, 'error');
+});
+
+test('turtle', async ({ page }) => {
+    await type(page, [
+        'import turtle',
+        '',
+        'screen = turtle.Screen()',
+        'screen.bgcolor("midnightblue")',
+        '',
+        't = turtle.Turtle()',
+        't.speed(0)',
+        't.pensize(2)',
+        '',
+        'colors = ["gold", "orange", "tomato",',
+        '          "orchid", "deepskyblue", "limegreen"]',
+        'for i in range(12):',
+        '    t.color("white", colors[i % 6])',
+        '    t.begin_fill()',
+        '    t.circle(90, 60)',
+        '    t.left(120)',
+        '    t.circle(90, 60)',
+        '    t.left(120)',
+        '    t.end_fill()',
+        '    t.left(30)',
+        't.hideturtle()',
+        ''
+    ].join('\n'));
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Code only' }).click();
+    await run(page);
+    await page.waitForTimeout(400);
+    await shot(page, 'turtle');
+    await ideEval(page, ide => ide.stage.setColor(new Color(255, 255, 255)));
+});
+
+test('files', async ({ page }) => {
+    await type(page, [
+        'import helpers',
+        '',
+        'with open("words.txt") as file:',
+        '    words = file.read().split()',
+        'say(helpers.longest(words))',
+        ''
+    ].join('\n'));
+    await page.evaluate(() => {
+        const project = window.CodePane.project;
+        project.addFile('helpers.py',
+            'def longest(words):\n    return max(words, key=len)\n',
+            { activate: false });
+        project.addFile('words.txt', 'kiwi banana fig\n', { activate: false });
+    });
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'File' }).click();
+    await page.waitForTimeout(300);
+    await shot(page, 'files');
+});
+
+test('bright theme, docked below', async ({ page }) => {
+    await setBrightTheme(page, true);
+    await type(page, [
+        '@when_flag_clicked',
+        'def on_flag():',
+        '    for size in range(10, 110, 10):',
+        '        move(size)',
+        '        turn_right(90)',
+        ''
+    ].join('\n'));
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Dock below' }).click();
+    await page.waitForTimeout(600);
+    await shot(page, 'bright');
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Dock below' }).click();
+    await setBrightTheme(page, false);
+});

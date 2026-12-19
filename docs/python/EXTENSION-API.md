@@ -1,0 +1,190 @@
+# The extension interface: what was used, what was missing, what is new
+
+The Python pane is a Snap<em>!</em> extension. This document is for people
+who maintain Snap<em>!</em>'s extension interface (`docs/Extensions.md`) or
+want to build something similar: it lists
+
+1. how the plug-in uses the extension interface that exists,
+2. where it had to reach past it — each a candidate for a new official
+   API,
+3. the API this work adds (`CodePane`), and
+4. what it takes to bring another language.
+
+Everything below is exercised by the test suite; file and function names
+are given so the claims can be checked.
+
+## 1. What comes from Snap!'s extension interface
+
+| Mechanism | Used for | Where |
+| --- | --- | --- |
+| A library file listed in `libraries/LIBRARIES.json` | *Libraries… → Python (side by side)* | `libraries/python.xml` |
+| The autoload variable: a hidden global variable `__module__<name>__` whose value is a script URL; `IDE_Morph.prototype.autoLoadExtensions` loads it after every project or library load | loading the plug-in with the library, and again with every project that was saved with it | `__module__python__` → `libraries/python/init.js` (allowed because `libraries/` is on `SnapExtensions.urls`) |
+| `SnapExtensions.scripts` | telling Snap<em>!</em> the module is in, so it is not fetched twice (`python.html` loads it with a script tag) | `init.js` |
+| `SnapExtensions.primitives` | `py_exec(code)`, `py_eval(code)`, `py_print(values)` behind the blocks of the *Python* palette. They wait for Python frame by frame with the usual idiom (`proc.context.accumulator`, `pushContext('doYield')`) | `library.js` |
+| A custom palette category in a library (`<palette>`) | the *Python* category | `python.xml` |
+| `SnapExtensions.buttons.palette` | the *Python code pane* button in that category | `library.js` |
+| Hidden global variables | the project's own state, as JSON: `__python__` | `codepane/project.js` (`project.store`) |
+| The *extension* blocks themselves | **every extension primitive is callable from Python**: `extension("txt_to_utf8(txt)", "AB")` is the block *extension [txt_to_utf8(txt)] (AB)* | `blockmap.js` (`doApplyExtension` / `reportApplyExtension`) |
+
+So a Snap<em>!</em> extension that adds primitives is usable from Python
+without doing anything, and a library of custom blocks shows up as Python
+functions (`def`s in the *Global* document) by itself.
+
+## 2. Where the interface was not enough
+
+Nothing in `src/` was changed. Where the plug-in needed more than the
+extension interface offers, it wraps a method of a prototype at load time
+— always calling the original, always guarded so that Snap<em>!</em>
+without the pane behaves exactly as before (`tests/specs/90-python-pane`
+asserts that `snap.html` loads none of it). Each row is a place where an
+official hook would be better than a wrapper.
+
+| Need | What the plug-in does today | An API that would replace it |
+| --- | --- | --- |
+| Screen space next to the canvas for an HTML panel | wraps `WorldMorph.prototype.fillPage` (`codepane/dock.js`) | `world.setInsets({right, bottom})`, or a "docked panel" registry |
+| Keys typed in an HTML panel must not be taken by the morph that has the accessibility focus | wraps `handleA11yKeydown`, releases the world's focus on `focusin` (`dock.js`) | a notion of "foreign focus" in `src/accessibility.js` |
+| "The user changed the project" | wraps `IDE_Morph.prototype.recordUnsavedChanges` (`project.js`) | `ide.onEdit(callback)` |
+| "Another sprite is being edited" | wraps `IDE_Morph.prototype.selectSprite` | an event |
+| "Another project was opened" | compares the identity of `ide.globalVariables`; `autoLoadExtensions` | `SnapExtensions.onProjectOpened` |
+| A file of a kind Snap<em>!</em> does not know was dropped | wraps `IDE_Morph.prototype.droppedText` | `SnapExtensions.fileHandlers` keyed by extension |
+| An entry in the settings menu | wraps `IDE_Morph.prototype.projectSettingsMenu` (`python.js`) | `SnapExtensions.menus` covers slot menus only; a hook for IDE menus |
+| The green flag and the stop sign | wraps `IDE_Morph.prototype.runScripts` and `stopAllScripts` (`python.js`, `bridge.js`) | `ide.onGreenFlag(handler)` where a handler may take the event over; `ide.onStop` |
+| Hearing Snap<em>!</em>'s events (keys, clicks, messages, clones) and keeping hat blocks quiet while another engine runs | wraps `allHatBlocksFor`, `allHatBlocksForKey`, `allHatBlocksForInteraction`, `allGenericHatBlocks`, `receiveUserInteraction`, `StageMorph.prototype.fireKeyEvent`, `SpriteMorph.prototype.clonify`; uses `stage.messageCallbacks['']` (`bridge.js`) | an event tap: `stage.addEventListener(kind, callback)` and a way to suspend hat blocks |
+| Calling any primitive from outside a script | a stand-in `Process` for synchronous primitives, a real process for the rest (`bridge.call`, `bridge.viaProcess`) | `sprite.callBlock(selector, args)` returning a value or a promise |
+| Building blocks from text | `SnapSerializer.loadScript` with `serializer.scene` pointed at the live stage (`apply.js`) | `sprite.scriptFromXML(xml)` |
+| Changing a custom block's definition and having every instance follow | sets `spec`, `declarations`, `type`, `body` on the definition and calls `refresh()` on each instance, as `BlockEditorMorph.updateDefinition` does (`apply.js`) | `ide.updateBlockDefinition(definition, changes)` |
+| Knowing which block has the keyboard focus or the mouse | wraps `IDE_Morph.prototype.scriptsSetCurrent`, `ScriptFocusMorph.prototype.fixLayout`; adds `BlockMorph.prototype.mouseEnter / mouseLeave` (`highlight.js`) | a "current block changed" event |
+| Outlining a block without starting it | a `BlockHighlightMorph` of its own, marked so that it never replaces the glow of a running script (`highlight.js`) | `block.outline(color)` |
+| A view without the blocks | `IDE_Morph.prototype.toggleAppMode` | (fine as it is) |
+
+## 3. What is new: `CodePane`
+
+`libraries/codepane/` is language-neutral. It knows nothing about Python;
+`libraries/python/` is one client of it, `libraries/codepane/lisp.js`
+another. The files, in load order:
+
+`dock.js` — `CodePane.dock`
+: Puts an HTML panel next to (or below) the Morphic canvas and keeps the
+  two apart: `open(panel, {world, side, size})`, `close()`, `resize()`,
+  `setSide('right' | 'bottom')`, `maximize(bool)`, a keyboard-operable
+  splitter.
+
+`languages.js` — `CodePane.languages`
+: The registry: `register(language)`, `get(id)`, `list()`, `current()`,
+  `setCurrent(id)`, `forFileName(name)`, `supports(feature)`,
+  `onChange(callback)`.
+
+`editor.js`, `monaco.js` — `CodePane.editor`
+: An editor is anything with `getValue`, `setValue`, `onChange`,
+  `onCursor`, `getCursor`, `setCursor`, `focus`, `hasFocus`, `setLabel`,
+  `setLanguage`, `setReadOnly`, `setTheme`, `setMarkers`, `highlight`,
+  `layout`, `dispose`. Two exist: Monaco (loaded lazily from a pinned
+  URL) and a plain text area; `CodePane.editor.register` takes more.
+
+`pane.js` — `CodePane.pane`
+: The panel itself: toolbar (`addButton`, `addMenu`, `setButtonEnabled /
+  Visible / Pressed / Label`), document tabs (`setDocuments`, `activate`,
+  `setText`, `setMarkers`), status line (`setStatus`, `announce`), console
+  (`print`, `println`, `echo`, `clearConsole`, `setPrompt`, `ask`,
+  `answer`, `cancelQuestions`), files (`chooseFiles`, `download`), views
+  (`open`, `close`, `setView('split' | 'code')`, `setSide`). Events with
+  `pane.on(name, callback)`: `open`, `close`, `view`, `side`, `activate`,
+  `edit`, `cursor`, `run`, `stop`, `input`, `drop`, `built`, `runstate`.
+
+`project.js` — `CodePane.project`
+: Keeps the documents and the Snap<em>!</em> project in step: one document
+  per sprite, the stage and the project; files; when to generate and when
+  to parse; what to keep with the project. `project.store` reads and
+  writes the hidden state variable (`get`, `set`); `addFile`,
+  `removeFile`, `openInto`, `saveDocument`; `run`, `stop`,
+  `consoleInput`.
+
+### The language interface
+
+A language is an object. Only `id` and `name` are required; the pane makes
+of a language what it can do.
+
+```js
+CodePane.languages.register({
+    id: 'python',
+    name: 'Python',
+    fileExtensions: ['.py'],
+    editorLanguage: 'python',       // the editor's syntax colouring
+    hasGlobalScope: true,           // false: no document for the project
+    prompt: '>>> ',
+    continuationPrompt: '... ',
+
+    // blocks -> text. target: a sprite, the stage, or null (the project).
+    // options.canonical: ignore whatever was typed (a fingerprint)
+    generate(target, ide, options) {
+        return {text, map: [{from, to, block}], items: [...]};
+    },
+
+    // text -> blocks: a promise for {ok, errors, status, apply(), map}
+    parse(text, target, ide) {},
+
+    // tie text that came back with a project to its blocks again,
+    // changing nothing: a promise for {adopted, total}
+    adopt(text, target, ide) {},
+    isReady() {},                   // can text be read without a wait?
+
+    run(ide) {}, stop(ide) {}, isRunning() {},
+
+    // the console: a promise for {incomplete: true} or {}
+    evaluate(source, ide, echo) {},
+
+    activate(ide) {}                // the pane is shown with this language
+});
+```
+
+| The language has … | … and the pane has |
+| --- | --- |
+| `generate` only | a read-only, live view of the blocks as text |
+| + `parse` | editable documents; blocks follow the text |
+| + `adopt` | typed text kept with the project and recognized again |
+| `run` / `stop` | the Run and Stop buttons, Ctrl+Enter, Ctrl+. |
+| `evaluate` | a working console |
+| a second registered language | a *Language* menu in the toolbar |
+
+## 4. Bringing another language
+
+`libraries/codepane/lisp.js` is the worked example: Snap<em>!</em>'s own
+Lisp notation (`docs/Syntax.md`) as a second language of the pane, in one
+file of about 250 lines — text next to the blocks, typing that becomes
+blocks, a console, Run and Stop — using nothing but the registry.
+`tests/specs/89-codepane-languages.spec.js` runs it next to Python and
+checks that neither touches the other's text.
+
+For a language with a runtime of its own — JavaScript, Lua, Ruby — the
+pieces are the same as Python's, and the Python plug-in shows one way to
+build each:
+
+| Piece | Python's | For another language |
+| --- | --- | --- |
+| The mapping blocks ⇄ text | `blockmap.js` (names of blocks, kinds of slots — reusable), `generate.js`, `parse.js` | the block map can be shared; generator and parser are the language's |
+| A parser | CPython's own `ast`, inside the runtime | whatever the language offers; a syntax tree with source positions is all `parse.js`-like code needs |
+| The runtime | Pyodide (CPython on WebAssembly), fetched lazily from a pinned URL | **JavaScript**: none needed — run generated functions; `async` functions give the suspension points for free. **Lua**: a WebAssembly build (e.g. wasmoon); coroutines map directly onto the scheduler's threads. **Ruby**: ruby.wasm; needs stack switching like Python |
+| Scripts side by side | `scheduler.js`: green threads on JSPI stacks, time slices, one loop round per frame | the scheduler's frame logic is not Python-specific; what differs is how a script is suspended |
+| Calling Snap<em>!</em> | `bridge.js` (`call`, `fire`, value conversion) and a generated function per block (`snap.py`) | `bridge.call(selector, args)` can be called from any language; only value conversion is per language |
+| Code that has no blocks | the blocks of `python.xml` and their primitives | the same pattern: one command and one reporter block holding source text |
+
+What a language does **not** have to care about: the panel, focus and
+keyboard handling, accessibility of the pane, documents and tabs, files,
+the console's mechanics, saving with the project.
+
+## 5. Configuration
+
+`window.SnapPythonConfig`, set before `libraries/python/init.js` loads
+(see `python.html`):
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `view` | `'split'` | `'split'`, `'code'`, or `'none'` (load, but stay closed) |
+| `editor` | `'monaco'` | or `'textarea'` |
+| `pyodideURL`, `monacoURL` | pinned jsDelivr URLs | where the two components come from (an offline deployment points them at local copies) |
+| `preload` | `true` | fetch Python in the background when the pane opens |
+| `flag` | `'auto'` | what the green flag runs: `'python'`, `'blocks'`, or by view |
+| `forceBlocking` | `false` | never suspend Python (as in a browser without JSPI) |
+
+`python.html` reads only `view` and `editor` from its URL — enumerated
+values, never anything that decides where code is loaded from.

@@ -1,6 +1,6 @@
 # Plan 10 — The manual, the extension API, and a second language
 
-*Status: planned.* Requirements touched: R14 (documentation and
+*Status: done.* Requirements touched: R14 (documentation and
 screenshots that can go into the Snap! Manual), R10 (new APIs for
 extensions), R11 (further languages), R9.
 
@@ -30,9 +30,9 @@ by a script, the second language exists and is tested.
    * *Limits* — collected from the plans' outcomes.
    The chapters are self-contained Markdown with relative images, so the
    folder can be dropped into the manual's tree.
-2. **Screenshots by script** — `tests/tools/python-screenshots.js`
+2. **Screenshots by script** — `tests/tools/docs-screenshots.js`
    (`npm run docs:screenshots`): drives the real page with Playwright and
-   writes the manual's pictures; `tests/tools/python-reference.js`
+   writes the manual's pictures; `tests/tools/docs-reference.js`
    (`npm run docs:reference`) writes the function table.
 3. **`docs/python/EXTENSION-API.md`** — how the plug-in uses Snap!'s
    extension interface (library file, autoload variable, primitives,
@@ -60,3 +60,55 @@ by a script, the second language exists and is tested.
 ## Out of scope
 
 Translations of the manual, a tutorial sequence for a course.
+
+## Outcome
+
+Done as planned.
+
+* **The manual** is `docs/python/manual/`: `myst.yml` and eight chapters —
+  overview, blocks and code, running, turtle graphics, files and projects,
+  keyboard and screen readers, the block-by-block reference, limits.
+  `mystmd` 1.15.0 builds it (`npx mystmd build --html`: 8 pages, no
+  warnings); a CI job does the same with `--strict`. The pages refer only
+  to each other and to `images/`, so the folder can go into the tree of
+  the Snap<em>!</em> Manual as it is.
+* **Nothing in the manual is hand-made that a script can make.** The seven
+  pictures come from `tests/tools/docs-screenshots.js`, which drives the
+  real page (Monaco, Pyodide, the stage); the table of all blocks as
+  Python comes from the block map the translation uses
+  (`tests/helpers/python-reference.js`). Every figure has a description
+  for people who cannot see it.
+* **The documentation is tested** (`tests/specs/88-python-docs.spec.js`):
+  chapters listed and present, links and pictures resolve, no picture
+  without description or without use, the pictures are exactly the ones
+  the script makes, the reference equals what the block map generates
+  today, every step of the roadmap is done and has an outcome, the files
+  and specs that the documents name exist. Writing that test found two
+  wrong file names in this very plan.
+* **`EXTENSION-API.md`** lists what the plug-in takes from Snap<em>!</em>'s
+  extension interface, the fifteen places where it wraps a method instead
+  (each with the API that would replace the wrapper), the `CodePane` API,
+  and what another language needs. One thing turned up while writing it:
+  every extension primitive of Snap<em>!</em> is callable from Python
+  (`extension("txt_to_utf8(txt)", "AB")`), because the *extension* blocks
+  are blocks like any other.
+* **The second language** is `libraries/codepane/lisp.js`: Snap<em>!</em>'s
+  own Lisp notation, both ways, with a console — about 250 lines against
+  the registry. It needed two small things from the pane that Python had
+  not needed: a *Language* menu (shown when there is a choice) and the
+  rule that only a language that can take its text back (`adopt`) has its
+  text kept with the project.
+
+### Checks
+
+* `tests/specs/88-python-docs.spec.js`, 7 tests; `89-codepane-languages`,
+  6 tests.
+* The manual built locally with `mystmd` 1.15.0: 8 pages, no warnings.
+* The whole suite, see the roadmap.
+
+### Known limits
+
+* The CI workflow (tests and manual) is written but has not run on GitHub
+  from this branch.
+* The manual is in English only; Snap<em>!</em>'s translation tables do
+  not cover the pane's own strings yet (they all go through `localize`).

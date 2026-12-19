@@ -5,10 +5,10 @@ editable views of the same thing, and runs the Python in the browser.
 
 | If you want to… | Read |
 |---|---|
-| use it | the manual pages in `manual/` (MyST / Jupyter Book 2; written in step 10) |
+| use it | the manual: [`manual/index.md`](manual/index.md) and the chapters next to it — a MyST project (the format of the Snap<em>!</em> Manual, Jupyter Book 2); `npx mystmd build --html` in `manual/` builds it |
 | know what is planned and what is done | [`plans/00-roadmap.md`](plans/00-roadmap.md) and the per-step plans next to it |
 | know why it is built this way | [`DECISIONS.md`](DECISIONS.md) |
-| build on it (another language, another pane) | `EXTENSION-API.md` (written in step 10) |
+| build on it (another language, another pane) | [`EXTENSION-API.md`](EXTENSION-API.md), and the example `libraries/codepane/lisp.js` |
 | run the tests | [`../../tests/README.md`](../../tests/README.md) |
 
 Source layout:
@@ -18,5 +18,16 @@ libraries/python.xml        the library: Python blocks + the autoload variable
 libraries/python/           the Python plug-in (generator, parser, runtime, py/)
 libraries/codepane/         the language-neutral pane, dock and registry
 python.html                 launcher page (Snap! with the pane open)
-tests/specs/9x-python-*     the test suite for all of the above
+tests/specs/88 … 99         the test suite for all of the above
+tests/tools/                what makes the manual's pictures and its table of blocks
+```
+
+The pictures of the manual are made by a script, and so is its table of
+blocks; `tests/specs/88-python-docs.spec.js` fails when either is out of
+date:
+
+```
+cd tests
+npm run docs:screenshots    # docs/python/manual/images/*.png
+npm run docs:reference      # docs/python/manual/reference.md
 ```

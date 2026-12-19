@@ -1,6 +1,6 @@
 # Runs the Playwright suite in tests/ (accessibility of Snap! and of the
 # Python code pane, including the axe-core scans) on every push and pull
-# request. See tests/README.md.
+# request, and builds the manual of the Python pane. See tests/README.md.
 name: tests
 
 on:
@@ -66,4 +66,29 @@ jobs:
         with:
           name: playwright-report
           path: tests/playwright-report/
+          retention-days: 14
+
+  # the manual of the Python pane is a MyST project (docs/python/manual):
+  # build it, so that a broken reference or directive fails here
+  manual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: docs/python/manual
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the manual
+        run: npx --yes mystmd@1.15.0 build --html --strict
+
+      - name: Upload the manual
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-manual
+          path: docs/python/manual/_build/html/
           retention-days: 14

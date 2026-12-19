@@ -52,7 +52,7 @@
 */
 
 /*global SnapPython, SpriteMorph, SyntaxElementMorph, BlockMorph,
-CustomBlockDefinition*/
+CustomBlockDefinition, InputSlotMorph*/
 
 /*jshint esversion: 11*/
 
@@ -493,27 +493,80 @@ CustomBlockDefinition*/
     };
 
     map.optionsOf = function (slot) {
-        // answer the names a slot's static menu offers as *options* (i.e.
-        // translatable selectors like "mouse-pointer", as opposed to plain
-        // values like 90), or null if the menu is computed at run time
+        // answer the names a slot's menu offers as *options* - selectors
+        // like "mouse-pointer" that Snap! keeps apart from typed text and
+        // translates - as opposed to plain values like 90 or the name of a
+        // sprite. For a computed menu these are its fixed entries (Snap!'s
+        // menu functions report them when asked "for searching").
         var menu = slot && slot.menu,
-            names = [];
+            key = typeof menu === 'string' ? menu : slot && slot.spec,
+            names,
+            collect;
         if (!menu) {return []; }
-        if (typeof menu === 'string') {return null; }
-        Object.keys(menu).forEach(key => {
-            var value = menu[key];
+        if (this.optionsCache.has(key)) {
+            return this.optionsCache.get(key);
+        }
+        names = [];
+        collect = dict => Object.keys(dict || {}).forEach(entry => {
+            var value = dict[entry];
             if (value instanceof Array) {
-                names.push(value[0]);
-            } else if (value && typeof value === 'object') {
-                // a submenu
-                Object.keys(value).forEach(sub => {
-                    if (value[sub] instanceof Array) {
-                        names.push(value[sub][0]);
-                    }
-                });
+                if (typeof value[0] === 'string') {names.push(value[0]); }
+            } else if (value && typeof value === 'object' &&
+                    value.constructor === Object) {
+                collect(value); // a submenu
             }
         });
+        if (typeof menu === 'string') {
+            this.menuDictionaries(menu).forEach(collect);
+            if (!SnapPython.ide) {
+                return names; // not the whole story yet: do not cache
+            }
+        } else {
+            collect(menu);
+        }
+        names = Array.from(new Set(names));
+        this.optionsCache.set(key, names);
         return names;
+    };
+
+    map.menuDictionaries = function (menuName) {
+        // ask one of Snap!'s computed slot menus for its entries, as it
+        // would show them for a sprite and for the stage. The menu
+        // functions expect to be called on a slot inside a block; a
+        // stand-in of each is all they need.
+        var ide = SnapPython.ide,
+            fn = InputSlotMorph.prototype[menuName],
+            results = [],
+            ask = (target, searching) => {
+                var slot = Object.create(InputSlotMorph.prototype),
+                    block = {
+                        selector: '',
+                        scriptTarget: () => target,
+                        inputs: () => [slot, slot, slot, slot],
+                        parentThatIsA: () => null
+                    };
+                slot.parentThatIsA = () => block;
+                slot.evaluate = () => '';
+                try {
+                    results.push(fn.call(slot, searching));
+                } catch (err) {
+                    return; // this menu needs more than a stand-in
+                }
+            };
+        if (typeof fn !== 'function') {return results; }
+        ask(null, true); // "for searching": the fixed entries, if any
+        if (ide) {
+            ask(ide.currentSprite, false);
+            ask(ide.stage, false);
+        }
+        return results;
+    };
+    map.optionsCache = new Map();
+
+    map.isOption = function (slot, value) {
+        // is the text one of the options the slot's menu offers?
+        return typeof value === 'string' && !!slot && !!slot.menu &&
+            this.optionsOf(slot).indexOf(value) > -1;
     };
 
     // Python names of primitives /////////////////////////////////////////
@@ -567,6 +620,10 @@ CustomBlockDefinition*/
             if (info.type === 'hat' || info.type === 'ring' ||
                     this.legacy.has(selector)) {
                 return;
+            }
+            if (this.special.has(selector) && !Object.prototype
+                    .hasOwnProperty.call(this.names, selector)) {
+                return; // only ever written as Python syntax
             }
             name = this.pyName(selector);
             arity = this.arity(selector);

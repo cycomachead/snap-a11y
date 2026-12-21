@@ -43,7 +43,7 @@
 */
 
 /*global CodePane, SnapPython, IDE_Morph, SymbolMorph, MorphicPreferences,
-localize*/
+localize, nop*/
 
 /*jshint esversion: 11*/
 
@@ -138,6 +138,10 @@ localize*/
         var result = originalAutoLoad.call(this, optionalScene);
         if (SnapPython.ide !== this || optionalScene) {
             return result;
+        }
+        if (SnapPython.library) {
+            // (a project saved by the first version of the extension)
+            SnapPython.library.modernize(this).catch(nop);
         }
         if (SnapPython.isMarked(this)) {
             SnapPython.projectOpened();

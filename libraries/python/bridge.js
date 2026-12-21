@@ -48,6 +48,13 @@
                 and clone events start the matching Python handlers, and
                 Snap!'s own hat blocks keep quiet so nothing happens twice.
 
+    variables   Python's and Snap!'s are two sets, and nothing here keeps
+                them equal (docs/python/DECISIONS.md, D15). What crosses,
+                crosses because the program says so: snap_variables[...]
+                in Python reads and writes Snap!'s variables; a watcher
+                that Python asks for (show_variable) shows a Python
+                variable on the stage.
+
     prerequisites:
     --------------
     needs scheduler.js, blockmap.js, threads.js, objects.js, lists.js
@@ -55,7 +62,7 @@
 */
 
 /*global SnapPython, Process, Context, SpriteMorph, StageMorph, IDE_Morph,
-List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
+List, Color, VariableFrame, MultiArgMorph, WatcherMorph, isSnapObject, isNil*/
 
 /*jshint esversion: 11*/
 
@@ -152,16 +159,20 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
             myself = this;
         function ring() {
             var args = Array.prototype.slice.call(arguments),
+                asWritten,
                 result;
             if (args.length && args[args.length - 1] instanceof Process) {
                 args.pop();
             }
+            // (called by a script of Snap!'s, not from within Python: what
+            // was typed into a slot is a number if it reads like one)
+            asWritten = !scheduler.current;
             scheduler.override.push(isSnapObject(this) ? this :
                 scheduler.receiver());
             try {
                 result = scheduler.python.call_sync(
                     fn,
-                    ...args.map(each => myself.toPython(each))
+                    ...args.map(each => myself.toPython(each, asWritten))
                 );
             } finally {
                 scheduler.override.pop();
@@ -190,27 +201,39 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
         return true;
     };
 
-    bridge.toArray = function (list) {
-        return list.itemsArray().map(item =>
-            (item instanceof List ? this.toArray(item) :
-                    (isNil(item) ? '' : item)));
+    bridge.asWritten = function (value) {
+        // Snap! does not tell the text 3 from the number 3 - whatever is
+        // typed into a slot is a text. Python does. Where values are
+        // handed to Python code by a block, a text that reads as a number
+        // is the number: what the code pane shows as  n = 3  is 3.
+        var literal;
+        if (typeof value !== 'string') {return value; }
+        literal = SnapPython.generatorTools.numberLiteral(value);
+        return literal === null ? value : Number(literal);
     };
 
-    bridge.toPython = function (value) {
-        // a Snap! value -> what Python works with
+    bridge.toArray = function (list, asWritten) {
+        return list.itemsArray().map(item =>
+            (item instanceof List ? this.toArray(item, asWritten) :
+                    (isNil(item) ? '' :
+                            (asWritten ? this.asWritten(item) : item))));
+    };
+
+    bridge.toPython = function (value, asWritten) {
+        // a Snap! value -> what Python works with. `asWritten`: see above
         var pyodide = scheduler.pyodide;
         if (isNil(value)) {
             return undefined; // None
         }
         if (typeof value !== 'object' && typeof value !== 'function') {
-            return value;
+            return asWritten ? this.asWritten(value) : value;
         }
         if (value instanceof List) {
             if (this.isPlain(value)) {
-                return pyodide.toPy(this.toArray(value));
+                return pyodide.toPy(this.toArray(value, asWritten));
             }
             return scheduler.python.make_list(
-                value.itemsArray().map(item => this.toPython(item))
+                value.itemsArray().map(item => this.toPython(item, asWritten))
             );
         }
         if (value instanceof Array) {
@@ -518,32 +541,72 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
             return a === b;
         },
 
-        getSpriteVariable: function (id) {
-            var found = bridge.spriteVariable(scheduler.receiver(), id);
-            if (!found) {
-                throw new Error('this sprite has no variable named ' + id);
+        // Snap!'s variables, by their Snap! names, as the current sprite
+        // sees them - for Python's snap_variables, the explicit bridge
+        getVariable: function (name) {
+            var vars = scheduler.receiver().variables;
+            if (!vars.silentFind(name)) {
+                return bridge.MISSING;
             }
-            return bridge.toPython(found.frame.vars[found.name].value);
-        },
-
-        setSpriteVariable: function (id, value) {
-            var receiver = scheduler.receiver(),
-                found = bridge.spriteVariable(receiver, id);
-            if (found) {
-                found.frame.vars[found.name].value = bridge.toSnap(value);
-            } else {
-                receiver.variables.addVar(id, bridge.toSnap(value));
-            }
+            return bridge.toPython(vars.getVar(name));
         },
 
         setVariable: function (name, value) {
-            // by its Snap! name, wherever it is visible from the sprite
-            scheduler.receiver().variables.setVar(name, bridge.toSnap(value));
+            var ide = SnapPython.ide,
+                vars = scheduler.receiver().variables;
+            if (vars.silentFind(name)) {
+                vars.setVar(name, bridge.toSnap(value));
+                return;
+            }
+            // a new name: a global variable, as "Make a variable" makes
+            ide.globalVariables.addVar(name, bridge.toSnap(value));
+            ide.flushBlocksCache('variables');
+            ide.refreshPalette();
         },
 
-        changeVariable: function (name, delta) {
-            var vars = scheduler.receiver().variables;
-            vars.setVar(name, (+vars.getVar(name) || 0) + (+delta || 0));
+        variableNames: function () {
+            var vars = scheduler.receiver().variables,
+                found = [],
+                frame = vars;
+            while (frame) {
+                Object.keys(frame.vars).forEach(name => {
+                    if (!frame.vars[name].isHidden && !found.includes(name)) {
+                        found.push(name);
+                    }
+                });
+                frame = frame.parentFrame;
+            }
+            return found;
+        },
+
+        isSnapVariable: function (id) {
+            // is there a variable of Snap!'s that the text calls by this
+            // name? (For the hint a NameError gets, see _snaprt.py.)
+            return scheduler.variableNames().some(name =>
+                map.identifier(String(name)) === id);
+        },
+
+        // Python's own state per sprite (my.x): which sprite is it
+        receiverKey: function () {
+            return bridge.keyOf(scheduler.receiver());
+        },
+
+        receiverName: function () {
+            var receiver = scheduler.receiver();
+            return receiver ? receiver.name || receiver.cloneOriginName || '' :
+                '';
+        },
+
+        identifier: function (name) {
+            return map.identifier(String(name));
+        },
+
+        showWatcher: function (label) {
+            bridge.showWatcher(String(label));
+        },
+
+        hideWatcher: function (label) {
+            bridge.hideWatcher(String(label));
         },
 
         removeClone: function () {
@@ -563,17 +626,6 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
             return bridge.receiversFor(owner, target, only, kind);
         }
     });
-
-    bridge.spriteVariable = function (sprite, id) {
-        // find the sprite's own variable an identifier stands for
-        var frame = sprite && sprite.variables,
-            names, name;
-        if (!frame) {return null; }
-        names = Object.keys(frame.vars);
-        name = names.find(each => each === id) ||
-            names.find(each => map.identifier(each) === id);
-        return name === undefined ? null : {frame: frame, name: name};
-    };
 
     // events /////////////////////////////////////////////////////////////
 
@@ -724,8 +776,27 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
         return result;
     });
 
+    wrap(SpriteMorph.prototype, 'createClone', original => function () {
+        // (clonify, below, has to know whose clone it is making)
+        var before = bridge.cloningFrom;
+        bridge.cloningFrom = this;
+        try {
+            return original.apply(this, arguments);
+        } finally {
+            bridge.cloningFrom = before;
+        }
+    });
+
     wrap(SpriteMorph.prototype, 'clonify', original => function () {
         var result = original.apply(this, arguments);
+        if (bridge.cloningFrom && scheduler.python) {
+            // a clone starts with what its parent has - in Snap! (its
+            // variables) and in Python (its attributes, my.x)
+            scheduler.python.copy_store(
+                bridge.keyOf(bridge.cloningFrom),
+                bridge.keyOf(this)
+            );
+        }
         if (bridge.isLive) {
             bridge.fire('clone', null, this);
         }
@@ -741,70 +812,105 @@ List, Color, VariableFrame, Variable, MultiArgMorph, isSnapObject, isNil*/
         return original.apply(this, arguments);
     });
 
-    // global variables: Python's and Snap!'s are kept the same ///////////
+    // two environments ///////////////////////////////////////////////////
 
-    bridge.primeGlobals = function () {
-        // Python code that is not a program of the project (the console,
-        // before anything was run): let it see the project's global
-        // variables all the same
-        var ide = SnapPython.ide,
-            python = scheduler.python,
-            vars, names, ids;
-        if (!ide || !python) {return; }
-        vars = ide.globalVariables.vars;
-        names = Object.keys(vars).filter(name => !vars[name].isHidden);
-        ids = map.uniqueIdentifiers(
-            names,
-            new Set(map.definitionNames(ide, null).values())
-        );
-        if (this.globalIdsFor !== names.join('\n')) {
-            // (syncGlobals starts over when the variables are others)
-            this.globalIds = ids;
-            this.globalIdsFor = names.join('\n');
-            this.mirrored = new Map();
+    // Python keeps its own state per sprite (my.x). A sprite is known to
+    // Python by a number; the map is weak, so nothing is kept alive, and
+    // nothing is written into the sprite (a copy would take it along).
+    bridge.MISSING = '\u0000snap:missing';
+    bridge.keys = new WeakMap();
+    bridge.keyCount = 0;
+
+    bridge.keyOf = function (sprite) {
+        var key;
+        if (!sprite) {return 0; }
+        key = this.keys.get(sprite);
+        if (!key) {
+            this.keyCount += 1;
+            key = this.keyCount;
+            this.keys.set(sprite, key);
         }
-        this.mirrored = this.mirrored || new Map();
-        names.forEach(name => {
-            var id = ids.get(name);
-            if (!this.mirrored.has(name) && !python.has_global(id)) {
-                python.set_global(id, this.toPython(vars[name].value));
-                this.mirrored.set(name, vars[name].value);
-            }
-        });
+        return key;
     };
 
-    bridge.syncGlobals = function () {
-        // once per frame while a program is live: a global variable that
-        // exists on both sides has one value. Whoever changed it last wins.
-        var ide = SnapPython.ide,
-            python = scheduler.python,
-            vars,
-            names;
-        if (!ide || !python || !python.namespace) {return; }
-        vars = ide.globalVariables.vars;
-        names = Object.keys(vars).filter(name => !vars[name].isHidden);
-        if (!names.length) {return; }
-        if (!this.globalIds || this.globalIdsFor !== names.join('\n')) {
-            this.globalIds = map.uniqueIdentifiers(
-                names,
-                new Set(map.definitionNames(ide, null).values())
-            );
-            this.globalIdsFor = names.join('\n');
-            this.mirrored = new Map();
+    // Watchers for Python's variables: show_variable(name) in a Python
+    // program puts a watcher on the stage - Snap!'s own WatcherMorph,
+    // looking at a variable frame that belongs to nobody. runtime.js
+    // copies the values of the watched Python variables into that frame
+    // once per frame. A display, in one direction: it is not part of the
+    // project (not saved), and Snap!'s variables are not involved.
+    bridge.watchFrame = new VariableFrame();
+    bridge.watchers = new Map(); // label -> WatcherMorph
+
+    bridge.showWatcher = function (label) {
+        var stage = SnapPython.ide.stage,
+            watcher = this.watchers.get(label),
+            others;
+        if (!this.watchFrame.vars[label]) {
+            this.watchFrame.addVar(label, '');
         }
-        names.forEach(name => {
-            var id = this.globalIds.get(name),
-                value;
-            if (python.global_changed(id)) {
-                value = this.toSnap(python.take_global(id));
-                vars[name].value = value;
-                this.mirrored.set(name, value);
-            } else if (this.mirrored.has(name) &&
-                    this.mirrored.get(name) !== vars[name].value) {
-                // changed in Snap! (a block, a slider): tell Python
-                python.set_global(id, this.toPython(vars[name].value));
-                this.mirrored.set(name, vars[name].value);
+        if (watcher && watcher.parent === stage) {
+            if (!watcher.isVisible) {
+                watcher.show();
+                watcher.fixLayout();
+                watcher.keepWithin(stage);
             }
-        });
+            return;
+        }
+        watcher = new WatcherMorph(
+            label,
+            SpriteMorph.prototype.blockColor.variables,
+            this.watchFrame,
+            label
+        );
+        watcher.isPythonWatcher = true;
+        watcher.toXML = () => ''; // not a part of the project
+        watcher.setPosition(stage.position().add(10));
+        others = stage.watchers(watcher.left());
+        if (others.length > 0) {
+            watcher.setTop(others[others.length - 1].bottom());
+        }
+        watcher.fixLayout();
+        watcher.keepWithin(stage);
+        stage.add(watcher);
+        watcher.changed();
+        this.watchers.set(label, watcher);
+    };
+
+    bridge.hideWatcher = function (label) {
+        var watcher = this.watchers.get(label);
+        if (watcher && watcher.isVisible) {
+            watcher.hide();
+        }
+    };
+
+    bridge.removeWatchers = function () {
+        // a new program: the variables of the last one are gone
+        this.watchers.forEach(watcher => watcher.destroy());
+        this.watchers = new Map();
+        this.watchFrame = new VariableFrame();
+    };
+
+    bridge.updateWatchers = function () {
+        // once per frame: what the watched Python variables are now
+        var python = scheduler.python,
+            changes, list, i, variable, value;
+        if (!this.watchers.size || !python || !python.watch_changes) {
+            return;
+        }
+        changes = python.watch_changes();
+        list = changes.toJs({depth: 1, create_pyproxies: true});
+        changes.destroy();
+        // label, value, label, value ...
+        for (i = 0; i + 1 < list.length; i += 2) {
+            variable = this.watchFrame.vars[list[i]];
+            value = this.toSnap(list[i + 1]);
+            if (this.isPyProxy(list[i + 1]) && value !== list[i + 1]) {
+                list[i + 1].destroy();
+            }
+            if (variable) {
+                variable.value = value;
+            }
+        }
     };
 }());

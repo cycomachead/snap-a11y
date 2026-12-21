@@ -22,8 +22,10 @@
 # Statements also carry "line", "endLine" (1-based) and "col" (0-based).
 
 import ast
+import builtins
 import io
 import json
+import symtable
 import tokenize
 
 
@@ -174,3 +176,191 @@ def parse(source, filename="<text>"):
         "tree": _convert(tree, offsets),
         "comments": _comments(source, offsets),
     })
+
+
+# what crosses ##############################################################
+#
+# Python's variables and Snap!'s are two sets (docs/python/DECISIONS.md,
+# D15). Code that stays Python - in a "python" block - is handed what it
+# uses of Snap!'s, by name, and what it assigns is read back. To write
+# those blocks parse.js has to know what a piece of code does with the
+# names that are not its own; the same goes for the runtime (_snaprt.py),
+# which has to know which of the names it was handed the code assigns.
+#
+# The scopes are worked out by CPython's own symtable module:
+#
+#   reads     names the code looks up when it runs: at its own level, in
+#             its lambdas and comprehensions
+#   later     names that only the bodies of its functions and classes look
+#             up - when they are called, not now
+#   writes    names it binds at its own level: =, for, with ... as, import,
+#             def, class, :=, del
+#   my_reads / my_writes
+#             the same for my.<name> (not inside functions and classes)
+
+_IMMEDIATE = ("lambda", "listcomp", "setcomp", "dictcomp", "genexpr")
+_cache = {}
+
+
+class _Details(ast.NodeVisitor):
+    """What symtable does not tell: the my.<name> a piece of code uses, and
+    the names its comprehensions bind with := (which land in the scope
+    around them)."""
+
+    def __init__(self):
+        self.reads = []
+        self.writes = []
+        self.walrus = []
+        self.functions = 0
+        self.lambdas = 0
+
+    def _function(self, node):
+        self.functions += 1
+        self.generic_visit(node)
+        self.functions -= 1
+
+    visit_FunctionDef = visit_AsyncFunctionDef = _function
+
+    def visit_Lambda(self, node):
+        self.lambdas += 1
+        self.generic_visit(node)
+        self.lambdas -= 1
+
+    @staticmethod
+    def _add(name, names):
+        if name not in names:
+            names.append(name)
+
+    @staticmethod
+    def _is_mine(node):
+        return (isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name) and node.value.id == "my")
+
+    def visit_Attribute(self, node):
+        if self._is_mine(node) and not self.functions:
+            if isinstance(node.ctx, ast.Load):
+                self._add(node.attr, self.reads)
+            else:
+                self._add(node.attr, self.writes)
+        self.generic_visit(node)
+
+    def visit_AugAssign(self, node):
+        if self._is_mine(node.target) and not self.functions:
+            self._add(node.target.attr, self.reads)     # my.x += 1 reads it
+        self.generic_visit(node)
+
+    def visit_NamedExpr(self, node):
+        if not self.functions and not self.lambdas:
+            self._add(node.target.id, self.walrus)
+        self.generic_visit(node)
+
+
+def _is_later(table, parent):
+    """Is the scope one whose code runs when it is called - the body of a
+    function - rather than right away (a lambda handed to sorted(), a
+    comprehension, the body of a class)? A def is a name in the scope
+    around it, a lambda and a generator expression are not."""
+    kind = str(table.get_type())
+    name = table.get_name()
+    if kind == "class":
+        return False
+    if kind != "function":
+        return True                  # annotations, type parameters: lazy
+    if name not in _IMMEDIATE:
+        return True
+    try:
+        return parent.lookup(name).is_namespace()
+    except KeyError:
+        return False
+
+
+def _is_comprehension_variable(symbol):
+    # (comprehensions are compiled into the scope around them: their loop
+    # variables show up there, marked - and are nobody else's business)
+    test = getattr(symbol, "is_comp_iter", None)
+    return bool(test and test())
+
+
+def crossing(code, mode="exec"):
+    """Answer {"reads", "later", "writes", "my_reads", "my_writes"} for a
+    piece of code (mode "exec": statements, "eval": an expression) - or
+    None if it is not code that can stand alone."""
+    key = (mode, code)
+    if key in _cache:
+        return _cache[key]
+    source = code if mode == "exec" else code.strip()
+    top = tree = None
+    for text in ((source,) if mode == "exec" else (source, f"({source})")):
+        try:
+            top = symtable.symtable(text, "<python>", mode)
+            tree = ast.parse(text, "<python>", mode)
+            break
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            top = None
+    if top is None:
+        result = None
+    else:
+        reads, later, writes = [], [], []
+
+        def add(name, names):
+            if name not in names:
+                names.append(name)
+
+        for symbol in top.get_symbols():
+            if _is_comprehension_variable(symbol):
+                continue
+            name = symbol.get_name()
+            if symbol.is_referenced():
+                add(name, reads)
+            if symbol.is_assigned() or symbol.is_imported():
+                add(name, writes)
+
+        def visit(table, parent, is_later):
+            is_later = is_later or _is_later(table, parent)
+            for symbol in table.get_symbols():
+                if symbol.is_global() and symbol.is_referenced():
+                    add(symbol.get_name(), later if is_later else reads)
+            for child in table.get_children():
+                visit(child, table, is_later)
+
+        for child in top.get_children():
+            visit(child, top, False)
+        details = _Details()
+        details.visit(tree)
+        for name in details.walrus:
+            add(name, writes)
+        mine = "my" not in writes
+        result = {
+            "reads": reads,
+            "later": [name for name in later if name not in reads],
+            "writes": writes,
+            "my_reads": details.reads if mine else [],
+            "my_writes": details.writes if mine else [],
+        }
+    if len(_cache) > 2000:
+        _cache.clear()
+    _cache[key] = result
+    return result
+
+
+def crossing_json(code, mode="exec"):
+    return json.dumps(crossing(code, mode))
+
+
+def assigned_names(code):
+    """The names a piece of code binds at its own level (a set; empty if
+    the code does not compile - the error is then reported by running it)."""
+    found = crossing(code, "exec")
+    return set(found["writes"]) if found else set()
+
+
+def given_names():
+    """The names Python code finds without anybody assigning to them: the
+    builtins and what the snap module provides (JSON)."""
+    names = set(dir(builtins))
+    try:
+        import snap
+        names.update(snap.__all__)
+    except Exception:
+        pass
+    return json.dumps(sorted(names))

@@ -38,8 +38,9 @@ __all__ = [
     # lists
     "map_over", "keep_from", "find_first", "combine", "is_empty", "index_of",
     "item_of", "delete_from", "insert_in", "replace_in",
-    # variables by name
-    "set_variable", "change_variable",
+    # variables
+    "set_variable", "change_variable", "show_variable", "hide_variable",
+    "snap_variables", "python", "python_value",
 ]
 
 _PENDING = _rt.PENDING
@@ -151,25 +152,104 @@ def _as_morph(target):
 
 
 class _My:
-    """my.<name> - the current sprite's own ("for this sprite only")
-    variables."""
+    """my.<name> - what this sprite has for itself, in Python: one set of
+    attributes per sprite. A clone starts with a copy of its parent's.
+
+    (These are Python's. The variables the sprite has in Snap! are
+    snap_variables[...].)"""
 
     def __getattr__(self, name):
         if name.startswith("__"):
             raise AttributeError(name)
         try:
-            return _rt.host.getSpriteVariable(name)
-        except JsException as error:
-            raise AttributeError(_rt._message_of(error)) from None
+            return _rt.store()[name]
+        except KeyError:
+            raise AttributeError(
+                f"this sprite has no variable named {name!r} yet "
+                f"(my.{name} = ... makes it)"
+            ) from None
 
     def __setattr__(self, name, value):
-        _rt.host.setSpriteVariable(name, value)
+        _rt.store()[name] = value
+
+    def __delattr__(self, name):
+        try:
+            del _rt.store()[name]
+        except KeyError:
+            raise AttributeError(name) from None
+
+    def __dir__(self):
+        return sorted(_rt.store())
 
     def __repr__(self):
         return "my"
 
 
 my = _My()
+
+
+# Snap!'s variables #########################################################
+
+_MISSING = "\u0000snap:missing"
+
+
+class _SnapVariables:
+    """Snap!'s variables, by their Snap! names, as the current sprite sees
+    them: its own first, then the global ones.
+
+    Python's variables and Snap!'s are two sets - running a Python program
+    does not change a Snap! variable, and the other way round. This is the
+    way across, for when a program wants one:
+
+        snap_variables["score"]            the value (a list comes as a copy)
+        snap_variables["score"] = 10       set it; a new name makes a
+                                           global variable
+        "score" in snap_variables
+        list(snap_variables)               the names
+    """
+
+    def __getitem__(self, name):
+        value = _rt.host.getVariable(str(name))
+        if type(value) is str and value == _MISSING:
+            raise KeyError(name)
+        return value
+
+    def __setitem__(self, name, value):
+        _rt.touch()
+        _rt.host.setVariable(str(name), value)
+
+    def __contains__(self, name):
+        value = _rt.host.getVariable(str(name))
+        return not (type(value) is str and value == _MISSING)
+
+    def __iter__(self):
+        return iter(self.keys())
+
+    def __len__(self):
+        return len(self.keys())
+
+    def keys(self):
+        return list(_rt.host.variableNames().to_py())
+
+    def values(self):
+        return [self[name] for name in self.keys()]
+
+    def items(self):
+        return [(name, self[name]) for name in self.keys()]
+
+    def get(self, name, default=None):
+        try:
+            return self[name]
+        except KeyError:
+            return default
+
+    def __repr__(self):
+        return "snap_variables(" + ", ".join(
+            repr(name) for name in self.keys()
+        ) + ")"
+
+
+snap_variables = _SnapVariables()
 
 
 # events ###################################################################
@@ -590,14 +670,70 @@ def delete_this_clone():
         raise StopScript()
 
 
-# variables by (computed) name #############################################
+# the variable blocks, in Python ############################################
+#
+# "set x to 1" is written x = 1. The functions below are the blocks whose
+# variable is named by a text: in a Python program they are about Python's
+# variables - the sprite's own (my.<name>) if it has one of that name,
+# else the program's global.
+
+def _variable(name):
+    """(sprite key or None, identifier) for a variable named Snap!'s way."""
+    text = str(name)
+    identifier = text if text.isidentifier() else \
+        str(_rt.host.identifier(text))
+    if identifier in _rt.store():
+        return _rt.host.receiverKey(), identifier
+    return None, identifier
+
 
 def set_variable(name, value):
-    _rt.host.setVariable(str(name), value)
+    key, identifier = _variable(name)
+    if key is None:
+        _rt.ensure_namespace()[identifier] = value
+    else:
+        _rt.store(key)[identifier] = value
 
 
 def change_variable(name, delta):
-    _rt.host.changeVariable(str(name), delta)
+    key, identifier = _variable(name)
+    where = _rt.ensure_namespace() if key is None else _rt.store(key)
+    where[identifier] = where.get(identifier, 0) + delta
+
+
+def show_variable(name):
+    """Show a watcher for a Python variable on the stage (the block "show
+    variable"). It follows the variable from then on."""
+    key, identifier = _variable(name)
+    label = str(name) if key is None else \
+        f"{_rt.host.receiverName()} {name}"
+    _rt.touch()
+    _rt.watch(label, key, identifier)
+    _rt.host.showWatcher(label)
+
+
+def hide_variable(name):
+    key, _identifier = _variable(name)
+    label = str(name) if key is None else \
+        f"{_rt.host.receiverName()} {name}"
+    _rt.touch()
+    _rt.host.hideWatcher(label)
+
+
+# Python code as a text #####################################################
+
+def python(code, **names):
+    """Run Python code given as a text, with the keyword arguments bound
+    for it: python("d[k] = v", k=key, v=3). This is what the block
+    "python <code> with <name> = <value>" does; names the code assigns
+    are globals of the program."""
+    _rt.run_code("exec", str(code), names)
+
+
+def python_value(code, **names):
+    """The value of a Python expression given as a text - the block
+    "python value <code> with <name> = <value>"."""
+    return _rt.run_code("eval", str(code), names)
 
 
 # the primitives ###########################################################

@@ -1025,11 +1025,47 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     // statements /////////////////////////////////////////////////////////
 
     Generator.prototype.statements = function (first, ctx) {
-        var block = first;
+        var library = SnapPython.library,
+            block = first,
+            code = null, // Python code whose outcome may be read back next
+            back;
         while (block) {
-            this.statement(block, ctx);
+            back = code === null ? null :
+                library.readBackOf(block, ctx, this);
+            if (back !== null && library.mentions(code, back)) {
+                // "set n to (python value <n>)" right after Python code
+                // that names n: the way what the code assigns gets to
+                // Snap!'s variable (parse.js puts it there). In the text
+                // the assignment is in the code itself.
+                this.variable(block.inputs()[0].evaluateOption(), ctx, true);
+            } else {
+                this.statement(block, ctx);
+                code = library && library.isBare(block, ctx, this) ?
+                    library.codeOf(block) : null;
+            }
             block = block.nextBlock ? block.nextBlock() : null;
         }
+    };
+
+    Generator.prototype.spells = function (text, ctx) {
+        // is the text what a variable of Snap!'s is called here?
+        var scope = ctx.scope,
+            own = /^my\.(.+)$/.exec(text),
+            vars;
+        if (own) {
+            vars = this.target && this.target.variables ?
+                this.target.variables.vars : {};
+            return Object.keys(vars).some(name =>
+                map.identifier(name) === own[1]);
+        }
+        while (scope) {
+            if (Array.from(scope.locals.values()).includes(text)) {
+                return true;
+            }
+            scope = scope.parent;
+        }
+        this.globalName('');
+        return Array.from(this.globalIds.values()).includes(text);
     };
 
     Generator.prototype.body = function (slot, ctx) {

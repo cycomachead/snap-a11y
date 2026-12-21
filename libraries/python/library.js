@@ -31,8 +31,10 @@
     custom blocks of the library libraries/python.xml (palette category
     "Python"):
 
-        python <code>           a command: run the statements
-        python value <code>     a reporter: the value of the expression
+        python <code> with <name> = <value> ...
+                                a command: run the statements
+        python value <code> with <name> = <value> ...
+                                a reporter: the value of the expression
         print <values...>       write to the pane's console
         input <prompt>          ask, and report the answer
 
@@ -40,14 +42,22 @@
     input(...) are themselves). In Snap!'s evaluator they call the
     extension primitives defined here, which run the code with CPython:
 
-        py_exec(code)   py_eval(code)   py_print(values)
+        py_exec(code, with)   py_eval(code, with)   py_print(values)
 
-    (input is made of blocks: ask, and report the answer.) The code sees
-    the variables of the script it sits in: reading a name looks at the
-    script's variables and the global ones first, assigning to a name that
-    is one of them sets that Snap! variable. Anything else the code binds
-    (import math, class Dog, x = {}) lives in Python's own namespace, where
-    the next "python" block finds it.
+    (input is made of blocks: ask, and report the answer.)
+
+    Two environments. The code runs in Python's namespace. It does NOT
+    see the variables of the script it sits in, and it cannot set one:
+    Python's variables and Snap!'s are two sets (docs/python/DECISIONS.md,
+    D15). What the code is to know is handed to it - the "with" inputs, a
+    name and a value each, evaluated by Snap! - and what Snap! is to know
+    of the outcome it reads back: set n to (python value <n>). Anything
+    the code binds (import math, class Dog, x = {}) lives in Python's
+    namespace, where the next "python" block finds it.
+
+    parse.js writes the "with" inputs and the reading back for the
+    variables a piece of kept code uses; generate.js leaves out exactly
+    those. So the text stays the code, and the blocks show every crossing.
 
     prerequisites:
     --------------
@@ -56,7 +66,8 @@
 */
 
 /*global SnapPython, SnapExtensions, CodePane, Process, List, Context,
-SpriteMorph, XML_Element, isNil, localize*/
+SpriteMorph, XML_Element, MultiArgMorph, InputSlotMorph, BlockMorph, RingMorph,
+CommandSlotMorph, isNil, localize*/
 
 /*jshint esversion: 11*/
 
@@ -78,10 +89,17 @@ SpriteMorph, XML_Element, isNil, localize*/
         file: '../python.xml', // relative to libraries/python/
         // the blocks, by role: the spec the serializer knows them by
         specs: {
-            exec: 'python %code',
-            eval: 'python value %code',
+            exec: 'python %code %group%s%s',
+            eval: 'python value %code %group%s%s',
             print: 'print %mult%s',
             input: 'input %s'
+        },
+        // the blocks of the first version had no inputs: their code ran
+        // with the variables of the script around it (before D15). A
+        // project saved with them keeps its blocks, see library.upgrade
+        legacySpecs: {
+            exec: 'python %code',
+            eval: 'python value %code'
         },
         xml: null // the library file, once fetched
     };
@@ -100,7 +118,8 @@ SpriteMorph, XML_Element, isNil, localize*/
         }
         spec = definition.blockSpec();
         definition.pythonRole = Object.keys(this.specs).find(role =>
-            this.specs[role] === spec) || null;
+            this.specs[role] === spec || this.legacySpecs[role] === spec
+        ) || null;
         if (definition.pythonRole && definition.category !== this.category &&
                 !this.hasLibraryBody(definition, definition.pythonRole)) {
             definition.pythonRole = null; // somebody else's "print %s"
@@ -139,7 +158,8 @@ SpriteMorph, XML_Element, isNil, localize*/
 
     library.isPresent = function (ide) {
         return ide.stage.globalBlocks.some(definition =>
-            this.roleOf(definition) === 'exec');
+            this.roleOf(definition) === 'exec' &&
+                definition.blockSpec() === this.specs.exec);
     };
 
     // writing the blocks (for parse.js) //////////////////////////////////
@@ -150,13 +170,27 @@ SpriteMorph, XML_Element, isNil, localize*/
             '</custom-block>';
     };
 
-    library.codeBlock = function (code, markAttr, comment) {
-        return this.block('exec', ['<l>' + esc(code) + '</l>'], markAttr,
-            comment);
+    library.withXML = function (pairs) {
+        // the "with <name> = <value>" inputs: [[name, value XML], ...]
+        return '<list>' + (pairs || []).map(pair =>
+            '<l>' + esc(pair[0]) + '</l>' + pair[1]).join('') + '</list>';
     };
 
-    library.valueBlock = function (code, markAttr) {
-        return this.block('eval', ['<l>' + esc(code) + '</l>'], markAttr);
+    library.codeBlock = function (code, markAttr, comment, pairs) {
+        return this.block(
+            'exec',
+            ['<l>' + esc(code) + '</l>', this.withXML(pairs)],
+            markAttr,
+            comment
+        );
+    };
+
+    library.valueBlock = function (code, markAttr, pairs) {
+        return this.block(
+            'eval',
+            ['<l>' + esc(code) + '</l>', this.withXML(pairs)],
+            markAttr
+        );
     };
 
     library.printBlock = function (inputsXML, markAttr, comment) {
@@ -177,13 +211,165 @@ SpriteMorph, XML_Element, isNil, localize*/
         return null; // a reporter was dropped onto the code slot
     };
 
+    library.pairsOf = function (block) {
+        // the "with" inputs of a python block: [{name, value}] - name is
+        // the text of the name slot (null if a block sits there), value
+        // the input morph. null if the slot is not what the library makes
+        var multi = block.inputs()[1],
+            slots,
+            pairs = [],
+            i,
+            name;
+        if (!multi) {return []; }
+        if (!(multi instanceof MultiArgMorph)) {return null; }
+        slots = multi.inputs();
+        for (i = 0; i + 1 < slots.length; i += 2) {
+            name = slots[i];
+            pairs.push({
+                name: name instanceof InputSlotMorph ?
+                    String(name.contents().text).trim() : null,
+                value: slots[i + 1]
+            });
+        }
+        return pairs;
+    };
+
+    library.isPlainPair = function (pair, ctx, generator) {
+        // Is this what parse.js hands a piece of code by itself: something
+        // of Snap!'s under the very name it has in the text?
+        var map = SnapPython.blockmap,
+            value = pair.value,
+            isEmpty = input => !!((input.isEmptySlot && input.isEmptySlot()) ||
+                (input instanceof MultiArgMorph && !input.inputs().length) ||
+                (input instanceof CommandSlotMorph && !input.nestedBlock()) ||
+                (input instanceof RingMorph && !input.contents() &&
+                    !input.inputNames().length)),
+            body;
+        if (pair.name === null) {return false; }
+        if (value instanceof RingMorph) {
+            // a function of the document - a custom block in a ring
+            body = value.contents();
+            return !value.inputNames().length && body instanceof BlockMorph &&
+                !(body instanceof RingMorph) && !!body.isCustomBlock &&
+                !map.isBootstrapped(body) && !this.roleOf(body.definition) &&
+                !(body.nextBlock && body.nextBlock()) &&
+                body.inputs().every(isEmpty) &&
+                generator.callName(body) === pair.name;
+        }
+        if (value instanceof BlockMorph) {
+            // a variable
+            return map.selectorOf(value) === 'reportGetVar' &&
+                generator.variable(value.blockSpec, ctx) === pair.name;
+        }
+        // the input of the ring around the block, passed on
+        if (pair.name === '_' && ctx.implicit && isEmpty(value)) {
+            ctx.implicit.used = true;
+            return true;
+        }
+        return false;
+    };
+
+    library.plainPairs = function (block, ctx, generator) {
+        // Are the "with" inputs only what parse.js writes by itself? Then
+        // the text is just the code. Answers true / false.
+        var pairs = this.pairsOf(block);
+        return pairs !== null && pairs.every(pair =>
+            this.isPlainPair(pair, ctx, generator));
+    };
+
+    library.isBare = function (block, ctx, generator) {
+        // is the block a "python <code>" command that the text shows as
+        // its code, and nothing else?
+        return block.isCustomBlock &&
+            this.roleOf(block.definition) === 'exec' &&
+            this.codeOf(block) !== null &&
+            this.plainPairs(block, ctx, generator);
+    };
+
+    library.mentions = function (code, id) {
+        // does the code name the variable (id: n, or my.n)?
+        var escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+            .replace(/^my\\\./, 'my\\s*\\.\\s*');
+        return new RegExp(
+            '(?<![\\p{L}\\p{N}_.])' + escaped + '(?![\\p{L}\\p{N}_])',
+            'u'
+        ).test(String(code));
+    };
+
+    library.readBackOf = function (block, ctx, generator) {
+        // "set n to (python value <n>)": Snap!'s variable is set to what
+        // Python has under the same name - what parse.js puts after code
+        // that assigns the variable. Answers the name the text has for
+        // it, or null if the block is something else.
+        var map = SnapPython.blockmap,
+            inputs,
+            value,
+            code,
+            pairs;
+        if (map.selectorOf(block) !== 'doSetVar' ||
+                (block.isCustomBlock && !map.isBootstrapped(block))) {
+            return null;
+        }
+        inputs = block.inputs();
+        value = inputs[1];
+        if (!(inputs[0] instanceof InputSlotMorph) ||
+                inputs[0].isEmptySlot() || !(value instanceof BlockMorph) ||
+                !value.isCustomBlock ||
+                this.roleOf(value.definition) !== 'eval') {
+            return null;
+        }
+        code = this.codeOf(value);
+        pairs = this.pairsOf(value);
+        if (code === null || pairs === null || pairs.length) {return null; }
+        code = code.trim();
+        return generator.variable(inputs[0].evaluateOption(), ctx) === code ?
+            code : null;
+    };
+
+    library.callForm = function (block, ctx, generator, role) {
+        // python("code", n=x + 1) - a python block whose inputs are not
+        // just the variables of the same names: written as the call it is
+        var tools = SnapPython.generatorTools,
+            code = this.codeOf(block),
+            pairs = this.pairsOf(block),
+            args,
+            odd = [];
+        if (code === null || pairs === null) {return null; }
+        args = [tools.code(tools.stringLiteral(code))];
+        pairs.forEach(pair => {
+            var value = generator.argument(pair.value, ctx);
+            if (pair.name !== null &&
+                    /^[\p{L}_][\p{L}\p{N}_]*$/u.test(pair.name) &&
+                    !SnapPython.blockmap.keywords.has(pair.name)) {
+                args.push(tools.cat(pair.name, '=', value));
+            } else {
+                odd.push(tools.cat(
+                    tools.stringLiteral(pair.name === null ? '' : pair.name),
+                    ': ',
+                    value
+                ));
+            }
+        });
+        if (odd.length) {
+            args.push(tools.cat('**{', tools.joined(odd, ', '), '}'));
+        }
+        return tools.cat(
+            role === 'eval' ? 'python_value' : 'python',
+            '(',
+            tools.joined(args, ', '),
+            ')'
+        );
+    };
+
     library.statement = function (block, ctx, generator) {
         // write the lines of a "python <code>" command; answers true if it
         // did (generate.js then writes nothing else for the block)
         var code;
         if (this.roleOf(block.definition) !== 'exec') {return false; }
         code = this.codeOf(block);
-        if (code === null) {return false; }
+        if (code === null || !this.plainPairs(block, ctx, generator)) {
+            return false; // written as a call, see generate()
+        }
         (code === '' ? ['pass'] : code.split('\n')).forEach(line =>
             generator.line(ctx.indent, line));
         return true;
@@ -197,10 +383,20 @@ SpriteMorph, XML_Element, isNil, localize*/
             code,
             args;
         if (!role) {return null; }
+        if ((role === 'eval' || role === 'exec') &&
+                !this.plainPairs(block, ctx, generator)) {
+            return this.callForm(block, ctx, generator, role);
+        }
         if (role === 'eval') {
             code = this.codeOf(block);
             if (code === null || /\n/.test(code)) {
-                return null; // py_eval(<computed>) - a plain call
+                return this.callForm(block, ctx, generator, role);
+            }
+            if (!this.pairsOf(block).length &&
+                    generator.spells(code.trim(), ctx)) {
+                // Python's variable of that name - which the text can
+                // only tell from Snap!'s by saying so
+                return this.callForm(block, ctx, generator, role);
             }
             // the code is an expression of unknown shape: unless it is
             // plainly one operand (a name, a call, a literal in brackets)
@@ -214,8 +410,10 @@ SpriteMorph, XML_Element, isNil, localize*/
         }
         if (role === 'exec') {
             code = this.codeOf(block);
-            if (code === null || /\n/.test(code) ||
-                    !this.isExpressionStatement(code)) {
+            if (code === null) {
+                return this.callForm(block, ctx, generator, role);
+            }
+            if (/\n/.test(code) || !this.isExpressionStatement(code)) {
                 return null;
             }
             return tools.code(code);
@@ -281,6 +479,48 @@ SpriteMorph, XML_Element, isNil, localize*/
         return this.fetching;
     };
 
+    // projects saved by the first version (library.legacySpecs)
+
+    library.legacyDefinition = function (ide, role) {
+        var spec = this.legacySpecs[role];
+        return spec ? ide.stage.globalBlocks.find(definition =>
+            definition.blockSpec() === spec &&
+                this.roleOf(definition) === role) || null : null;
+    };
+
+    library.modernize = function (ide) {
+        // called when a project was opened: if its python blocks are the
+        // ones without inputs, they get them - as soon as the library
+        // file is here. Answers a promise (true if something changed)
+        ide = ide || SnapPython.ide;
+        if (!ide || !Object.keys(this.legacySpecs).some(role =>
+                this.legacyDefinition(ide, role))) {
+            return Promise.resolve(false);
+        }
+        return this.fetch().then(() => {
+            var changed = this.install(ide);
+            if (changed && ide.recordUnsavedChanges) {
+                ide.recordUnsavedChanges(); // the text follows the blocks
+            }
+            return changed;
+        });
+    };
+
+    library.upgrade = function (ide, old, fresh) {
+        // the definition stays the same object and takes on what the
+        // library says now; every block that uses it follows (the way
+        // BlockEditorMorph.prototype.updateDefinition does it)
+        old.spec = fresh.spec;
+        old.declarations = fresh.declarations;
+        old.body = fresh.body;
+        old.comment = fresh.comment;
+        old.category = fresh.category;
+        old.type = fresh.type;
+        delete old.pythonRole;
+        ide.stage.allBlockInstances(old).reverse().forEach(block =>
+            block.refresh());
+    };
+
     library.install = function (ide) {
         // add the Python blocks to the project, quietly, unless it has them
         var blocks;
@@ -288,6 +528,11 @@ SpriteMorph, XML_Element, isNil, localize*/
         if (!this.xml || !ide || this.isPresent(ide)) {return false; }
         blocks = ide.serializer.loadBlocks(this.xml, ide.stage);
         blocks.global.forEach(definition => {
+            var old = this.legacyDefinition(ide, this.roleOf(definition));
+            if (old) {
+                this.upgrade(ide, old, definition);
+                return;
+            }
             definition.receiver = ide.stage;
             ide.stage.globalBlocks.push(definition);
             ide.stage.replaceDoubleDefinitionsFor(definition);
@@ -312,90 +557,104 @@ SpriteMorph, XML_Element, isNil, localize*/
 
     // running code from a block //////////////////////////////////////////
 
-    library.scopeFor = function (proc) {
-        // what the code of a block may see of Snap!: the variables visible
-        // from the script the block sits in - script variables, parameters
-        // and global variables - under the identifiers they have in the
-        // text. (The sprite's own variables are my.<name>, as everywhere.)
-        var map = SnapPython.blockmap,
-            ide = SnapPython.ide,
-            globals = ide.globalVariables,
-            caller = Symbol.for('caller'),
-            holder = proc.context.variables.silentFind(caller),
-            // the block's own definition body only knows its input; the
-            // script that uses the block is where it was called from
-            frame = holder && holder.vars[caller].value ?
-                holder.vars[caller].value.variables :
-                proc.context.variables,
-            entries = new Map(),
-            add = (id, where, name) => {
-                if (!entries.has(id)) {
-                    entries.set(id, {frame: where, name: name});
-                }
-            },
-            names;
-        while (frame) {
-            if (frame === globals) {
-                names = Object.keys(frame.vars).filter(name =>
-                    !frame.vars[name].isHidden);
-                map.uniqueIdentifiers(
-                    names,
-                    new Set(map.definitionNames(ide, null).values())
-                ).forEach((id, name) => add(id, globals, name));
-            } else if (!(frame.owner && frame.owner.variables === frame)) {
-                Object.keys(frame.vars).forEach(name => add(
-                    map.identifier(name, false, map.syntaxNames()),
-                    frame,
-                    name
-                ));
-            }
-            frame = frame.parentFrame;
+    library.prelude = function (ide) {
+        // the Python of the Global document that has no blocks (import,
+        // class ...): the namespace that blocks run their code in has to
+        // have run it. (Cached: asked for with every block that runs.)
+        var variable, raw, extras;
+        ide = ide || SnapPython.ide;
+        variable = ide && SnapPython.store ?
+            ide.globalVariables.vars[SnapPython.store.name()] : null;
+        raw = variable ? variable.value : '';
+        if (!this.preludeCache || this.preludeCache.raw !== raw) {
+            extras = raw ? SnapPython.store.get(ide, 'extras', []) : [];
+            this.preludeCache = {
+                raw: raw,
+                text: (extras instanceof Array ? extras : []).map(each =>
+                    String(each.text || '')).join('\n\n')
+            };
         }
-        return {
-            names: () => Array.from(entries.keys()),
-            get: id => {
-                var entry = entries.get(id);
-                return bridge.toPython(entry.frame.vars[entry.name].value);
-            },
-            set: (id, value) => {
-                var entry = entries.get(id);
-                entry.frame.vars[entry.name].value = bridge.toSnap(value);
-            },
-            // a list that Python changed in place: the Snap! list - the
-            // very one, wherever else it is held - gets the new items
-            update: (id, value) => {
-                var entry = entries.get(id),
-                    variable = entry.frame.vars[entry.name],
-                    items = bridge.toSnap(value);
-                if (variable.value instanceof List && items instanceof List) {
-                    variable.value.becomeArray();
-                    variable.value.contents = items.itemsArray();
-                    variable.value.changed();
-                } else {
-                    variable.value = items;
-                }
-            }
-        };
+        return this.preludeCache.text;
     };
 
-    library.start = function (proc, kind, code) {
+    library.flatPairs = function (pairs) {
+        // what the "with" inputs evaluate to, as name, value, name, value
+        // ... Snap! hands a grouped variadic input over as a list of
+        // groups - a list of two for every "name = value".
+        var items = pairs instanceof List ? pairs.itemsArray() : [],
+            flat = [];
+        if (items.every(each => each instanceof List &&
+                each.length() === 2 && !(each.at(1) instanceof List))) {
+            items.forEach(each => flat.push(each.at(1), each.at(2)));
+            return flat;
+        }
+        return items.slice();
+    };
+
+    library.start = function (proc, kind, code, pairs) {
         // start running code for a Snap! process; answers the state object
-        // the primitive polls
-        var state = {done: false, value: undefined, error: null},
+        // the primitive polls. `pairs` is the List the "with" inputs
+        // evaluate to: name, value, name, value ... The code gets those
+        // values under those names - and nothing else of Snap!'s.
+        var state = {done: false, value: undefined, error: null,
+                changed: null},
             receiver = proc.blockReceiver(),
+            items = this.flatPairs(pairs),
+            finish = handed => {
+                // a list that the code changed in place (append, sort
+                // ...): the Snap! list - the very one that was handed
+                // over, wherever else it is held - gets the new items
+                Array.from(state.changed || []).forEach(index => {
+                    var list = items[index * 2 + 1],
+                        fresh = bridge.toSnap(handed[index * 2 + 1]);
+                    if (list instanceof List && fresh instanceof List) {
+                        list.becomeArray();
+                        list.contents = fresh.itemsArray();
+                        list.changed();
+                    }
+                });
+                state.changed = null;
+            },
             begin = () => {
                 var python = scheduler.python,
-                    scope = this.scopeFor(proc);
+                    made = [],
+                    handed = items.map((each, i) => {
+                        var value;
+                        if (i % 2 === 0) {return String(each); }
+                        value = bridge.toPython(each, true);
+                        if (bridge.isPyProxy(value)) {made.push(value); }
+                        return value;
+                    });
                 SnapPython.runtime.syncFiles();
                 scheduler.spawn(
                     python.run_block,
-                    [kind, String(code), scope, state],
+                    [
+                        kind,
+                        String(code),
+                        // (Python takes the array apart, and Pyodide then
+                        // disposes of the proxies in it: copies, so that
+                        // ours are still there to look at afterwards)
+                        handed.map(each => (bridge.isPyProxy(each) ?
+                            each.copy() : each)),
+                        state,
+                        library.prelude()
+                    ],
                     receiver,
-                    {onEnd: () => {state.done = true; }}
+                    {onEnd: () => {
+                        try {
+                            finish(handed);
+                        } finally {
+                            state.done = true;
+                            made.forEach(proxy => proxy.destroy());
+                        }
+                    }}
                 );
             };
         SnapPython.runtime.load().then(() =>
-            SnapPython.runtime.ensurePackages([String(code)])
+            SnapPython.runtime.ensurePackages([
+                String(code),
+                library.prelude()
+            ])
         ).then(begin, err => {
             state.error = String(err && err.message || err);
             state.done = true;
@@ -403,17 +662,67 @@ SpriteMorph, XML_Element, isNil, localize*/
         return state;
     };
 
+    library.readName = function (code, pairs, receiver) {
+        // "python value <n>" with nothing handed over, n a mere name: the
+        // value of Python's variable, at once. This is how what Python
+        // code assigned is read back - set n to (python value <n>) right
+        // after the code - and nothing may come in between. Answers
+        // undefined if this is not the case (or Python is not there yet).
+        var python = scheduler.python,
+            name = String(code).trim(),
+            state = {value: undefined, error: null},
+            result;
+        if (!python || !python.read_name || (pairs instanceof List &&
+                pairs.length() > 0) ||
+                !/^(my\.)?[\p{L}_][\p{L}\p{N}_]*$/u.test(name)) {
+            return undefined;
+        }
+        scheduler.override.push(receiver);
+        try {
+            if (!python.read_name(name, this.prelude(), state)) {
+                return undefined; // the long way, which sees to the rest
+            }
+        } finally {
+            scheduler.override.pop();
+        }
+        if (state.error) {
+            throw new Error(state.error);
+        }
+        result = bridge.toSnap(state.value);
+        if (bridge.isPyProxy(state.value) && result !== state.value) {
+            state.value.destroy();
+        }
+        return result;
+    };
+
     function primitive(kind) {
         // a Snap! extension primitive that runs Python and waits for it
-        return function (code, proc) {
-            var state;
-            if (!(proc instanceof Process)) {
+        return function (code, pairs, proc) {
+            var state, value;
+            if (pairs instanceof Process) {
+                proc = pairs; // called with the code only
+                pairs = null;
+            } else if (code instanceof Process) {
                 proc = code; // called without an input
                 code = '';
+                pairs = null;
             }
             state = proc.context.accumulator;
             if (!state) {
-                proc.context.accumulator = library.start(proc, kind, code);
+                if (kind === 'eval') {
+                    value = library.readName(
+                        code,
+                        pairs,
+                        proc.blockReceiver()
+                    );
+                    if (value !== undefined) {return value; }
+                }
+                proc.context.accumulator = library.start(
+                    proc,
+                    kind,
+                    code,
+                    pairs
+                );
             } else if (state.done) {
                 if (state.error) {
                     throw new Error(state.error);
@@ -425,6 +734,9 @@ SpriteMorph, XML_Element, isNil, localize*/
         };
     }
 
+    SnapExtensions.primitives.set('py_exec(code, with)', primitive('exec'));
+    SnapExtensions.primitives.set('py_eval(code, with)', primitive('eval'));
+    // (what the blocks of the first version call, see library.upgrade)
     SnapExtensions.primitives.set('py_exec(code)', primitive('exec'));
     SnapExtensions.primitives.set('py_eval(code)', primitive('eval'));
 

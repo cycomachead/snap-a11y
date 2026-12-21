@@ -347,8 +347,10 @@
             if (runtime.hasConditions) {
                 runtime.snap._poll_conditions();
             }
-            bridge.syncGlobals();
         }
+        // what Python's watched variables are now (also after the program
+        // has ended: the console may change them)
+        bridge.updateWatchers();
     });
 
     // errors /////////////////////////////////////////////////////////////
@@ -565,7 +567,9 @@
         SnapPython.ide.stage.removeAllClones();
         scheduler.reset();
         this.python.new_namespace();
-        bridge.mirrored = new Map();
+        // (the Global document is among those about to run - as a whole)
+        this.python.has_run(SnapPython.library.prelude());
+        bridge.removeWatchers();
         bridge.goLive(true);
         scheduler.keepPumping = true;
         this.hasConditions = false;
@@ -641,6 +645,7 @@
         scheduler.keepPumping = false;
         this.setState('idle');
         this.flush();
+        bridge.updateWatchers(); // what the variables ended up as
         try {
             this.collectFiles();
         } catch (err) {
@@ -711,7 +716,10 @@
                 return {error: answer[2]};
             }
             this.syncFiles();
-            return this.ensurePackages([source]).then(() => {
+            return this.ensurePackages([
+                source,
+                SnapPython.library.prelude()
+            ]).then(() => {
                 if (!this.isActive()) {
                     // not part of a running program: a little run of its
                     // own
@@ -722,16 +730,14 @@
                     scheduler.keepPumping = true;
                     this.setState('running');
                 }
-                bridge.primeGlobals();
-                bridge.syncGlobals();
                 target = CodePane.project.targetFor(pane.activeId);
                 return new Promise(resolve => scheduler.spawn(
                     this.python.console_run,
-                    [source, answer[1]],
+                    [source, answer[1], SnapPython.library.prelude()],
                     target || SnapPython.ide.currentSprite,
                     {
                         onEnd: () => {
-                            bridge.syncGlobals();
+                            bridge.updateWatchers();
                             this.flush();
                             if (this.isConsoleOnly && !this.lastError) {
                                 this.status(tr('Ready'), 'ok');

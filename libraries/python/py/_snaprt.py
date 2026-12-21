@@ -18,13 +18,14 @@
 
 import builtins
 import codeop
+import keyword
 import linecache
 import signal
 import sys
 import time
 import traceback
 
-from pyodide.ffi import JsException, can_run_sync, run_sync
+from pyodide.ffi import JsException, can_run_sync, run_sync, to_js
 
 host = None          # the JavaScript side (SnapPython.scheduler), see install()
 namespace = None     # the globals the project's documents run in
@@ -419,10 +420,12 @@ def on_new_run(hook):
 
 def new_namespace():
     """A fresh global namespace for a run, with the Snap! API in it."""
-    global namespace
+    global namespace, _prelude
     import snap
+    _prelude = None
     _handlers.clear()
-    _mirror.clear()
+    _stores.clear()
+    _watched.clear()
     for hook in _run_hooks:
         hook()
     namespace = {"__name__": "__main__", "__builtins__": builtins}
@@ -465,65 +468,112 @@ def wrap_ring(context):
     return ring
 
 
-# Global variables exist twice - in the project's namespace and in Snap! -
-# and bridge.js keeps them equal once per frame. A variable has changed on
-# the Python side if it now is another object than the one seen last time
-# (or, for a list, has another length: appending does not rebind it).
+# two environments ###########################################################
+#
+# Python's variables and Snap!'s are two sets (docs/python/DECISIONS.md,
+# D15): the namespace of the program, the locals of its functions and what
+# Python keeps per sprite (my.x) on this side - global, sprite and script
+# variables on Snap!'s. Nothing keeps the two equal.
+
+_stores = {}      # sprite key (bridge.keyOf) -> {name: value}: my.<name>
+
+
+def store(key=None):
+    """What Python keeps for a sprite (the current one): its my.<name>."""
+    if key is None:
+        key = host.receiverKey()
+    found = _stores.get(key)
+    if found is None:
+        found = _stores[key] = {}
+    return found
+
+
+def copy_store(origin, clone):
+    """A clone starts with a copy of what its parent has."""
+    if origin in _stores:
+        _stores[clone] = dict(_stores[origin])
+
+
+# Watchers (show_variable): a Python variable shown on the stage. bridge.js
+# asks once per frame what has changed.
+
+_watched = {}     # label -> [sprite key or None, name, value seen, copy]
+_UNSET = object()
+_PLAIN = (int, float, str, bool, type(None))
+
+
+def watch(label, key, name):
+    _watched[label] = [key, name, _UNSET, None]
+
+
+def watch_changes():
+    """[label, value, label, value ...] for the watched variables that are
+    not what they were at the last call. (A list that was changed in place
+    counts, up to a size that is cheap to compare every frame.)"""
+    changed = []
+    for label, entry in _watched.items():
+        key, name, seen, copy = entry
+        if key is None:
+            value = namespace.get(name, "") if namespace is not None else ""
+        else:
+            value = _stores.get(key, {}).get(name, "")
+        if type(value) in _PLAIN:
+            same = type(seen) is type(value) and seen == value
+            copy = None
+        elif isinstance(value, list) and len(value) <= 2000:
+            same = value is seen and value == copy
+            copy = None if same else list(value)
+        else:
+            same = value is seen
+            copy = None
+        if not same:
+            entry[2] = value
+            if copy is not None:
+                entry[3] = copy
+            changed.append(label)
+            changed.append(value)
+    return changed
+
 
 # code run from a block #####################################################
 
-class _BlockGlobals(dict):
-    """The globals of Python code that a Snap! block runs (the "python"
-    blocks of libraries/python.xml): the variables Snap! shows that block -
-    script variables, parameters, global variables - come first, then the
-    program's own namespace. Assigning to one of the former sets the Snap!
-    variable; any other name lands in the namespace, where later blocks
-    find it."""
+class _BlockEnv(dict):
+    """The globals of Python code that is handed values by name - by a
+    "python" block of libraries/python.xml ("with name = value") or by
+    snap.python(code, name=value). The names it was handed come first, for
+    this piece of code only (and for the functions it defines); then the
+    namespace of the program. Whatever the code assigns is assigned in the
+    namespace, where the next piece of code finds it.
 
-    def __init__(self, scope, ids):
+    The code does not see Snap!'s variables: what it is to know of them
+    is handed over."""
+
+    def __init__(self, given):
         super().__init__()
-        self._scope = scope
-        self._ids = ids
-        self._lists = {}     # name -> (the list handed out, a copy of it)
+        self._given = given
         dict.__setitem__(self, "__builtins__", builtins)
         dict.__setitem__(self, "__name__", "__main__")
 
     def __getitem__(self, name):
-        if name in self._ids:
-            if name in self._lists:
-                return self._lists[name][0]
-            value = self._scope.get(name)
-            if isinstance(value, list):
-                # a Snap! list comes over as a copy: remember it, so that
-                # what the code does to it (append, sort ...) can be done
-                # to the Snap! list afterwards, see sync()
-                self._lists[name] = (value, list(value))
-            return value
+        if name in self._given:
+            return self._given[name]
         try:
             return namespace[name]
         except KeyError:
             return dict.__getitem__(self, name)
 
     def __setitem__(self, name, value):
-        if name in self._ids:
-            self._lists.pop(name, None)
-            self._scope.set(name, value)
-        else:
-            namespace[name] = value
-
-    def sync(self):
-        """Lists that the code changed in place: change the Snap! lists."""
-        for name, (value, before) in self._lists.items():
-            if value != before:
-                self._scope.update(name, value)
-        self._lists.clear()
+        # (a name that the code assigns at its own level was never among
+        # the given ones, see run_code(); this is for exec() inside it)
+        self._given.pop(name, None)
+        namespace[name] = value
 
     def __delitem__(self, name):
-        if name not in self._ids:      # a Snap! variable stays
+        if self._given.pop(name, _UNSET) is _UNSET:
             del namespace[name]
 
     def __contains__(self, name):
-        return name in self._ids or name in namespace
+        return name in self._given or name in namespace
 
     def get(self, name, default=None):
         try:
@@ -532,46 +582,158 @@ class _BlockGlobals(dict):
             return default
 
 
-def ensure_namespace():
-    """Code may be run from a block before any program was run."""
+def run_code(kind, code, inputs, filename="<python>"):
+    """Run code (kind "exec") or answer the value of an expression (kind
+    "eval") in the namespace of the program, with `inputs` - {name: value}
+    - handed to it:
+
+    * a name the code only reads is the code's own for as long as it runs:
+      it sees the value in place of Python's variable of that name;
+    * a name the code assigns is Python's variable of that name: it is set
+      to the value first, the code then sets it anew - or does not get to
+      it, and the value stays. Either way reading the variable afterwards
+      tells what the code made of it;
+    * "my.x" is the current sprite's my.x, in the same way."""
+    ensure_namespace()
+    register_source(filename, code)
+    given = {}
+    mine = {}
+    for name, value in inputs.items():
+        name = str(name).strip()
+        if name.startswith("my.") and name[3:].isidentifier():
+            mine[name[3:]] = value
+        elif name.isidentifier() and not keyword.iskeyword(name):
+            given[name] = value
+        elif name:
+            raise SnapError(f"{name!r} is not a name that Python can use")
+    shared = {}
+    if given and kind == "exec":
+        from _snapparse import assigned_names
+        for name in assigned_names(code):
+            if name in given:
+                shared[name] = given.pop(name)
+        namespace.update(shared)
+    own = store() if mine else None
+    if mine:
+        own.update(mine)
+    env = _BlockEnv(given) if given else namespace
+    try:
+        if kind == "eval":
+            return eval(compile(code.strip(), filename, "eval"), env)
+        exec(compile(code, filename, "exec"), env)
+        return None
+    finally:
+        # a name that the code deleted (del, "except ... as") is what it
+        # was handed again: what is read back is never missing
+        for name, value in shared.items():
+            namespace.setdefault(name, value)
+        for name, value in mine.items():
+            own.setdefault(name, value)
+
+
+_prelude = None    # the Python of the Global document that the namespace has
+
+
+def ensure_namespace(prelude=None):
+    """Code may be run from a block before any program was run: then the
+    namespace is made here. `prelude` is the Python code of the Global
+    document that has no blocks (import, class ...): the namespace that
+    blocks run their code in has run it - once, and again when it
+    changes."""
+    global _prelude
     if namespace is None:
         new_namespace()
+    if prelude is not None and prelude != _prelude:
+        if prelude.strip():
+            register_source("Global", prelude)
+            exec(compile(prelude, "Global", "exec"), namespace)
+        _prelude = prelude
     return namespace
 
 
-def run_block(kind, code, scope, state):
-    """Run the code of a "python" block for Snap!'s evaluator. `scope` is
-    the JavaScript view of the variables around the block (names(), get(),
-    set()); the outcome goes into the JavaScript object `state` (value /
-    error) that the block's primitive is waiting on."""
-    ensure_namespace()
-    filename = "<block>"
-    register_source(filename, code)
+def has_run(prelude):
+    """A program was started: its Global document is run as a whole."""
+    global _prelude
+    _prelude = prelude
+
+
+def read_name(name, prelude, state):
+    """The value of a Python variable (or my.<name>), at once, for a block
+    that reads back what Python code left: set n to (python value <n>).
+    The outcome goes into the JavaScript object `state` (value / error).
+    Answers False if the namespace is not ready to be read just like that
+    (the Global document's Python has yet to run in it)."""
+    if namespace is None or prelude != _prelude:
+        return False
     try:
-        ids = frozenset(scope.names().to_py())
-        env = _BlockGlobals(scope, ids)
+        if name.startswith("my."):
+            state.value = getattr(namespace["my"], name[3:])
+        elif name in namespace:
+            state.value = namespace[name]
+        elif hasattr(builtins, name):
+            state.value = getattr(builtins, name)
+        else:
+            raise NameError(f"name {name!r} is not defined", name=name)
+    except Exception as error:
+        state.error = _summary(error, name, "<block>")
+    return True
+
+
+def _snapshot(value):
+    if any(isinstance(item, list) for item in value):
+        import copy
+        return copy.deepcopy(value)
+    return list(value)
+
+
+def _summary(error, code, filename):
+    """What Python says, short enough for the bubble Snap! shows at the
+    block: the error itself and, if it is not obvious, where."""
+    where = format_error(error)
+    summary = traceback.format_exception_only(error)[-1].strip()
+    if where[1] == filename:
+        if "\n" in code.strip():
+            summary += f" (line {where[2]})"
+    elif where[1]:
+        summary += f" ({where[1]}, line {where[2]})"
+    name = getattr(error, "name", None)
+    if (isinstance(error, NameError) and isinstance(name, str)
+            and host.isSnapVariable(name)):
+        # the one error that separate variables bring with them
+        summary += (f" - Snap! has a variable {name}, Python does not: each"
+                    f" keeps its own. Hand it over (with {name} = ...), or"
+                    " pass it to the function")
+    return summary
+
+
+def run_block(kind, code, pairs, state, prelude=None):
+    """Run the code of a "python" block for Snap!'s evaluator. `pairs` is
+    what the block was handed: a JavaScript array name, value, name, value
+    ... (values already converted). The outcome goes into the JavaScript
+    object `state` that the block's primitive waits on: value / error, and
+    `changed` - the positions of the lists the code changed in place, for
+    Snap! to change its own."""
+    filename = "<block>"
+    try:
+        ensure_namespace(prelude)
+        items = list(pairs)
+        names, values = items[0::2], items[1::2]
+        before = [_snapshot(value) if isinstance(value, list) else None
+                  for value in values]
         try:
+            value = run_code(kind, code, dict(zip(names, values)), filename)
             if kind == "eval":
-                state.value = eval(
-                    compile(code.strip(), filename, "eval"), env
-                )
-            else:
-                exec(compile(code, filename, "exec"), env)
+                state.value = value
         finally:
-            env.sync()
+            changed = [index for index, value in enumerate(values)
+                       if before[index] is not None
+                       and value != before[index]]
+            if changed:
+                state.changed = to_js(changed)
     except StopScript:
         raise
     except Exception as error:
-        # what Python says, short enough for the bubble Snap! shows at the
-        # block: the error itself and, if it is not obvious, where
-        where = format_error(error)
-        summary = traceback.format_exception_only(error)[-1].strip()
-        if where[1] == filename:
-            if "\n" in code.strip():
-                summary += f" (line {where[2]})"
-        elif where[1]:
-            summary += f" ({where[1]}, line {where[2]})"
-        state.error = summary
+        state.error = _summary(error, code, filename)
 
 
 # the files of the project ##################################################
@@ -658,10 +820,12 @@ def console_check(source):
     return ("incomplete",) if code is None else ("run", "single")
 
 
-def console_run(source, mode):
+def console_run(source, mode, prelude=None):
     """A thread: run what was entered at the prompt, in the namespace of
-    the program. The value of an expression is shown (see _displayhook)."""
-    ensure_namespace()
+    the program (if no program made one, in one that has run the Python
+    of the Global document: its imports and classes are there). The value
+    of an expression is shown (see _displayhook)."""
+    ensure_namespace(prelude)
     register_source(CONSOLE, source)
     if mode == "single":
         code = _console(source, CONSOLE, "single")
@@ -689,41 +853,6 @@ def imports_of(source):
         return find_imports(source)
     except Exception:
         return []
-
-
-def has_global(name):
-    return namespace is not None and name in namespace
-
-
-_mirror = {}
-
-
-def _note(name, value):
-    _mirror[name] = (value, len(value) if isinstance(value, list) else -1)
-
-
-def global_changed(name):
-    if namespace is None or name not in namespace:
-        return False
-    value = namespace[name]
-    seen = _mirror.get(name)
-    if seen is None:
-        return True
-    return value is not seen[0] or (
-        isinstance(value, list) and len(value) != seen[1]
-    )
-
-
-def take_global(name):
-    value = namespace[name]
-    _note(name, value)
-    return value
-
-
-def set_global(name, value):
-    if namespace is not None:
-        namespace[name] = value
-        _note(name, value)
 
 
 def install(js_host):

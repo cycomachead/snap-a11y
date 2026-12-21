@@ -240,6 +240,7 @@
         // what a first attempt found out, see run()
         this.rawDefs = new Set();     // functions that have to stay Python
         this.pythonNames = new Set(); // names that only Python knows
+        this.crossings = new Map();   // kept code -> the names it uses
         this.lineStarts = null;
         this.collectLocalNames();
     }
@@ -984,7 +985,7 @@
             var node = item.node,
                 chunk = this.chunk(node),
                 last = segments[segments.length - 1];
-            (item.isRaw ? [this.rawBlock(node, item.comment, null)] :
+            (item.isRaw ? this.rawBlock(node, item.comment, ctx) :
                 this.statement(node, ctx, item.comment)
             ).forEach(xml => blocks.push(xml));
             if (previous && item.index === previous.index + 1) {
@@ -1304,22 +1305,26 @@
             note = comment ? COMMENT(comment) : '',
             result;
         if (RAW_STATEMENTS.has(node.t) || !handler) {
-            return [this.rawBlock(node, comment, ctx)];
+            return this.rawBlock(node, comment, ctx);
         }
         result = handler.call(this, node, ctx, note);
         if (result === null) {
-            return [this.rawBlock(node, comment, ctx)];
+            return this.rawBlock(node, comment, ctx);
         }
         return result;
     };
 
     Parser.prototype.rawBlock = function (node, comment, ctx) {
-        // "python <code>": the statement, verbatim
+        // "python <code>": the statement, verbatim - with what it uses of
+        // Snap!'s handed to it, and followed by the blocks that read back
+        // what it assigns (see "what crosses" below). Answers the blocks.
         var code = this.text(node),
             first = node.decorator_list && node.decorator_list.length ?
                 node.decorator_list[0] : null,
-            indent;
-        if (ctx && ctx.kind !== 'main') {
+            library = SnapPython.library,
+            indent,
+            crossing;
+        if (ctx.kind !== 'main') {
             // code that leaves the function or loop it is in cannot be
             // run from a block: the construct around it stays Python
             if (hasOwn(node, new Set(['Return', 'Yield', 'YieldFrom',
@@ -1327,8 +1332,7 @@
                 throw new Escape('function');
             }
         }
-        if (ctx && ctx.inLoop && !LOOPS.has(node.t) &&
-                hasLoopExit([node])) {
+        if (ctx.inLoop && !LOOPS.has(node.t) && hasLoopExit([node])) {
             throw new Escape('loop');
         }
         if (first) {
@@ -1341,11 +1345,179 @@
                 line.slice(indent.length) : line)).join('\n');
         this.claimComments(node);
         this.plan.usesLibrary = true;
-        return SnapPython.library.codeBlock(
+        crossing = this.crossing(code, 'exec', ctx);
+        return [library.codeBlock(
             code,
             mark(node),
-            comment ? COMMENT(comment) : ''
-        );
+            comment ? COMMENT(comment) : '',
+            crossing.pairs
+        )].concat(crossing.backs.map(back => B('doSetVar', [
+            L(back.name),
+            library.valueBlock(back.id, '', [])
+        ])));
+    };
+
+    // what crosses ///////////////////////////////////////////////////////
+
+    // Python's variables and Snap!'s are two sets (DECISIONS.md, D15): the
+    // code in a "python" block runs in Python's namespace and sees nothing
+    // of the script it sits in. So what it uses of Snap!'s is handed to it
+    // - python <code> with n = (n) - and what it assigns to a variable of
+    // Snap!'s is read back - set n to (python value <n>). Both are plain
+    // to see in the blocks; generate.js leaves them out of the text again,
+    // which is just the code.
+
+    Parser.prototype.namesOf = function (code, mode) {
+        // what a piece of code does with names that are not its own (see
+        // py/_snapparse.py): {reads, later, writes, my_reads, my_writes}
+        var key = mode + '\n' + code,
+            found = this.crossings.get(key),
+            parser = SnapPython.runtime ? SnapPython.runtime.parser : null;
+        if (found === undefined) {
+            try {
+                found = parser ? JSON.parse(
+                    parser.crossing_json(code, mode)
+                ) : null;
+            } catch (err) {
+                found = null;
+            }
+            found = found || {reads: [], later: [], writes: [],
+                my_reads: [], my_writes: []};
+            this.crossings.set(key, found);
+        }
+        return found;
+    };
+
+    Parser.prototype.snapValue = function (id, ctx, isLater) {
+        // What Snap! has under a name that Python code uses: {xml, name} -
+        // the block that reports it and, for a variable, its name - or
+        // null if the name is Python's own. `isLater`: the name is only
+        // looked up when a function of the code is called. By then the
+        // block is long done: a variable of the script around it and a
+        // custom block can be given along for good, anything else is
+        // looked up in Python at that time.
+        var scope = ctx.scope.find(id),
+            record,
+            name;
+        if (id === '_' && ctx.implicit && !scope) {
+            return {xml: EMPTY, name: null}; // the ring's own input
+        }
+        if (scope) {
+            name = scope.locals.get(id);
+            return {xml: VAR(name), name: name};
+        }
+        if (ctx.scope.ringFor(id)) {return null; }
+        if (!isLater) {
+            if (this.globalById.has(id)) {
+                name = this.globalById.get(id);
+                return {xml: VAR(name), name: name};
+            }
+            if (this.inheritedById.has(id)) {
+                name = this.inheritedById.get(id);
+                return {xml: VAR(name), name: name};
+            }
+        }
+        record = this.ownDefinition(id);
+        if (record) {
+            // a function of the document that is a custom block: a ring
+            // around the block, which Python can call
+            return {
+                xml: this.ringAround(this.customBlock(record,
+                    record.inputs.map(input =>
+                        this.emptyFor(map.slot(input.spec)))), record.type),
+                name: null
+            };
+        }
+        if (isLater || this.pythonNames.has(id) || this.isPythonName(id)) {
+            return null;
+        }
+        // a variable, if something in the text assigns to it (else run()
+        // finds out, and has another go)
+        name = this.globalName(id);
+        return {xml: VAR(name), name: name};
+    };
+
+    Parser.prototype.ownDefinition = function (id) {
+        // the custom block a name stands for - the user's, not one of the
+        // Python library's (python, print ...), which Python has itself
+        var record = this.definitions.get(id),
+            library = SnapPython.library;
+        return record && !(record.definition && library &&
+            library.isLibraryDefinition(record.definition)) ? record : null;
+    };
+
+    Parser.prototype.isPythonName = function (id) {
+        // a name that Python has without anybody assigning to it: a
+        // builtin, a function of the snap API
+        return this.isBuiltinName(id) || map.calls().has(id) ||
+            Object.prototype.hasOwnProperty.call(this.callForms, id) ||
+            Parser.pythonGiven().has(id);
+    };
+
+    Parser.pythonGiven = function () {
+        // (asked of Python itself, once)
+        var parser = SnapPython.runtime ? SnapPython.runtime.parser : null;
+        if (!Parser.givenNames) {
+            try {
+                Parser.givenNames = new Set(JSON.parse(parser.given_names()));
+            } catch (err) {
+                return new Set();
+            }
+        }
+        return Parser.givenNames;
+    };
+
+    Parser.prototype.crossing = function (code, mode, ctx) {
+        // for a piece of code that stays Python: {pairs, backs}
+        //   pairs  [[name, xml]]  the "with" inputs: what Snap! hands it
+        //   backs  [{id, name}]   the variables of Snap!'s to set to what
+        //                         Python has under `id` afterwards
+        var names = this.namesOf(code, mode),
+            pairs = [],
+            backs = [],
+            has = id => pairs.some(pair => pair[0] === id),
+            hand = (id, isLater) => {
+                var value;
+                if (id === 'my' || has(id)) {return; }
+                value = this.snapValue(id, ctx, isLater);
+                if (value) {
+                    pairs.push([id, value.xml]);
+                }
+            },
+            mine = attr => this.assignable({
+                t: 'Attribute',
+                value: {t: 'Name', id: 'my'},
+                attr: attr
+            }, ctx);
+        names.reads.forEach(id => hand(id, false));
+        names.later.forEach(id => hand(id, true));
+        if (mode === 'exec') {
+            names.writes.forEach(id => {
+                // (handed over as well: should the code not get to
+                // assigning it, what is read back is what it was)
+                var value = this.pythonNames.has(id) ? null :
+                        this.snapValue(id, ctx, false);
+                if (value && value.name !== null) {
+                    if (!has(id)) {pairs.push([id, value.xml]); }
+                    backs.push({id: id, name: value.name});
+                }
+            });
+        }
+        if (this.target && !ctx.scope.find('my')) {
+            names.my_reads.forEach(attr => {
+                pairs.push(['my.' + attr, VAR(mine(attr))]);
+            });
+            if (mode === 'exec') {
+                names.my_writes.forEach(attr => {
+                    var name = mine(attr);
+                    if (!has('my.' + attr)) {
+                        pairs.push(['my.' + attr, VAR(name)]);
+                    }
+                    backs.push({id: 'my.' + attr, name: name});
+                });
+            }
+        }
+        return {pairs: pairs, backs: backs};
     };
 
     Parser.prototype.loop = function (node, ctx, build) {
@@ -1856,7 +2028,7 @@
                 return kind === 'boolean' || kind === 'list' ? '<l/>' :
                     EMPTY;
             default:
-                return this.rawExpression(node);
+                return this.rawExpression(node, ctx);
             }
         }
         if (node.t === 'UnaryOp' && node.op === 'USub' &&
@@ -1880,7 +2052,8 @@
             }
         }
         if (node.t === 'Lambda') {
-            return this.lambda(node, slot, ctx) || this.rawExpression(node);
+            return this.lambda(node, slot, ctx) ||
+                this.rawExpression(node, ctx);
         }
         return this.expression(node, ctx, slot);
     };
@@ -1958,19 +2131,24 @@
 
     // expressions ////////////////////////////////////////////////////////
 
-    Parser.prototype.rawExpression = function (node) {
-        // "python value <code>": the expression, verbatim
+    Parser.prototype.rawExpression = function (node, ctx) {
+        // "python value <code>": the expression, verbatim - with what it
+        // uses of Snap!'s handed to it (see "what crosses")
+        var code = node.u || this.text(node);
         this.claimComments(node);
         this.plan.usesLibrary = true;
-        return SnapPython.library.valueBlock(node.u || this.text(node),
-            mark(node));
+        return SnapPython.library.valueBlock(
+            code,
+            mark(node),
+            this.crossing(code, 'eval', ctx).pairs
+        );
     };
 
     Parser.prototype.expression = function (node, ctx, slot) {
         var handler = this.expressionForms[node.t],
             xml = handler ? handler.call(this, node, ctx, slot) : null;
         return xml === null || xml === undefined ?
-            this.rawExpression(node) : xml;
+            this.rawExpression(node, ctx) : xml;
     };
 
     Parser.prototype.flatten = function (node, op) {
@@ -2363,6 +2541,12 @@
             args = node.args,
             xml;
         this.lastCallWasCommand = false;
+        if (func.t === 'Name' && (func.id === 'python' ||
+                func.id === 'python_value') && !ctx.scope.find(func.id) &&
+                !this.ownDefinition(func.id)) {
+            xml = this.pythonCall(node, ctx, asStatement, note, marked);
+            if (xml !== undefined) {return xml; }
+        }
         if (node.keywords.length) {
             return null;
         }
@@ -2390,6 +2574,43 @@
         }
         return this.primitiveCall(func.id, node, ctx, asStatement, note,
             marked);
+    };
+
+    Parser.prototype.pythonCall = function (node, ctx, asStatement, note,
+        marked) {
+        // python("code", n=x + 1) / python_value("code", n=...): a
+        // "python" block that is handed exactly what the call says - the
+        // way generate.js writes a block whose "with" inputs are not just
+        // the variables its code names. Answers undefined for "not that".
+        var library = SnapPython.library,
+            isValue = node.func.id === 'python_value',
+            first = node.args[0],
+            pairs = [],
+            isPlain = node.args.length === 1 && first.t === 'Constant' &&
+                first.k === 'str' && isValue !== !!asStatement;
+        if (!isPlain) {return undefined; }
+        isPlain = node.keywords.every(keyword => {
+            var value = keyword.value;
+            if (keyword.arg !== null && keyword.arg !== undefined) {
+                pairs.push([keyword.arg, this.argument(value, null, ctx)]);
+                return true;
+            }
+            // **{"a name": value}: names that are no identifiers
+            if (value.t !== 'Dict' || value.keys.some(key => !key ||
+                    key.t !== 'Constant' || key.k !== 'str')) {
+                return false;
+            }
+            value.keys.forEach((key, i) => pairs.push([
+                key.v,
+                this.argument(value.values[i], null, ctx)
+            ]));
+            return true;
+        });
+        if (!isPlain) {return undefined; }
+        this.plan.usesLibrary = true;
+        this.lastCallWasCommand = !isValue;
+        return isValue ? library.valueBlock(first.v, mark(marked), pairs) :
+            library.codeBlock(first.v, mark(marked), note, pairs);
     };
 
     Parser.prototype.isVariable = function (id, ctx) {

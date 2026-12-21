@@ -26,19 +26,21 @@
 
     what this is
     ------------
-    The pane is plain, semantic HTML docked next to the Snap! canvas
-    (dock.js). It is a landmark region made of
+    The pane is a morph, docked next to the IDE in Snap!'s own world
+    (dock.js) and drawn with Snap!'s widgets (morphs.js):
 
-        toolbar     run / stop, view, dock side, help, close
-        tab list    one tab per document (the project's scripts, files)
-        tab panel   the text editor (editor.js)
+        toolbar     run / stop, file, language, view, dock side, help, close
+        tabs        one tab per document (the project's scripts, files)
+        the editor  native text, in a hole of the pane (editor.js)
         status      a one-line live region
-        separator   resizes the console
-        console     output log + input line
+        handle      resizes the console
+        console     title, Clear, and - native text again - its log and
+                    its input line
 
-    It knows nothing about any particular language (languages.js) or about
-    how documents relate to sprites (project.js); it shows documents, reports
-    what the user does through events, and offers a few services:
+    This file is what the pane shows and does. It knows nothing about any
+    particular language (languages.js) or about how documents relate to
+    sprites (project.js); it shows documents, reports what the user does
+    through events, and offers a few services:
 
         CodePane.pane.open({view: 'split' | 'code'})
         CodePane.pane.close()
@@ -51,6 +53,7 @@
         CodePane.pane.print(text, stream)         stream: out | err | in |
                                                           result | info
         CodePane.pane.addButton({id, label, ...})
+        CodePane.pane.addMenu({id, label, items})
         CodePane.pane.on(event, callback)
 
     events: open, close, view, side, activate(doc), edit(doc, text),
@@ -58,19 +61,25 @@
 
     accessibility
     -------------
-    * every control is a native element or follows the matching WAI-ARIA
-      Authoring Practices pattern (toolbar, tabs, window splitter, log)
+    * every control is a morph with a parallel element of the matching
+      role (toolbar, button, tab list, tab, separator, status), a stop of
+      the world's Tab ring, and follows the matching WAI-ARIA Authoring
+      Practices pattern; menus are Snap!'s menus, the help is a Snap!
+      dialog
     * F6 / Shift+F6 cycle keyboard focus between Snap!, the editor and the
       console; Escape then Tab leaves the editor
-    * status changes and errors are announced through live regions
+    * status changes are announced by the status line (a live region),
+      errors through the world's live region
 
     prerequisites:
     --------------
-    needs dock.js, editor.js, languages.js
+    needs dock.js, morphs.js, editor.js, languages.js
 
 */
 
-/*global localize, IDE_Morph*/
+/*global localize, IDE_Morph, DialogBoxMorph, TextMorph, MorphicPreferences,
+Point, WHITE, ZOOM*/
+
 
 /*jshint esversion: 11*/
 
@@ -87,7 +96,7 @@
     }
 
     function el(tag, attributes, children) {
-        // tiny DOM builder: el('button', {class: 'x', type: 'button'}, 'ok')
+        // tiny DOM builder: el('div', {class: 'x', role: 'log'}, 'text')
         var node = document.createElement(tag);
         Object.keys(attributes || {}).forEach(key => {
             var value = attributes[key];
@@ -112,28 +121,9 @@
         return node;
     }
 
-    function icon(path) {
-        // a decorative 16px icon; the button's text is its accessible name
-        var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
-            shape = document.createElementNS(
-                'http://www.w3.org/2000/svg',
-                'path'
-            );
-        svg.setAttribute('viewBox', '0 0 16 16');
-        svg.setAttribute('width', '14');
-        svg.setAttribute('height', '14');
-        svg.setAttribute('aria-hidden', 'true');
-        svg.setAttribute('focusable', 'false');
-        svg.setAttribute('class', 'cp-icon');
-        shape.setAttribute('d', path);
-        shape.setAttribute('fill', 'currentColor');
-        shape.setAttribute('fill-rule', 'evenodd');
-        svg.appendChild(shape);
-        return svg;
-    }
-
     pane = CodePane.pane = {
-        element: null,
+        morph: null,        // the CodePaneMorph (morphs.js)
+        built: false,
         ide: null,
         editor: null,       // the editor instance (editor.js)
         editorReady: null,  // promise for it
@@ -141,30 +131,37 @@
         documents: [],
         activeId: null,
         listeners: {},
-        buttons: {},
+        buttons: {},        // id -> CodePaneButtonMorph
+        menus: {},          // id -> {open, close}
         history: [],        // console input history
         historyIndex: -1,
         promptText: '>>>',  // what stands in front of the console's input
         promptLabel: null,  // its name for assistive technology
+        statusText: '',
+        statusKind: 'info',
+        runState: 'idle',
         maxOutputNodes: 2000,
         consoleShare: 0.3,  // share of the pane's height
-        stageShare: 0.3,    // the stage's largest share of the world's
-                            // width while blocks and code are side by side
+        stageShare: 0.3,    // the stage's largest share of the IDE's width
+                            // while blocks and code are side by side
         minStageRatio: 0.25,
         stageBefore: null,  // the stage's scale before the pane opened
-        icons: {
-            run: 'M3 1.5v13l11-6.5z',
-            stop: 'M2.5 2.5h11v11h-11z',
-            split: 'M1 2h14v12H1zM2.5 3.5v9h4.75v-9zm6.25 0v9h4.75v-9z',
-            code: 'M1 2h14v12H1zM2.5 3.5v9h11v-9z',
-            below: 'M1 2h14v12H1zM2.5 3.5v4.25h11V3.5zm0 5.75v3.25h11V9.25z',
-            help: 'M1 3.5h14v9H1zM2.5 5v6h11V5zM3.5 6h1.5v1.5H3.5zM6 6h1.5v1.5H6z' +
-                'M8.5 6H10v1.5H8.5zM11 6h1.5v1.5H11zM4.5 8.5h7V10h-7z',
-            close: 'M3.2 2.1 8 6.9l4.8-4.8 1.1 1.1L9.1 8l4.8 4.8-1.1 1.1L8 ' +
-                '9.1l-4.8 4.8-1.1-1.1L6.9 8 2.1 3.2z',
-            clear: 'M2 3h12v1.5H2zM3.5 5.5h9l-.7 8.5H4.2zM6 1.5h4V3H6z',
-            file: 'M3 1h6.5L13 4.5V15H3zM4.5 2.5v11h7V5.5H8.5v-3z'
-        }
+        themeKey: null,     // (morphs.js) what the pane is coloured for
+        zoom: null          // the world's magnification the texts follow
+    };
+
+    // the element of the page that everything of the pane is inside: the
+    // parallel element of its morph. null while the pane is closed.
+    Object.defineProperty(pane, 'element', {
+        get: function () {
+            return this.morph ? this.morph.rootElement() : null;
+        },
+        enumerable: true
+    });
+
+    pane.world = function () {
+        return this.morph && this.morph.world() ||
+            (this.ide ? this.ide.world() : null) || window.world || null;
     };
 
     // events /////////////////////////////////////////////////////////////
@@ -186,51 +183,21 @@
         });
     };
 
-    // building the DOM ///////////////////////////////////////////////////
+    // building ///////////////////////////////////////////////////////////
 
     pane.build = function () {
-        var myself = this,
-            root;
-        if (this.element) {return this.element; }
+        // The native texts first - the editor's place and the console's
+        // log and input line, ordinary HTML - then the morph that shows
+        // them in its holes, with everything else drawn around them.
+        if (this.built) {return this.morph; }
 
-        this.toolbar = el('div', {
-            class: 'cp-toolbar',
-            role: 'toolbar',
-            'aria-label': tr('Code pane'),
-            'aria-orientation': 'horizontal'
-        });
-        this.tablist = el('div', {
-            class: 'cp-tabs',
-            role: 'tablist',
-            'aria-label': tr('Documents')
-        });
         this.editorHost = el('div', {class: 'cp-editor-host'});
         this.panel = el('div', {
             class: 'cp-panel',
             id: 'cp-panel',
             role: 'tabpanel'
         }, this.editorHost);
-        this.status = el('div', {
-            class: 'cp-status cp-status-info',
-            id: 'cp-status',
-            role: 'status'
-        });
-        this.alert = el('div', {
-            class: 'cp-sr-only',
-            id: 'cp-alert',
-            role: 'alert'
-        });
-        this.consoleSplitter = el('div', {
-            class: 'cp-console-splitter',
-            id: 'cp-console-splitter',
-            role: 'separator',
-            tabindex: '0',
-            'aria-orientation': 'horizontal',
-            'aria-label': tr('Resize console'),
-            'aria-valuemin': '10',
-            'aria-valuemax': '80',
-            'aria-controls': 'cp-console'
-        });
+
         this.output = el('div', {
             class: 'cp-output',
             id: 'cp-output',
@@ -253,25 +220,15 @@
             'aria-label': tr('Console input'),
             'aria-describedby': 'cp-input-hint'
         });
-        this.clearButton = el('button', {
-            type: 'button',
-            class: 'cp-button cp-button-small',
-            id: 'cp-clear'
-        }, [icon(this.icons.clear), el('span', {text: tr('Clear')})]);
-        this.console = el('section', {
-            class: 'cp-console',
-            id: 'cp-console',
-            'aria-label': tr('Console')
+        this.consoleSurface = el('div', {
+            class: 'cp-console-text',
+            id: 'cp-console-text'
         }, [
-            el('div', {class: 'cp-console-bar'}, [
-                this.consoleTitle = el('span', {
-                    class: 'cp-console-title',
-                    'aria-hidden': 'true',
-                    text: tr('Console')
-                }),
-                this.clearButton
-            ]),
-            this.output,
+            // Snap!'s parallel tree is an "application": a screen reader
+            // hands every key to it. The log is something to read line by
+            // line, so it says that it is a document.
+            el('div', {class: 'cp-output-frame', role: 'document'},
+                this.output),
             el('div', {class: 'cp-input-row'}, [
                 this.prompt,
                 this.input,
@@ -285,276 +242,97 @@
                 })
             ])
         ]);
-        this.helpDialog = this.buildHelp();
 
-        root = el('section', {
-            class: 'codepane',
-            id: 'codepane',
-            'aria-label': tr('Code')
-        }, [
-            this.toolbar,
-            this.tablist,
-            this.panel,
-            this.status,
-            this.alert,
-            this.consoleSplitter,
-            this.console,
-            this.helpDialog
-        ]);
-        this.element = root;
+        this.morph = new CodePane.morphs.CodePaneMorph(this);
+        this.themeKey = CodePane.themeKey();
+        this.built = true;
 
         this.buildToolbar();
-        this.wireToolbarKeys();
-        this.wireTabKeys();
         this.wireConsole();
-        this.wireConsoleSplitter();
 
-        // a file dropped on the pane is the pane's, not Morphic's (which
-        // listens on window and would import it as data)
-        root.addEventListener('dragover', event => event.preventDefault());
-        root.addEventListener('drop', event => {
-            event.preventDefault();
-            event.stopPropagation();
-            myself.emit('drop', event.dataTransfer);
-        });
-
+        // a file dropped on the pane is the pane's, not Snap!'s (which
+        // listens on window and would import it as data, or as a project)
+        window.addEventListener('drop', event => this.dropped(event), true);
         document.addEventListener('keydown', event =>
-            myself.globalKeydown(event), true);
+            this.globalKeydown(event), true);
+        document.addEventListener('keydown', event =>
+            this.keyUsedUp(event), false);
 
         this.setStatus(tr('Ready'), 'info');
+        this.refreshPrompt();
         this.emit('built');
-        return root;
+        return this.morph;
     };
 
-    pane.buildHelp = function () {
-        // the keyboard shortcuts, in a native modal dialog
-        var close = el('button', {
-                type: 'button',
-                class: 'cp-button',
-                id: 'cp-help-close',
-                text: tr('Close')
-            }),
-            rows = [
-                ['F6', tr('next area: Snap!, editor, console')],
-                ['Shift+F6', tr('previous area')],
-                ['Escape, Tab', tr('leave the editor (Tab alone indents)')],
-                ['Ctrl+M', tr('editor: switch Tab between indenting and ' +
-                    'moving focus')],
-                ['F8', tr('editor: go to the next problem')],
-                ['Alt+F1', tr('editor: accessibility help')],
-                ['Ctrl+Enter', tr('run the program (in the editor)')],
-                ['Ctrl+.', tr('stop')],
-                [tr('Left / Right'), tr('move within the toolbar and the tabs')],
-                [tr('Down'), tr('on a menu button: open its menu')],
-                ['Ctrl+L', tr('in the console: clear the log')],
-                [tr('Arrow keys'), tr('on a separator: resize')],
-                [tr('Home / End'), tr('on a separator: largest / smallest')],
-                ['Enter', tr('in the console: run the input')],
-                ['Shift+Enter', tr('in the console: new line')],
-                [tr('Up / Down'), tr('in the console: earlier / later input')]
-            ],
-            table = el('table', {class: 'cp-help-table'}, [
-                el('thead', {}, el('tr', {}, [
-                    el('th', {scope: 'col', text: tr('Keys')}),
-                    el('th', {scope: 'col', text: tr('Action')})
-                ])),
-                el('tbody', {}, rows.map(row => el('tr', {}, [
-                    el('th', {scope: 'row'}, el('kbd', {text: row[0]})),
-                    el('td', {text: row[1]})
-                ])))
-            ]),
-            dialog = el('dialog', {
-                class: 'cp-help',
-                id: 'cp-help',
-                'aria-labelledby': 'cp-help-title'
-            }, [
-                el('h2', {
-                    id: 'cp-help-title',
-                    class: 'cp-help-title',
-                    text: tr('Keyboard shortcuts')
-                }),
-                table,
-                el('div', {class: 'cp-help-actions'}, close)
-            ]);
-        close.addEventListener('click', () => dialog.close());
-        this.helpBody = table;
-        return dialog;
+    pane.relayout = function () {
+        // something of the pane's chrome has changed its size or its place
+        // in the order of things
+        var morph = this.morph;
+        if (!morph) {return; }
+        morph.renumber();
+        morph.fixLayout();
+        morph.changed();
+    };
+
+    pane.dropped = function (event) {
+        var data = event.dataTransfer,
+            world = this.world(),
+            morph = this.morph,
+            box,
+            inPane;
+        if (!this.isOpen() || !morph || !world || !data || !data.files ||
+                !data.files.length) {
+            return;
+        }
+        box = world.worldCanvas.getBoundingClientRect();
+        inPane = CodePane.dock.contains(event.target) ||
+            morph.bounds.containsPoint(new Point(
+                (event.clientX - box.left) / ZOOM,
+                (event.clientY - box.top) / ZOOM
+            ));
+        if (!inPane) {return; }
+        event.preventDefault();
+        event.stopPropagation();
+        this.emit('drop', data);
     };
 
     // toolbar ////////////////////////////////////////////////////////////
 
     pane.addButton = function (spec) {
-        // spec: {id, label, icon, hint, action, toggle, group, before}
-        // answer the <button>. `toggle` makes it a pressed-state button.
-        var button = el('button', {
-                type: 'button',
-                class: 'cp-button' + (spec.primary ? ' cp-button-primary' : ''),
-                id: 'cp-' + spec.id,
-                title: spec.hint || null,
-                'aria-pressed': spec.toggle ? 'false' : null,
-                'aria-haspopup': spec.haspopup || null
-            }, [
-                spec.icon ? icon(this.icons[spec.icon] || spec.icon) : null,
-                el('span', {class: 'cp-button-label', text: spec.label})
-            ]),
-            before = spec.before ? this.buttons[spec.before] : null;
-        button.addEventListener('click', event => {
-            if (button.getAttribute('aria-disabled') === 'true') {return; }
-            if (spec.action) {
-                spec.action.call(this, event, button);
-            }
-        });
+        // spec: {id, label, icon, hint, action, toggle, before, end,
+        // primary, haspopup}. Answer the button (a CodePaneButtonMorph).
+        // `toggle` makes it a button that is on or off; `before` names
+        // the button it goes in front of.
+        var button;
+        this.build();
+        button = new CodePane.morphs.CodePaneButtonMorph(spec, this);
+        this.morph.toolbar.addButton(
+            button,
+            spec.before ? this.buttons[spec.before] : null
+        );
         this.buttons[spec.id] = button;
-        if (before && before.parentNode === this.toolbar) {
-            this.toolbar.insertBefore(button, before);
-        } else {
-            this.toolbar.appendChild(button);
-        }
-        this.refreshToolbarTabStops();
+        this.relayout();
         return button;
     };
 
     pane.addMenu = function (spec) {
         // spec: {id, label, icon, hint, before, items: function () -> [
-        //     {id, label, action, disabled} | null (a separator)]}
-        // A toolbar button that opens a menu (the WAI-ARIA menu button
-        // pattern): Enter, Space or Down open it, Up / Down move, Home and
-        // End jump, Escape closes it and goes back to the button, Tab
-        // closes it and moves on.
-        var myself = this,
-            menu = el('div', {
-                class: 'cp-menu',
-                id: 'cp-menu-' + spec.id,
-                role: 'menu',
-                'aria-labelledby': 'cp-' + spec.id,
-                hidden: ''
-            }),
-            button;
-
-        function items() {
-            return Array.from(menu.querySelectorAll(
-                '[role=menuitem], [role=menuitemradio]'
-            ));
-        }
-
-        function close(refocus) {
-            if (menu.hidden) {return; }
-            menu.hidden = true;
-            button.setAttribute('aria-expanded', 'false');
-            document.removeEventListener('mousedown', outside, true);
-            if (refocus) {
-                button.focus();
-            }
-        }
-
-        function outside(event) {
-            if (!menu.contains(event.target) &&
-                    !button.contains(event.target)) {
-                close(false);
-            }
-        }
-
-        function open(last) {
-            var box, all;
-            menu.textContent = '';
-            spec.items.call(myself).forEach(item => {
-                var entry;
-                if (!item) {
-                    menu.appendChild(el('div', {
-                        class: 'cp-menu-separator',
-                        role: 'separator'
-                    }));
-                    return;
+        //     {id, label, action, checked, disabled} | null (a line)]}
+        // A toolbar button that opens a menu - one of Snap!'s menus:
+        // Enter, Space or Down open it, the arrow keys move, Escape
+        // closes it and goes back to the button. An item with `checked`
+        // is one of several to choose from; a disabled item is left out
+        // (Snap!'s menus list what can be done).
+        var button = this.addButton(Object.assign({}, spec, {menu: true}));
+        this.menus[spec.id] = {
+            open: () => button.openMenu(),
+            close: () => {
+                var world = this.world();
+                if (world && world.activeMenu) {
+                    world.activeMenu.destroy();
                 }
-                // (an item with `checked` is one of several to choose from)
-                entry = el('button', {
-                    type: 'button',
-                    class: 'cp-menu-item',
-                    id: 'cp-menu-' + spec.id + '-' + item.id,
-                    role: item.checked === undefined ? 'menuitem' :
-                        'menuitemradio',
-                    tabindex: '-1',
-                    'aria-checked': item.checked === undefined ? null :
-                        String(!!item.checked),
-                    'aria-disabled': item.disabled ? 'true' : null,
-                    text: item.label
-                });
-                entry.addEventListener('click', event => {
-                    if (item.disabled) {return; }
-                    close(true);
-                    item.action.call(myself, event);
-                });
-                menu.appendChild(entry);
-            });
-            box = button.getBoundingClientRect();
-            menu.hidden = false;
-            menu.style.left = Math.max(4, Math.min(
-                box.left - myself.element.getBoundingClientRect().left,
-                myself.element.clientWidth - menu.offsetWidth - 4
-            )) + 'px';
-            menu.style.top = (box.bottom -
-                myself.element.getBoundingClientRect().top + 2) + 'px';
-            button.setAttribute('aria-expanded', 'true');
-            document.addEventListener('mousedown', outside, true);
-            all = items();
-            if (all.length) {
-                all[last ? all.length - 1 : 0].focus();
             }
-        }
-
-        button = this.addButton({
-            id: spec.id,
-            label: spec.label,
-            icon: spec.icon,
-            hint: spec.hint,
-            before: spec.before,
-            haspopup: 'menu',
-            action: () => (menu.hidden ? open(false) : close(true))
-        });
-        button.setAttribute('aria-expanded', 'false');
-        button.setAttribute('aria-controls', menu.id);
-        button.addEventListener('keydown', event => {
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault();
-                event.stopPropagation();
-                open(event.key === 'ArrowUp');
-            }
-        });
-        menu.addEventListener('keydown', event => {
-            var all = items(),
-                index = all.indexOf(document.activeElement),
-                next = null;
-            switch (event.key) {
-            case 'ArrowDown':
-                next = all[(index + 1) % all.length];
-                break;
-            case 'ArrowUp':
-                next = all[(index - 1 + all.length) % all.length];
-                break;
-            case 'Home':
-                next = all[0];
-                break;
-            case 'End':
-                next = all[all.length - 1];
-                break;
-            case 'Escape':
-                close(true);
-                break;
-            case 'Tab':
-                close(true);
-                return; // and on to wherever Tab goes from the button
-            default:
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-            if (next) {
-                next.focus();
-            }
-        });
-        this.element.appendChild(menu);
-        this.menus = this.menus || {};
-        this.menus[spec.id] = {element: menu, open: open, close: close};
+        };
         return button;
     };
 
@@ -572,7 +350,7 @@
                 'aria-hidden': 'true',
                 hidden: ''
             });
-            this.element.appendChild(input);
+            document.body.appendChild(input);
         }
         input.multiple = !!(options && options.multiple);
         input.accept = options && options.accept || '';
@@ -604,42 +382,43 @@
                 {type: type || 'text/plain;charset=utf-8'}
             )),
             link = el('a', {href: url, download: name, hidden: ''});
-        this.element.appendChild(link);
+        document.body.appendChild(link);
         link.click();
         link.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 10000);
     };
 
     pane.setButtonLabel = function (id, label) {
-        var button = this.buttons[id],
-            text = button ? button.querySelector('.cp-button-label') : null;
-        if (text) {
-            text.textContent = label;
+        var button = this.buttons[id];
+        if (button && button.spec.label !== label) {
+            button.setLabel(label);
+            this.relayout();
         }
     };
 
     pane.setButtonEnabled = function (id, enabled) {
         // disabled toolbar buttons stay focusable so they remain discoverable
         var button = this.buttons[id];
-        if (!button) {return; }
-        if (enabled) {
-            button.removeAttribute('aria-disabled');
-        } else {
-            button.setAttribute('aria-disabled', 'true');
+        if (button) {
+            button.setEnabled(!!enabled);
         }
     };
 
     pane.setButtonVisible = function (id, visible) {
         var button = this.buttons[id];
-        if (!button) {return; }
-        button.hidden = !visible;
-        this.refreshToolbarTabStops();
+        if (!button || button.isVisible === !!visible) {return; }
+        if (visible) {
+            button.show();
+        } else {
+            button.hide();
+        }
+        this.relayout();
     };
 
     pane.setButtonPressed = function (id, pressed) {
         var button = this.buttons[id];
         if (button) {
-            button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+            button.setPressed(pressed);
         }
     };
 
@@ -689,6 +468,7 @@
             id: 'help',
             label: tr('Keys'),
             icon: 'help',
+            end: true,
             haspopup: 'dialog',
             hint: tr('Keyboard shortcuts'),
             action: () => this.showHelp()
@@ -697,6 +477,7 @@
             id: 'close',
             label: tr('Close'),
             icon: 'close',
+            end: true,
             hint: tr('Close the code pane'),
             action: () => this.close(true)
         });
@@ -709,82 +490,94 @@
     pane.setRunState = function (state) {
         // idle | loading | running | listening - a language reports what
         // its program is doing; the buttons follow
-        var active = state === 'running' || state === 'listening';
+        var active = state === 'running' || state === 'listening',
+            root = this.element;
         this.runState = state;
         this.setButtonEnabled('stop', active);
         this.setButtonEnabled('run', state !== 'loading');
-        if (this.element) {
-            this.element.dataset.runState = state;
+        if (root) {
+            root.dataset.runState = state;
         }
         this.emit('runstate', state);
     };
 
-    pane.toolbarButtons = function () {
-        return Array.from(this.toolbar.querySelectorAll('button'))
-            .filter(button => !button.hidden);
-    };
-
-    pane.refreshToolbarTabStops = function () {
-        // roving tabindex: exactly one button of the toolbar is a Tab stop
-        var buttons = this.toolbarButtons(),
-            current = buttons.find(button => button.tabIndex === 0) ||
-                buttons[0];
-        Array.from(this.toolbar.querySelectorAll('button')).forEach(button => {
-            button.tabIndex = button === current ? 0 : -1;
-        });
-    };
-
-    function rove(items, current, key) {
-        // answer the item arrow / Home / End navigation leads to, or null
-        var index = items.indexOf(current);
-        if (!items.length) {return null; }
-        switch (key) {
-        case 'ArrowRight':
-        case 'ArrowDown':
-            return items[(index + 1) % items.length];
-        case 'ArrowLeft':
-        case 'ArrowUp':
-            return items[(index - 1 + items.length) % items.length];
-        case 'Home':
-            return items[0];
-        case 'End':
-            return items[items.length - 1];
-        default:
-            return null;
-        }
-    }
-
-    pane.wireToolbarKeys = function () {
-        this.toolbar.addEventListener('keydown', event => {
-            var buttons = this.toolbarButtons(),
-                next;
-            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                return; // a horizontal toolbar: up / down are not ours
-            }
-            next = rove(buttons, document.activeElement, event.key);
-            if (!next) {return; }
-            buttons.forEach(button => {button.tabIndex = -1; });
-            next.tabIndex = 0;
-            next.focus();
-            event.preventDefault();
-        });
-        this.toolbar.addEventListener('focusin', event => {
-            // clicking a button makes it the toolbar's Tab stop
-            if (event.target.tagName === 'BUTTON') {
-                this.toolbarButtons().forEach(button => {
-                    button.tabIndex = button === event.target ? 0 : -1;
-                });
-            }
-        });
+    pane.helpRows = function () {
+        return [
+            ['F6', tr('next area: Snap!, editor, console')],
+            ['Shift+F6', tr('previous area')],
+            ['Tab, Shift+Tab', tr('next / previous control')],
+            ['Escape, Tab', tr('leave the editor (Tab alone indents)')],
+            ['Ctrl+M', tr('editor: switch Tab between indenting and ' +
+                'moving focus')],
+            ['F8', tr('editor: go to the next problem')],
+            ['Alt+F1', tr('editor: accessibility help')],
+            ['Ctrl+Enter', tr('run the program (in the editor)')],
+            ['Ctrl+.', tr('stop')],
+            [tr('Left / Right'), tr('move within the toolbar and the tabs')],
+            [tr('Down'), tr('on a menu button: open its menu')],
+            ['Ctrl+L', tr('in the console: clear the log')],
+            [tr('Arrow keys'), tr('on a handle: resize')],
+            [tr('Home / End'), tr('on a handle: largest / smallest')],
+            ['Enter', tr('in the console: run the input')],
+            ['Shift+Enter', tr('in the console: new line')],
+            [tr('Up / Down'), tr('in the console: earlier / later input')]
+        ];
     };
 
     pane.showHelp = function () {
-        if (this.helpDialog.showModal) {
-            this.helpDialog.showModal();
-        } else {
-            this.helpDialog.setAttribute('open', '');
-        }
-        this.helpDialog.querySelector('button').focus();
+        // the keyboard shortcuts, in one of Snap!'s dialogs. Its text is
+        // the dialog's description, so a screen reader reads it out.
+        var world = this.world(),
+            dialog,
+            body;
+        if (!world) {return null; }
+        dialog = new DialogBoxMorph();
+        dialog.key = 'codepane-help';
+        body = new TextMorph(
+            this.helpRows().map(row =>
+                row[0] + '  —  ' + row[1]).join('\n'),
+            dialog.fontSize,
+            dialog.fontStyle,
+            true,
+            false,
+            'left',
+            null,
+            null,
+            MorphicPreferences.isFlat ? null : new Point(1, 1),
+            WHITE
+        );
+        dialog.labelString = tr('Keyboard shortcuts');
+        dialog.createLabel();
+        dialog.addBody(body);
+        dialog.addButton('ok', tr('Close'));
+        dialog.fixLayout();
+        dialog.popUp(world);
+        return dialog;
+    };
+
+    pane.askText = function (title, value) {
+        // ask the user for a line of text, in one of Snap!'s dialogs;
+        // answers a promise for it - null if the dialog went away without
+        // an answer (cancelled, or replaced by the next one)
+        var world = this.world();
+        return new Promise(resolve => {
+            var dialog,
+                answered = false,
+                answer = text => {
+                    if (!answered) {
+                        answered = true;
+                        resolve(text);
+                    }
+                };
+            if (!world) {return resolve(null); }
+            dialog = new DialogBoxMorph(null, answer);
+            dialog.key = 'codepane-ask';
+            dialog.destroy = function () {
+                DialogBoxMorph.prototype.destroy.call(this);
+                answer(null);
+            };
+            dialog.prompt(title, value || '', world);
+        });
     };
 
     // documents and tabs /////////////////////////////////////////////////
@@ -816,54 +609,31 @@
     };
 
     pane.renderTabs = function () {
-        var hadFocus = this.tablist.contains(document.activeElement);
-        this.tablist.textContent = '';
-        this.documents.forEach(doc => {
-            var selected = doc.id === this.activeId,
-                tab = el('button', {
-                    type: 'button',
-                    class: 'cp-tab' + (doc.isFile ? ' cp-tab-file' : ''),
-                    id: this.tabId(doc),
-                    role: 'tab',
-                    title: doc.hint || null,
-                    'aria-selected': selected ? 'true' : 'false',
-                    'aria-controls': 'cp-panel',
-                    tabindex: selected ? '0' : '-1',
-                    text: doc.title
-                });
-            tab.addEventListener('click', () => this.activate(doc.id, true));
-            this.tablist.appendChild(tab);
-        });
-        if (hadFocus) {
-            this.focusActiveTab();
+        var morph = this.morph,
+            world,
+            hadFocus;
+        if (!morph) {return; }
+        world = morph.world();
+        hadFocus = !!world &&
+            morph.tabs.tabs.indexOf(world.focusedMorph) > -1;
+        if (morph.tabs.setDocuments(this.documents)) {
+            // other tabs than before
+            this.relayout();
+            if (hadFocus) {
+                this.focusActiveTab();
+            }
         }
     };
 
     pane.focusActiveTab = function () {
-        var doc = this.activeDocument(),
-            tab = doc ? document.getElementById(this.tabId(doc)) : null;
-        if (tab) {
-            tab.focus();
+        var world = this.morph ? this.morph.world() : null,
+            tab = this.morph ? this.morph.tabs.tabFor(this.activeId) : null;
+        if (world && tab && world.setFocus) {
+            world.setFocus(tab, {
+                viaKeyboard: world.lastInputWasKeyboard,
+                force: true
+            });
         }
-    };
-
-    pane.wireTabKeys = function () {
-        this.tablist.addEventListener('keydown', event => {
-            var tabs = Array.from(this.tablist.querySelectorAll('[role=tab]')),
-                next;
-            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                return;
-            }
-            next = rove(tabs, document.activeElement, event.key);
-            if (!next) {return; }
-            event.preventDefault();
-            // tabs activate when they receive focus (cheap to switch)
-            this.activate(
-                this.documents[tabs.indexOf(next)].id,
-                true
-            );
-            this.focusActiveTab();
-        });
     };
 
     pane.activate = function (id, byUser) {
@@ -890,13 +660,11 @@
 
     pane.showActiveDocument = function () {
         // put the active document into the editor
-        var doc = this.activeDocument(),
-            tab = doc ? document.getElementById(this.tabId(doc)) : null;
-        if (tab) {
-            this.panel.setAttribute('aria-labelledby', tab.id);
-            if (tab.scrollIntoView) {
-                tab.scrollIntoView({block: 'nearest', inline: 'nearest'});
-            }
+        var doc = this.activeDocument();
+        if (!this.built) {return; }
+        if (doc) {
+            // (the tab's parallel element: its text is the title)
+            this.panel.setAttribute('aria-labelledby', this.tabId(doc));
         } else {
             this.panel.removeAttribute('aria-labelledby');
         }
@@ -991,6 +759,10 @@
                     this.emit('cursor', active, position);
                 }
             });
+            if (editor.setZoom) {
+                editor.setZoom(ZOOM);
+            }
+            this.morph.colorHoles(); // (it may have a colour of its own)
             this.showActiveDocument();
             this.emit('editor', editor);
             return editor;
@@ -998,30 +770,75 @@
         return this.editorReady;
     };
 
+    // what the editor's hole (morphs.js) asks
+
+    pane.enterEditor = function (backwards) {
+        // the Tab ring has arrived at the editor
+        var stops = this.editorStops();
+        if (backwards && stops.length > 1) {
+            return stops[stops.length - 1].focus();
+        }
+        if (this.editor) {
+            this.editor.focus();
+        }
+    };
+
+    pane.editorWantsTab = function () {
+        // does the editor use the Tab key that was just pressed itself?
+        // (it indents - until Escape was pressed, see editor.js)
+        return !!this.editor && !!this.editor.wantsTab &&
+            this.editor.wantsTab();
+    };
+
+    pane.editorStops = function () {
+        // what Tab walks through inside the editor's hole once the editor
+        // lets go of the key: an editor with a list of problems below it
+        // has that list, a richer one is one stop
+        if (!this.editor || this.editor.kind !== 'textarea') {return []; }
+        return CodePane.editor.tabbables(this.panel);
+    };
+
+    pane.editorBackground = function () {
+        // the colour behind the editor's text ([r, g, b]) if it is not the
+        // one Snap!'s theme puts behind text
+        return this.editor && this.editor.background ?
+            this.editor.background() : null;
+    };
+
+    pane.leave = function (host, backwards) {
+        // move focus to the control after / before a native text (which
+        // has decided that a Tab key is not for it)
+        var hole = CodePane.dock.holeOf(host);
+        if (!hole) {return false; }
+        return CodePane.dock.tabFrom(hole, backwards);
+    };
+
     // status and announcements ///////////////////////////////////////////
 
     pane.setStatus = function (text, kind) {
-        // the visible status line is a polite live region
-        if (!this.status) {return; }
+        // the status line is a polite live region
+        if (!this.built) {return; }
         kind = kind || 'info';
-        if (this.status.textContent === text &&
-                this.status.dataset.kind === kind) {
+        if (this.statusText === text && this.statusKind === kind) {
             return;
         }
-        this.status.className = 'cp-status cp-status-' + kind;
-        this.status.dataset.kind = kind;
-        this.status.textContent = text;
+        this.statusText = text;
+        this.statusKind = kind;
+        this.morph.status.setText(text, kind);
     };
 
     pane.announce = function (text, assertive) {
-        // speak without changing what is on screen
-        var region = assertive ? this.alert : this.status;
-        if (!region) {return; }
+        // speak without changing what is on screen - unless it is polite,
+        // then the status line says it
+        var world;
+        if (!this.built) {return; }
         if (!assertive) {
-            return this.setStatus(text, this.status.dataset.kind);
+            return this.setStatus(text, this.statusKind);
         }
-        region.textContent = '';
-        window.setTimeout(() => {region.textContent = text; }, 30);
+        world = this.world();
+        if (world && world.announce) {
+            world.announce(text, {assertive: true});
+        }
     };
 
     // console ////////////////////////////////////////////////////////////
@@ -1030,10 +847,14 @@
         // append text to the console output. Chunks of the same stream are
         // joined; a chunk need not end with a newline.
         var out = this.output,
-            last = out.lastElementChild,
-            atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 8,
+            last,
+            atBottom,
             node;
-        if (text === null || text === undefined || text === '') {return; }
+        if (!out || text === null || text === undefined || text === '') {
+            return;
+        }
+        last = out.lastElementChild;
+        atBottom = out.scrollHeight - out.scrollTop - out.clientHeight < 8;
         stream = stream || 'out';
         text = String(text);
         if (last && last.dataset.stream === stream &&
@@ -1056,7 +877,7 @@
     };
 
     pane.println = function (text, stream) {
-        var last = this.output.lastElementChild;
+        var last = this.output ? this.output.lastElementChild : null;
         if (last && !last.textContent.endsWith('\n')) {
             last.textContent += '\n';
         }
@@ -1064,10 +885,11 @@
     };
 
     pane.consoleText = function () {
-        return this.output.textContent;
+        return this.output ? this.output.textContent : '';
     };
 
     pane.clearConsole = function () {
+        if (!this.output) {return; }
         this.output.textContent = '';
         this.emit('clear');
     };
@@ -1093,14 +915,11 @@
     };
 
     pane.refreshPrompt = function () {
-        if (!this.prompt) {return; }
+        if (!this.built) {return; }
         this.prompt.textContent = this.promptText;
         this.input.setAttribute('aria-label',
             this.promptLabel || tr('Console input'));
-        if (this.consoleTitle) {
-            this.consoleTitle.textContent = this.consoleTitleText ||
-                tr('Console');
-        }
+        this.morph.setConsoleTitle(this.consoleTitleText || tr('Console'));
     };
 
     pane.echo = function (text, prompt, continuation) {
@@ -1125,7 +944,6 @@
             input.style.height = Math.min(input.scrollHeight, 120) + 'px';
         }
 
-        this.clearButton.addEventListener('click', () => this.clearConsole());
         input.addEventListener('input', fit);
         input.addEventListener('keydown', event => {
             var value = input.value,
@@ -1160,7 +978,11 @@
                 }
                 fit();
                 event.preventDefault();
-            } else if (event.key === 'l' && event.ctrlKey) {
+            }
+        });
+        // (in the log as well as in the input line)
+        this.consoleSurface.addEventListener('keydown', event => {
+            if (event.key === 'l' && event.ctrlKey) {
                 myself.clearConsole();
                 event.preventDefault();
             }
@@ -1192,62 +1014,13 @@
         this.input.selectionStart = this.input.selectionEnd = text.length;
     };
 
-    pane.wireConsoleSplitter = function () {
-        var splitter = this.consoleSplitter,
-            myself = this,
-            dragging = false;
-
-        splitter.addEventListener('keydown', event => {
-            var step = event.shiftKey ? 0.1 : 0.03;
-            if (event.key === 'ArrowUp') {
-                myself.setConsoleShare(myself.consoleShare + step);
-            } else if (event.key === 'ArrowDown') {
-                myself.setConsoleShare(myself.consoleShare - step);
-            } else if (event.key === 'Home') {
-                myself.setConsoleShare(0.8);
-            } else if (event.key === 'End') {
-                myself.setConsoleShare(0.1);
-            } else {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-        });
-        splitter.addEventListener('pointerdown', event => {
-            if (event.button !== 0) {return; }
-            dragging = true;
-            try {
-                splitter.setPointerCapture(event.pointerId);
-            } catch (err) {
-                dragging = true;
-            }
-            event.preventDefault();
-        });
-        splitter.addEventListener('pointermove', event => {
-            var box;
-            if (!dragging) {return; }
-            box = myself.element.getBoundingClientRect();
-            myself.setConsoleShare((box.bottom - event.clientY) / box.height);
-        });
-        ['pointerup', 'pointercancel'].forEach(type =>
-            splitter.addEventListener(type, () => {dragging = false; }));
-    };
-
     pane.setConsoleShare = function (share) {
         share = Math.max(0.1, Math.min(0.8, share));
         this.consoleShare = share;
-        this.element.style.setProperty(
-            '--cp-console-share',
-            Math.round(share * 100) + '%'
-        );
-        this.consoleSplitter.setAttribute(
-            'aria-valuenow',
-            String(Math.round(share * 100))
-        );
-        this.consoleSplitter.setAttribute(
-            'aria-valuetext',
-            tr('console') + ' ' + Math.round(share * 100) + '%'
-        );
+        if (this.morph) {
+            this.morph.fixLayout();
+            this.morph.changed();
+        }
         if (this.editor) {
             this.editor.layout();
         }
@@ -1256,8 +1029,17 @@
 
     // keyboard: moving between areas /////////////////////////////////////
 
+    pane.consoleElement = function () {
+        // the console as a whole: its bar (Clear) and its text
+        var group = this.morph ? this.morph.console : null;
+        return group && group.a11yElement || this.consoleSurface;
+    };
+
     pane.areas = function () {
-        // the F6 ring: functions that move focus into each area
+        // the F6 ring: functions that move focus into each area (the
+        // console is not one of them while the pane is too low to have
+        // one, see the pane morph's fixLayout)
+        var hole = this.morph ? this.morph.consoleHole : null;
         return [
             {
                 name: 'snap',
@@ -1271,21 +1053,32 @@
             },
             {
                 name: 'console',
-                has: () => this.console.contains(document.activeElement),
+                has: () => this.consoleElement().contains(
+                    document.activeElement
+                ),
                 focus: () => this.input.focus()
             }
-        ];
+        ].filter(area => area.name !== 'console' || !hole || hole.isVisible);
     };
 
     pane.cycleArea = function (backwards) {
         var areas = this.areas(),
             current = areas.findIndex(area => area.has()),
+            world = this.world(),
             next;
-        if (current === -1) { // toolbar, tabs, splitters: start at the editor
+        if (current === -1) { // toolbar, tabs, handles: start at the editor
             current = backwards ? 2 : 0;
         }
         next = areas[(current + (backwards ? -1 : 1) + areas.length) %
             areas.length];
+        if (world) {
+            world.lastInputWasKeyboard = true;
+            if (world.activeMenu) {
+                // (one of my menus is open: the focus leaves it, as with
+                // a press on a text - see the holes' pointerDown)
+                world.activeMenu.destroy();
+            }
+        }
         next.focus();
         return next.name;
     };
@@ -1313,6 +1106,19 @@
         }
     };
 
+    pane.keyUsedUp = function (event) {
+        // (after everybody else has seen the key) Enter closes one of
+        // Snap!'s dialogs, and the dialog hands the focus back to where it
+        // came from - a button of mine, say. The browser would go on and
+        // press that button with the very same key stroke, or put a new
+        // line into the text that now has the focus: the stroke is used up.
+        var active = document.activeElement;
+        if (event.key === 'Enter' && active !== event.target &&
+                CodePane.dock.contains(active)) {
+            event.preventDefault();
+        }
+    };
+
     // opening, closing, views ////////////////////////////////////////////
 
     pane.isOpen = function () {
@@ -1324,23 +1130,45 @@
             !IDE_Morph.prototype.isBright;
     };
 
-    pane.syncTheme = function () {
-        var dark = this.isDark();
-        if (!this.element) {return; }
-        this.element.classList.toggle('codepane-dark', dark);
+    pane.syncTheme = function (force) {
+        // follow Snap!'s theme and design (cheap while nothing changed)
+        var key = CodePane.themeKey();
+        if (!this.morph || (key === this.themeKey && !force)) {return; }
+        this.themeKey = key;
         if (this.editor) {
-            this.editor.setTheme(dark ? 'dark' : 'bright');
+            this.editor.setTheme(this.isDark() ? 'dark' : 'bright');
+        }
+        this.morph.restyle();
+    };
+
+    pane.tick = function () {
+        // every frame while the pane is open (the morph's step)
+        var root;
+        this.syncTheme();
+        if (this.zoom !== ZOOM) {
+            // the world is magnified: so is the text
+            this.zoom = ZOOM;
+            root = this.element;
+            if (root) {
+                root.style.setProperty('--cp-zoom', String(ZOOM));
+            }
+            if (this.editor && this.editor.setZoom) {
+                this.editor.setZoom(ZOOM);
+            }
         }
     };
 
     pane.open = function (options) {
-        var prefs = this.loadPreferences(),
+        var prefs,
+            world,
             view;
         options = options || {};
         view = options.view === 'code' ? 'code' : 'split';
         this.ide = options.ide || this.ide;
         this.build();
         if (!this.isOpen()) {
+            prefs = this.loadPreferences();
+            world = this.ide ? this.ide.world() : window.world;
             if (this.ide && !this.stageBefore) {
                 this.stageBefore = {ratio: this.ide.stageRatio};
             }
@@ -1351,15 +1179,20 @@
             CodePane.dock.onLayout = () => {
                 if (this.editor) {this.editor.layout(); }
             };
-            CodePane.dock.open(this.element, {
-                world: this.ide ? this.ide.world() : window.world,
+            this.consoleShare = Math.max(0.1, Math.min(
+                0.8,
+                prefs.consoleShare || this.consoleShare
+            ));
+            this.syncTheme(); // (it may have changed while I was closed)
+            this.zoom = null;
+            CodePane.dock.open(this.morph, {
+                world: world,
+                ide: this.ide,
                 side: options.side || prefs.side || 'right',
                 size: options.size || prefs.size ||
-                    Math.round(window.innerWidth * 0.4)
+                    Math.round(world.width() * 0.4)
             });
-            this.setConsoleShare(prefs.consoleShare || this.consoleShare);
             this.view = 'split';
-            this.syncTheme();
             this.createEditor();
             this.emit('open');
         }
@@ -1370,9 +1203,9 @@
 
     pane.fitStage = function () {
         // Blocks, stage and code side by side need room. Snap! already
-        // shrinks the stage when its world gets narrow, but only as far as
+        // shrinks the stage when it gets narrow, but only as far as
         // leaving a sliver for the scripts - here the scripting area is the
-        // point, so cap the stage at a share of the world's width. Closing
+        // point, so cap the stage at a share of the IDE's width. Closing
         // the pane puts the stage back the way it was found.
         var ide = this.ide,
             world,
@@ -1386,7 +1219,8 @@
                 ide.stageRatio,
                 Math.max(
                     this.minStageRatio,
-                    world.width() * this.stageShare / ide.stage.dimensions.x
+                    CodePane.dock.rects().ide.width() * this.stageShare /
+                        ide.stage.dimensions.x
                 )
             );
         } else if (this.view === 'none' && this.stageBefore) {

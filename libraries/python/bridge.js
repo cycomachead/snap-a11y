@@ -928,7 +928,7 @@ StagePickerMorph, CodePane, localize, isSnapObject, isNil*/
         // whoever was typing in the pane - the editor, the prompt - comes
         // back to where they were once they have answered (the last of
         // the questions, if one follows the other)
-        if (pane.element && active && pane.element.contains(active)) {
+        if (active && CodePane.dock.contains(active)) {
             this.returnTo = active;
         }
         if (world && world.announce && text) {
@@ -945,7 +945,7 @@ StagePickerMorph, CodePane, localize, isSnapObject, isNil*/
             runtime = SnapPython.runtime,
             question = prompter.pythonQuestion || '',
             answer = isNil(prompter.answer) ? '' : prompter.answer;
-        if (pane.element) {
+        if (pane.built) {
             // question and answer, the way a terminal would show them
             runtime.flush();
             pane.print(question + (/\s$/.test(question) || !question ?

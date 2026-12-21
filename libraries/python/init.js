@@ -87,7 +87,7 @@
     }
 
     SnapPython = window.SnapPython = {
-        version: '0.2.0',
+        version: '0.3.0',
         moduleName: '__module__python__',
         moduleURL: 'libraries/python/init.js', // what projects refer to
         stateName: '__python__',
@@ -123,6 +123,7 @@
         files: [
             '../codepane/pane.css',
             '../codepane/dock.js',
+            '../codepane/morphs.js',
             '../codepane/languages.js',
             '../codepane/editor.js',
             '../codepane/monaco.js',

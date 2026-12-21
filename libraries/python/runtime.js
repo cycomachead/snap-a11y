@@ -137,7 +137,7 @@
             this.loading = null; // allow another attempt
             this.setState('idle');
             this.status(message, 'error');
-            if (CodePane.pane.element) {
+            if (CodePane.pane.built) {
                 CodePane.pane.println(message, 'err');
             }
         });
@@ -306,7 +306,7 @@
     };
 
     runtime.status = function (text, kind) {
-        if (CodePane.pane.element) {
+        if (CodePane.pane.built) {
             CodePane.pane.setStatus(text, kind);
         }
     };
@@ -339,7 +339,7 @@
             stream = null;
         if (!output.length) {return; }
         this.output = [];
-        if (!pane.element) {return; }
+        if (!pane.built) {return; }
         output.forEach(pair => {
             if (pair[1] !== stream && text) {
                 pane.print(text, stream);
@@ -397,7 +397,7 @@
             id = error.fileName ? this.fileNames.get(error.fileName) : null;
         this.lastError = error;
         this.flush();
-        if (!pane.element) {return; }
+        if (!pane.built) {return; }
         pane.println(error.text.replace(/\n$/, ''), 'err');
         if (id && pane.document(id)) {
             pane.setMarkers(id, [{
@@ -775,7 +775,7 @@
         var answer;
         runtime.flush();
         answer = window.prompt(String(prompt || ''));
-        if (answer !== null && CodePane.pane.element) {
+        if (answer !== null && CodePane.pane.built) {
             // question and answer, as they would stand in a terminal
             CodePane.pane.print(String(prompt || ''), 'out');
             CodePane.pane.print(answer + '\n', 'in');

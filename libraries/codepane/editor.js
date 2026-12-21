@@ -131,28 +131,15 @@
 
     editor.leave = function (host, backwards) {
         // move focus to the control after / before the editor, the way Tab
-        // would if the editor did not use it for indenting. Used by editors
-        // that swallow the Tab key themselves.
-        var pane = host.closest('.codepane') || document.body,
-            stops = this.tabbables(pane).filter(node => !host.contains(node)),
-            target;
-        // (the constants are read from the element: morphic.js replaces the
-        // global `Node` with its own class)
-        if (backwards) {
-            target = stops.filter(node =>
-                host.compareDocumentPosition(node) &
-                    host.DOCUMENT_POSITION_PRECEDING).pop();
-        } else {
-            target = stops.find(node =>
-                host.compareDocumentPosition(node) &
-                    host.DOCUMENT_POSITION_FOLLOWING);
+        // would if the editor did not use it for indenting: the next stop
+        // of the world's Tab ring (dock.js). Used by editors that swallow
+        // the Tab key themselves; answer true if the focus has moved.
+        var dock = CodePane.dock,
+            hole = dock ? dock.holeOf(host) : null;
+        if (hole && dock.tabFrom(hole, backwards)) {
+            return true;
         }
-        if (target) {
-            target.focus();
-        } else if (CodePane.dock) {
-            CodePane.dock.focusWorld(); // nothing left in the pane
-        }
-        return target || null;
+        return dock ? dock.focusWorld() : false; // nothing else to go to
     };
 
     editor.offsetToPosition = function (text, offset) {
@@ -245,9 +232,13 @@
         }
         if (event.key === 'Tab' && !event.ctrlKey && !event.altKey &&
                 !event.metaKey) {
-            if (this.escapePending || area.readOnly) {
+            if (!this.wantsTab()) {
+                // (with Snap!'s accessibility layer this key never gets
+                // here: the world's Tab ring has taken it, see dock.js)
                 this.escapePending = false;
-                return; // let the browser move focus
+                event.preventDefault();
+                editor.leave(this.host, event.shiftKey);
+                return;
             }
             event.preventDefault();
             start = area.selectionStart;
@@ -285,6 +276,13 @@
             event.preventDefault();
             this.replace(start, area.selectionEnd, '\n' + indent);
         }
+    };
+
+    TextareaEditor.prototype.wantsTab = function () {
+        // does a Tab key indent (true), or move the focus on? (It indents
+        // in the text - not from one of the problems listed below it.)
+        return document.activeElement === this.area &&
+            !this.escapePending && !this.area.readOnly;
     };
 
     TextareaEditor.prototype.replace = function (from, to, text) {

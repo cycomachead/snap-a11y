@@ -40,8 +40,9 @@
         file:<name>     plain files that are not tied to blocks
 
     blocks -> text happens when Snap! reports a user edit
-    (IDE_Morph.prototype.recordUnsavedChanges) and, as a safety net, when a
-    cheap signature of the project changes (sprites added / removed /
+    (IDE_Morph.prototype.recordUnsavedChanges), when it puts another scene
+    in place (IDE_Morph.prototype.switchToScene) and, as a safety net, when
+    a cheap signature of the project changes (sprites added / removed /
     renamed, another project opened).
 
     text -> blocks happens a moment after the user stops typing, if the
@@ -106,7 +107,7 @@
             pane.on('drop', data => this.dropped(data));
             pane.on('view', view => this.viewChanged(view));
             pane.on('built', () => this.buildFileMenu());
-            if (pane.element) {
+            if (pane.built) {
                 this.buildFileMenu();
             }
             CodePane.languages.onChange(what => {
@@ -137,7 +138,7 @@
         // chance to warm up
         var pane = CodePane.pane,
             language = CodePane.languages.current();
-        if (!pane.element) {return; }
+        if (!pane.built) {return; }
         pane.setButtonVisible('run', CodePane.languages.supports('run'));
         pane.setButtonVisible('stop', CodePane.languages.supports('stop'));
         this.buildLanguageMenu();
@@ -547,7 +548,7 @@
 
     project.buildFileMenu = function () {
         var pane = CodePane.pane;
-        if (!pane.element || pane.buttons.file) {return; }
+        if (!pane.built || pane.buttons.file) {return; }
         pane.addMenu({
             id: 'file',
             label: tr('File'),
@@ -604,7 +605,7 @@
         var pane = CodePane.pane,
             languages = CodePane.languages,
             current = languages.current();
-        if (!pane.element) {return; }
+        if (!pane.built) {return; }
         if (!pane.buttons.language) {
             if (languages.list().length < 2) {return; }
             pane.addMenu({
@@ -626,12 +627,19 @@
     };
 
     project.newFile = function () {
+        // ask for a name - in one of Snap!'s dialogs - and add an empty
+        // file of that name; answers a promise for the id of its document
+        // (null if there is none)
         var language = CodePane.languages.current(),
             ext = language && language.fileExtensions ?
-                language.fileExtensions[0] : '.txt',
-            name = window.prompt(tr('Name of the new file'), 'module' + ext);
-        if (name === null || !name.trim()) {return null; }
-        return this.addFile(name.trim(), '');
+                language.fileExtensions[0] : '.txt';
+        return CodePane.pane.askText(
+            tr('Name of the new file'),
+            'module' + ext
+        ).then(name => {
+            if (name === null || !String(name).trim()) {return null; }
+            return this.addFile(String(name).trim(), '');
+        });
     };
 
     // the console ////////////////////////////////////////////////////////
@@ -753,6 +761,23 @@
             this.files.map(each => each.name).join('\u0001'),
             CodePane.languages.currentId
         ].join('\u0002');
+    };
+
+    project.sceneSwitched = function () {
+        // Snap! has put another scene in place: a new project, one that
+        // was opened, the IDE rebuilt. What was typed and has not become
+        // blocks yet was typed for the last one. What is typed from now on
+        // is for this one - so its documents are shown as soon as Snap! is
+        // done, not at the next look at the project (poll): until then the
+        // pane would go on showing the last one's, and what was typed
+        // into them would be lost with them.
+        window.clearTimeout(this.pushTimer);
+        window.clearTimeout(this.pullTimer);
+        if (this.sceneCheck) {return; }
+        this.sceneCheck = Promise.resolve().then(() => {
+            this.sceneCheck = null;
+            this.poll();
+        });
     };
 
     project.poll = function () {
@@ -955,9 +980,17 @@
         var pane = CodePane.pane,
             language = CodePane.languages.current(),
             doc = pane.document(id),
-            target = this.targetFor(id),
+            scope = this.ide ? this.ide.globalVariables : null,
+            target,
             text = doc ? doc.text : null,
-            state = this.state(id);
+            state;
+        if (!scope || scope !== this.variablesSeen) {
+            // another project is in place than the one this text was
+            // typed for (see sceneSwitched): it is not this one's code
+            return Promise.resolve(false);
+        }
+        target = this.targetFor(id);
+        state = this.state(id);
         if (!doc || target === undefined || !language || !language.parse) {
             return Promise.resolve(false);
         }
@@ -966,6 +999,9 @@
             .then(result => {
                 var current = pane.document(id),
                     generated;
+                if (!this.ide || this.ide.globalVariables !== scope) {
+                    return false; // another project by now
+                }
                 if (!current || current.text !== text) {
                     return false; // edited again in the meantime
                 }
@@ -1094,6 +1130,10 @@
 
     wrap(IDE_Morph.prototype, 'selectSprite', function (sprite) {
         project.spriteSelected(sprite);
+    });
+
+    wrap(IDE_Morph.prototype, 'switchToScene', function () {
+        project.sceneSwitched();
     });
 
     // a source file dropped onto Snap! itself (which would import it as a

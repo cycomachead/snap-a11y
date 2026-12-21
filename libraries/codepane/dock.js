@@ -2,7 +2,7 @@
 
     dock.js
 
-    dock a DOM panel next to the Snap! canvas
+    dock a Morphic pane next to the Snap! IDE, inside the same world
 
     written by the snap-a11y contributors
 
@@ -26,36 +26,43 @@
 
     what this is
     ------------
-    Morphic sizes its world to the whole browser window. This module lets an
-    extension claim a part of the window for an ordinary HTML panel (a text
-    editor, a console, documentation, ...) and makes the world fill what is
-    left over. A splitter between the two can be dragged or moved with the
-    arrow keys.
+    The world goes on filling the whole browser window, as Snap! made it.
+    This module puts a second morph next to the IDE - to its right or below
+    it - and gives the IDE the rest of the world. A handle on the pane's
+    inner edge (morphs.js) can be dragged or moved with the arrow keys.
 
-        CodePane.dock.open(element, {side: 'right', size: 480});
+        CodePane.dock.open(aMorph, {side: 'right', size: 480});
         CodePane.dock.resize(600);
         CodePane.dock.setSide('bottom');
-        CodePane.dock.maximize(true);   // the panel takes all but a strip
+        CodePane.dock.maximize(true);   // the pane takes all but a strip
         CodePane.dock.close();
 
-    Everything here is additive and inert while no panel is docked:
+    Sizes are in the world's own units (pixels divided by the world's
+    magnification).
 
-    * WorldMorph.prototype.fillPage is wrapped. With a panel docked the world
-      fills the remaining rectangle; without one the original runs unchanged.
+    Everything here is additive and inert while nothing is docked:
+
+    * IDE_Morph.prototype.setExtent is wrapped. With a pane docked, an IDE
+      that is told to fill the world (which it tells itself in a number of
+      places) fills the part the pane leaves; without one the original runs
+      unchanged. So is IDE_Morph.prototype.fixLayout, to keep the IDE's
+      zoom buttons - which are a morph of the world's - out of the pane.
     * WorldMorph.prototype.handleA11yKeydown (accessibility.js, if present)
-      is wrapped so that keys typed inside foreign DOM (anything that is not
-      the canvas, the hidden keyboard textarea or the parallel a11y tree) are
-      left alone. Without this, Tab / Enter / Space / arrow keys typed into a
-      docked text editor would be claimed by whichever morph last had the
-      accessibility focus.
+      is wrapped so that keys typed into native text - the editor and the
+      console, which sit in "holes" of the pane (morphs.js) - are left to
+      that text. Without this, Tab / Enter / Space / arrow keys typed into
+      the editor would be claimed by whichever morph last had the
+      accessibility focus. The one key the wrap looks at is Tab, when the
+      text does not want it: it then moves on to the next stop of the
+      world's Tab ring.
 
     prerequisites:
     --------------
-    needs morphic.js
+    needs morphic.js and gui.js
 
 */
 
-/*global WorldMorph, Point, ZOOM, localize*/
+/*global WorldMorph, IDE_Morph, MorphicPreferences, Point, Rectangle*/
 
 /*jshint esversion: 11*/
 
@@ -63,58 +70,49 @@
     'use strict';
 
     var CodePane = window.CodePane = window.CodePane || {},
-        originalFillPage = WorldMorph.prototype.fillPage,
         originalA11yKeydown = WorldMorph.prototype.handleA11yKeydown,
+        originalSetExtent = typeof IDE_Morph === 'undefined' ? null :
+            IDE_Morph.prototype.setExtent,
+        originalFixLayout = typeof IDE_Morph === 'undefined' ? null :
+            IDE_Morph.prototype.fixLayout,
         dock;
 
     if (CodePane.dock) {return; } // loaded twice
 
-    function tr(text) {
-        return typeof localize === 'function' ? localize(text) : text;
-    }
-
     dock = CodePane.dock = {
-        world: null,        // the WorldMorph sharing the window with the panel
-        panel: null,        // the docked element
-        splitter: null,     // the separator between world and panel, which
-                            // the dock inserts as the panel's first child
+        world: null,        // the WorldMorph the pane lives in
+        ide: null,          // the IDE_Morph sharing it
+        morph: null,        // the docked morph
         side: 'right',      // 'right' | 'bottom'
-        size: 480,          // panel size in px along the split axis
+        size: 480,          // the pane's size along the split axis
         isOpen: false,
-        isMaximized: false, // the panel takes everything but `stripSize`
-        minSize: 240,       // smallest panel
-        minWorld: 320,      // smallest world
-        stripSize: 0.38,    // share of the window left to the world when
-                            // the panel is maximized
-        splitterSize: 8,
-        step: 16,           // arrow-key resize step in px
+        isMaximized: false, // the pane takes everything but `stripSize`
+        squeeze: 0,         // what the pane has given up of its size for
+                            // the IDE to keep its smallest
+        minSize: 240,       // smallest pane
+        minWorld: 320,      // smallest rest for the IDE
+        stripSize: 0.38,    // share of the world left to the IDE when the
+                            // pane is maximized
+        share: 0.45,        // the pane's share of the world when it changes
+                            // sides, and when its handle is double-clicked
+        splitterSize: 8,    // the handle on the pane's inner edge
+        step: 16,           // arrow-key resize step
         bigStep: 64,        // with shift
+        lastTabBackwards: false,
         onLayout: null,     // optional callback(dock) after every layout
         onResize: null      // optional callback(dock) after a user resize
     };
 
     // geometry ///////////////////////////////////////////////////////////
 
-    dock.windowExtent = function () {
-        // the same numbers the original fillPage() works with
-        var width = window.innerWidth,
-            height = window.innerHeight;
-        if (document.documentElement.scrollTop) {
-            height = document.documentElement.clientHeight;
-        }
-        if (document.documentElement.scrollLeft) {
-            width = document.documentElement.clientWidth;
-        }
-        return {width: width, height: height};
-    };
-
     dock.axisLength = function () {
-        var win = this.windowExtent();
-        return this.side === 'bottom' ? win.height : win.width;
+        var world = this.world;
+        if (!world) {return 0; }
+        return this.side === 'bottom' ? world.height() : world.width();
     };
 
     dock.limits = function () {
-        // answer the smallest and largest panel size the window allows
+        // answer the smallest and largest pane size the world allows
         var total = this.axisLength() - this.splitterSize,
             minWorld = Math.min(this.minWorld, Math.floor(total / 2)),
             max = Math.max(0, total - minWorld),
@@ -123,90 +121,89 @@
     };
 
     dock.effectiveSize = function () {
-        var lim = this.limits();
-        if (this.isMaximized) {
-            return Math.max(
-                lim.min,
-                Math.min(lim.max, Math.round(lim.total * (1 - this.stripSize)))
-            );
-        }
-        return Math.max(lim.min, Math.min(lim.max, Math.round(this.size)));
+        // the size the pane has: the size it was given, as far as the
+        // world allows, less what it has had to give up to the IDE
+        var lim = this.limits(),
+            wanted = this.isMaximized ?
+                Math.round(lim.total * (1 - this.stripSize)) :
+                Math.round(this.size);
+        return Math.max(
+            lim.min,
+            Math.min(lim.max, wanted) - (this.squeeze || 0)
+        );
     };
 
     dock.rects = function () {
-        // answer the rectangles (in CSS px) of the world and of the panel.
-        // The splitter is the leading edge of the panel (its first child),
-        // so everything the dock adds to the page sits inside the panel -
-        // and thereby inside whatever landmark the panel is
-        var win = this.windowExtent(),
-            sp = this.splitterSize,
-            size = this.effectiveSize(),
-            rest;
+        // answer the rectangles of the IDE and of the pane, in world
+        // coordinates. The handle is the leading edge of the pane.
+        var world = this.world,
+            left = world.left(),
+            top = world.top(),
+            right = world.right(),
+            bottom = world.bottom(),
+            size = this.effectiveSize() + this.splitterSize,
+            edge;
         if (this.side === 'bottom') {
-            rest = Math.max(0, win.height - size - sp);
+            edge = Math.max(top, bottom - size);
             return {
-                world: {left: 0, top: 0, width: win.width, height: rest},
-                panel: {
-                    left: 0,
-                    top: rest,
-                    width: win.width,
-                    height: size + sp
-                }
+                ide: new Rectangle(left, top, right, edge),
+                pane: new Rectangle(left, edge, right, bottom)
             };
         }
-        rest = Math.max(0, win.width - size - sp);
+        edge = Math.max(left, right - size);
         return {
-            world: {left: 0, top: 0, width: rest, height: win.height},
-            panel: {left: rest, top: 0, width: size + sp, height: win.height}
+            ide: new Rectangle(left, top, edge, bottom),
+            pane: new Rectangle(edge, top, right, bottom)
         };
     };
 
-    function place(element, rect) {
-        element.style.position = 'absolute';
-        element.style.left = rect.left + 'px';
-        element.style.top = rect.top + 'px';
-        element.style.width = rect.width + 'px';
-        element.style.height = rect.height + 'px';
-    }
+    dock.ideExtent = function (point) {
+        // what is left of an extent the IDE asks for
+        var free = this.rects().ide;
+        return new Point(
+            Math.min(point.x, free.width()),
+            Math.min(point.y, free.height())
+        );
+    };
 
     dock.layout = function () {
-        // position splitter and panel, and make the world fill the rest
+        // let the IDE fill what the pane leaves, and place the pane
         var world = this.world,
-            canvas,
-            rects;
-        if (!this.isOpen || !world) {return; }
+            ide = this.ide,
+            morph = this.morph,
+            rects,
+            over;
+        if (!this.isOpen || !world || !morph) {return; }
+        this.squeeze = 0;
         rects = this.rects();
-        canvas = world.worldCanvas;
-
-        place(this.panel, rects.panel);
-        this.panel.style.boxSizing = 'border-box';
-        this.panel.style.paddingLeft =
-            this.side === 'bottom' ? '0' : this.splitterSize + 'px';
-        this.panel.style.paddingTop =
-            this.side === 'bottom' ? this.splitterSize + 'px' : '0';
-
-        // the world: same steps as WorldMorph.prototype.fillPage, with the
-        // free rectangle instead of the whole window
-        place(canvas, rects.world);
-        canvas.style.right = 'auto';
-        if (canvas.width !== rects.world.width) {
-            canvas.width = rects.world.width;
-        }
-        if (canvas.height !== rects.world.height) {
-            canvas.height = rects.world.height;
-        }
-        world.setExtent(
-            new Point(rects.world.width, rects.world.height).divideBy(ZOOM)
-        );
-        world.children.forEach(child => {
-            if (child.reactToWorldResize) {
-                child.reactToWorldResize(world.bounds);
+        if (ide) {
+            ide.setPosition(rects.ide.origin);
+            ide.setExtent(world.extent()); // (clamped, see below)
+            // The IDE is never smaller than its control bar, palette and
+            // stage need. Where that is more than the pane leaves, the
+            // pane gives way - as far as its own smallest size. (Beyond
+            // that the IDE reaches under the pane.)
+            over = this.side === 'bottom' ?
+                    ide.height() - rects.ide.height() :
+                    ide.width() - rects.ide.width();
+            if (over > 0) {
+                this.squeeze = Math.max(0, Math.min(
+                    Math.ceil(over),
+                    this.effectiveSize() - this.limits().min
+                ));
+                rects = this.rects();
+                // (the IDE has put its zoom buttons where the pane was
+                // going to begin before it gave way)
+                this.tidy(true);
             }
-        });
-        if (world.updateAccessibilityRoot) { // accessibility.js
-            world.updateAccessibilityRoot();
         }
-        this.updateSplitter();
+        morph.setPosition(rects.pane.origin);
+        if (morph.extent().eq(rects.pane.extent())) {
+            morph.fixLayout(); // (the side may have changed)
+            morph.rerender();
+        } else {
+            morph.setExtent(rects.pane.extent());
+        }
         if (this.onLayout) {
             this.onLayout(this);
         }
@@ -214,77 +211,72 @@
 
     // opening and closing ////////////////////////////////////////////////
 
-    dock.open = function (panel, options) {
+    dock.open = function (morph, options) {
+        var world, children;
         options = options || {};
-        if (this.isOpen && this.panel !== panel) {
+        if (this.isOpen && this.morph !== morph) {
             this.close();
         }
-        this.world = options.world || window.world;
-        if (!this.world) {
+        world = this.world = options.world || window.world;
+        if (!world) {
             throw new Error('CodePane.dock: no world to dock to');
         }
-        this.panel = panel;
+        this.ide = options.ide ||
+            world.children.find(each => each instanceof IDE_Morph) || null;
+        this.morph = morph;
         if (options.side) {this.side = options.side; }
         if (options.size) {this.size = options.size; }
         if ('maximized' in options) {this.isMaximized = !!options.maximized; }
-        if (!this.splitter) {
-            this.splitter = this.createSplitter();
-        }
-        // DOM order = Tab order: Snap! first, then the splitter, then the
-        // panel's own content
-        panel.insertBefore(this.splitter, panel.firstChild);
-        document.body.appendChild(panel);
         this.isOpen = true;
-        document.documentElement.classList.add('codepane-docked');
-        this.fixCanvasTabStop(true);
+        // in front of the IDE, behind everything else that is open (a
+        // dialog that was there before the pane stays on top of it)
+        world.add(morph);
+        children = world.children;
+        children.splice(children.indexOf(morph), 1);
+        children.splice(
+            this.ide ? children.indexOf(this.ide) + 1 : 0,
+            0,
+            morph
+        );
         this.layout();
+        morph.fullChanged();
         return this;
     };
 
-    dock.fixCanvasTabStop = function (docked) {
-        // accessibility.js hides the canvas from assistive technology
-        // (aria-hidden) because the parallel DOM speaks for it - but leaves
-        // it in the Tab order, where it would be a silent stop between
-        // Snap!'s accessible elements and the panel. While docked, take it
-        // out (it stays focusable by script, which is all Morphic needs).
-        var canvas = this.world && this.world.worldCanvas;
-        if (!canvas) {return; }
-        if (docked) {
-            if (canvas.getAttribute('aria-hidden') === 'true' &&
-                    canvas.tabIndex >= 0) {
-                this.canvasTabIndex = canvas.getAttribute('tabindex');
-                canvas.setAttribute('tabindex', '-1');
-            }
-        } else if (this.canvasTabIndex !== undefined) {
-            canvas.setAttribute('tabindex', this.canvasTabIndex);
-            this.canvasTabIndex = undefined;
+    dock.close = function () {
+        var world = this.world,
+            ide = this.ide,
+            morph = this.morph;
+        if (!this.isOpen) {return; }
+        this.isOpen = false;
+        if (morph) {
+            this.release(morph);
+            morph.destroy(); // (takes it out of the world, nothing more)
+            morph.parent = null;
+        }
+        this.morph = null;
+        if (ide && world) {
+            ide.setExtent(world.extent()); // the original takes over again
         }
     };
 
-    dock.close = function () {
-        var world = this.world;
-        if (!this.isOpen) {return; }
-        this.isOpen = false;
-        document.documentElement.classList.remove('codepane-docked');
-        if (this.splitter && this.splitter.parentNode) {
-            this.splitter.parentNode.removeChild(this.splitter);
-        }
-        if (this.panel && this.panel.parentNode) {
-            this.panel.parentNode.removeChild(this.panel);
-        }
-        if (this.panel) {
-            this.panel.style.paddingLeft = '';
-            this.panel.style.paddingTop = '';
-        }
-        this.panel = null;
-        this.fixCanvasTabStop(false);
-        if (world) {
-            world.worldCanvas.style.top = '';
-            world.fillPage(); // the original takes over again
-            if (world.updateAccessibilityRoot) {
-                world.updateAccessibilityRoot();
-            }
-        }
+    dock.release = function (morph) {
+        // The mouse may be over a morph that is about to leave the world
+        // (the pane is closed with its own button). The hand would tell
+        // its parts "mouseLeave" at the next move - when they have no
+        // world any more, which Snap!'s buttons need for it. They are
+        // told now: the hint that was about to show does not, the cursor
+        // of a handle is the arrow again, and the hand forgets them.
+        var hand = this.world ? this.world.hand : null,
+            inside = each => each.allParents().indexOf(morph) > -1;
+        if (!hand || !morph) {return; }
+        hand.mouseOverList.filter(inside).forEach(each => {
+            if (each.mouseLeave) {each.mouseLeave(); }
+        });
+        hand.mouseOverList = hand.mouseOverList.filter(each => !inside(each));
+        hand.mouseOverBounds = hand.mouseOverBounds.filter(each =>
+            !inside(each));
+        hand.destroyTemporaries();
     };
 
     dock.resize = function (size, byUser) {
@@ -303,8 +295,8 @@
         }
         if (side === this.side) {return; }
         this.side = side;
-        // keep the same share of the window on the new axis
-        this.size = Math.round(this.axisLength() * 0.45);
+        // the usual share of the world, on the new axis
+        this.size = Math.round(this.axisLength() * this.share);
         this.layout();
     };
 
@@ -313,130 +305,99 @@
         this.layout();
     };
 
+    // what belongs to the pane ///////////////////////////////////////////
+
+    dock.owns = function (morph) {
+        // answer true if the morph is the docked pane or a part of it
+        var each = morph;
+        if (!this.morph) {return false; }
+        while (each) {
+            if (each === this.morph) {return true; }
+            each = each.parent;
+        }
+        return false;
+    };
+
     dock.contains = function (node) {
-        // answer true if the DOM node is part of the docked panel
-        return !!node && !!this.panel && this.panel.contains(node);
+        // answer true if the DOM node is part of the pane: one of its
+        // parallel elements, or inside one of its native texts
+        var root = this.morph ? this.morph.rootElement() : null;
+        return !!node && !!root && root.contains(node);
     };
 
-    // the splitter ///////////////////////////////////////////////////////
-
-    dock.createSplitter = function () {
-        // a focusable WAI-ARIA window splitter
-        var el = document.createElement('div'),
-            myself = this,
-            dragging = false;
-
-        el.className = 'codepane-splitter';
-        el.id = 'codepane-splitter';
-        el.setAttribute('role', 'separator');
-        el.setAttribute('tabindex', '0');
-        el.setAttribute('aria-label', tr('Resize code pane'));
-        el.setAttribute('aria-valuemin', '0');
-        el.setAttribute('aria-valuemax', '100');
-
-        el.addEventListener('keydown', event => {
-            var step = event.shiftKey ? myself.bigStep : myself.step,
-                lim = myself.limits(),
-                size = myself.effectiveSize(),
-                grow, shrink;
-            // the panel is right of / below the splitter: moving the
-            // splitter left / up makes the panel bigger
-            if (myself.side === 'bottom') {
-                grow = 'ArrowUp';
-                shrink = 'ArrowDown';
-            } else {
-                grow = 'ArrowLeft';
-                shrink = 'ArrowRight';
+    dock.holeOf = function (node) {
+        // answer the hole (morphs.js) whose native text the DOM node is
+        // part of, or null
+        var each = node;
+        while (each && each.nodeType === 1) {
+            if (each.morph && each.morph.isCodePaneHole) {
+                return each.morph;
             }
-            if (event.key === grow) {
-                myself.resize(size + step, true);
-            } else if (event.key === shrink) {
-                myself.resize(size - step, true);
-            } else if (event.key === 'Home') {
-                myself.resize(lim.max, true);
-            } else if (event.key === 'End') {
-                myself.resize(lim.min, true);
-            } else {
-                return;
-            }
-            event.preventDefault();
-            event.stopPropagation();
-        });
+            each = each.parentNode;
+        }
+        return null;
+    };
 
-        el.addEventListener('pointerdown', event => {
-            if (event.button !== 0) {return; }
-            dragging = true;
-            el.classList.add('codepane-dragging');
-            if (el.setPointerCapture) {
-                try {
-                    el.setPointerCapture(event.pointerId);
-                } catch (err) {
-                    dragging = true; // synthetic events have no capture
+    dock.tidy = function (again) {
+        // The IDE is never narrower than its palette and stage need. Told
+        // to be, it reaches under the pane - and so would the bar of zoom
+        // buttons that it keeps at its lower right corner, in front of
+        // everything else in the world: keep that where it can be seen.
+        var ide = this.ide,
+            bar = ide ? ide.zoomBar : null,
+            free;
+        if (!this.isOpen || !this.world || !bar || bar.parent !== this.world) {
+            return;
+        }
+        if (again) {
+            // from where the IDE itself puts it (IDE_Morph's fixLayout)
+            bar.setRight(ide.right() - MorphicPreferences.scrollBarSize);
+            bar.setBottom(ide.bottom());
+        }
+        free = this.rects().ide;
+        if (bar.right() > free.right()) {
+            bar.setRight(free.right() - MorphicPreferences.scrollBarSize);
+        }
+        if (bar.bottom() > free.bottom()) {
+            bar.setBottom(free.bottom());
+        }
+    };
+
+    // wrapping the IDE ///////////////////////////////////////////////////
+
+    if (originalSetExtent) {
+        IDE_Morph.prototype.setExtent = function (point) {
+            if (dock.isOpen && dock.ide === this) {
+                point = dock.ideExtent(point);
+            }
+            return originalSetExtent.call(this, point);
+        };
+        IDE_Morph.prototype.fixLayout = function () {
+            var result = originalFixLayout.apply(this, arguments);
+            if (dock.isOpen && dock.ide === this) {
+                dock.tidy();
+            }
+            return result;
+        };
+        // What the IDE needs at least is one thing while it is edited in
+        // and another while it presents, and its magnification changes
+        // what there is to share (Snap! then also moves everything else
+        // in the world to where it is fully inside it): how much the pane
+        // gives way is worked out anew.
+        ['toggleAppMode', 'setZoom'].forEach(name => {
+            var original = IDE_Morph.prototype[name];
+            if (!original) {return; }
+            IDE_Morph.prototype[name] = function () {
+                var result = original.apply(this, arguments);
+                if (dock.isOpen && dock.ide === this) {
+                    dock.layout();
                 }
-            }
-            event.preventDefault();
+                return result;
+            };
         });
-        el.addEventListener('pointermove', event => {
-            var win;
-            if (!dragging) {return; }
-            win = myself.windowExtent();
-            if (myself.side === 'bottom') {
-                myself.resize(
-                    win.height - event.clientY - myself.splitterSize / 2,
-                    true
-                );
-            } else {
-                myself.resize(
-                    win.width - event.clientX - myself.splitterSize / 2,
-                    true
-                );
-            }
-        });
-        function endDrag() {
-            dragging = false;
-            el.classList.remove('codepane-dragging');
-        }
-        el.addEventListener('pointerup', endDrag);
-        el.addEventListener('pointercancel', endDrag);
-        el.addEventListener('dblclick', () =>
-            myself.resize(Math.round(myself.axisLength() * 0.45), true));
-        return el;
-    };
+    }
 
-    dock.updateSplitter = function () {
-        // keep the separator's orientation and value in sync with the layout
-        var el = this.splitter,
-            lim = this.limits(),
-            size = this.effectiveSize(),
-            percent = lim.total > 0 ?
-                Math.round((lim.total - size) / lim.total * 100) : 0;
-        if (!el) {return; }
-        // a separator's orientation is that of the line it draws
-        el.setAttribute(
-            'aria-orientation',
-            this.side === 'bottom' ? 'horizontal' : 'vertical'
-        );
-        el.classList.toggle('codepane-splitter-horizontal',
-            this.side === 'bottom');
-        el.setAttribute('aria-valuenow', String(percent));
-        el.setAttribute(
-            'aria-valuetext',
-            tr('code pane') + ' ' + size + ' ' + tr('pixels') + ', Snap! ' +
-                percent + '%'
-        );
-        if (this.panel && this.panel.id) {
-            el.setAttribute('aria-controls', this.panel.id);
-        }
-    };
-
-    // wrapping the world /////////////////////////////////////////////////
-
-    WorldMorph.prototype.fillPage = function () {
-        if (dock.isOpen && dock.world === this) {
-            return dock.layout();
-        }
-        return originalFillPage.call(this);
-    };
+    // wrapping the world's keyboard handling /////////////////////////////
 
     dock.isForeign = function (world, node) {
         // answer true if the DOM node is neither part of the given world
@@ -457,9 +418,24 @@
 
     if (originalA11yKeydown) {
         WorldMorph.prototype.handleA11yKeydown = function (event) {
+            var hole = dock.holeOf(event.target);
+            if (event.key === 'Tab') {
+                dock.lastTabBackwards = !!event.shiftKey;
+            }
+            if (hole) {
+                // typing in native text (the editor, the console): it is
+                // keyboard input, and the text's business - except for a
+                // Tab the text does not want
+                this.lastInputWasKeyboard = true;
+                if (hole.handleKey(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+                return;
+            }
             if (dock.isForeign(this, event.target)) {
-                // typing in somebody else's DOM (e.g. a docked editor):
-                // it is keyboard input, but none of the world's business
+                // somebody else's DOM (a widget an editor component put
+                // on the page): none of the world's business
                 this.lastInputWasKeyboard = true;
                 return;
             }
@@ -467,42 +443,49 @@
         };
     }
 
-    dock.releaseWorldFocus = function () {
-        // focus has moved into the panel: end a pending in-canvas text edit
-        // and drop the world's accessibility focus, so the focus ring leaves
-        // the canvas and no morph keeps reacting to keys
+    // moving keyboard focus //////////////////////////////////////////////
+
+    dock.hasRing = function () {
+        // is Snap!'s accessibility layer there, and switched on?
+        var world = this.world;
+        return !!world && !!world.a11yRoot && !!world.focusableMorphs &&
+            !!world.setFocus;
+    };
+
+    dock.stops = function () {
+        // the world's Tab ring (empty without the accessibility layer)
+        return this.hasRing() ? this.world.focusableMorphs() : [];
+    };
+
+    dock.tabFrom = function (morph, backwards) {
+        // move focus to the stop after / before the given morph in the
+        // world's Tab ring; answer false if there is none (the browser
+        // then takes the Tab key out of the page)
         var world = this.world,
-            active = document.activeElement;
-        if (!world) {return; }
-        if (world.cursor && world.stopEditing) {
-            world.stopEditing(); // moves native focus back to the canvas...
-            if (active && active !== document.activeElement && active.focus) {
-                active.focus(); // ...so give it back
-            }
+            stops = this.stops(),
+            index = stops.indexOf(morph),
+            next;
+        if (index === -1) {
+            next = backwards ? stops[stops.length - 1] : stops[0];
+        } else {
+            next = stops[index + (backwards ? -1 : 1)];
         }
-        if (world.focusedMorph) {
-            if (world.focusedMorph.a11yElement) {
-                world.focusedMorph.a11yElement.tabIndex = -1;
-            }
-            if (world.focusedMorph.reactToUnfocus) {
-                world.focusedMorph.reactToUnfocus();
-            }
-            world.focusedMorph = null;
-        }
-        if (world.updateFocusRing) {
-            world.updateFocusRing(false);
-        }
+        if (!next) {return false; }
+        world.lastInputWasKeyboard = true;
+        this.lastTabBackwards = !!backwards;
+        world.setFocus(next, {viaKeyboard: true, force: true});
+        return true;
     };
 
     dock.focusWorld = function () {
-        // move keyboard focus back into Snap!: to the morph that last had the
-        // accessibility focus, else the first Tab stop, else the hidden
-        // keyboard textarea (plain Snap! without accessibility.js)
+        // move keyboard focus back into Snap!: to the morph that last had
+        // the accessibility focus there, else its first Tab stop, else the
+        // hidden keyboard textarea (plain Snap! without accessibility.js)
         var world = this.world,
             stops;
         if (!world) {return false; }
-        if (world.focusableMorphs && world.setFocus) {
-            stops = world.focusableMorphs();
+        if (this.hasRing()) {
+            stops = this.stops().filter(each => !this.owns(each));
             if (stops.length) {
                 world.lastInputWasKeyboard = true;
                 world.setFocus(
@@ -520,21 +503,12 @@
         return false;
     };
 
-    document.addEventListener('focusin', event => {
-        var world = dock.world;
-        if (!dock.isOpen || !world) {return; }
-        if (dock.contains(event.target)) {
-            if (world.focusedMorph) {
-                dock.lastWorldFocus = world.focusedMorph;
-            }
-            dock.releaseWorldFocus();
+    dock.noteFocus = function () {
+        // remember where the accessibility focus is while it is in Snap!
+        var world = this.world,
+            focused = world ? world.focusedMorph : null;
+        if (focused && !this.owns(focused)) {
+            this.lastWorldFocus = focused;
         }
-    }, true);
-
-    window.addEventListener('resize', () => {
-        // worlds that do not fill the page are not resized by Morphic
-        if (dock.isOpen && dock.world && !dock.world.useFillPage) {
-            dock.layout();
-        }
-    });
+    };
 }());

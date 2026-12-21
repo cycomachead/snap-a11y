@@ -1,65 +1,54 @@
 /*
-    pane.css - the code pane docked next to the Snap! canvas
+    pane.css - the native text of the code pane
 
-    Colours are declared once per theme as custom properties. Every
-    text / background pair below meets WCAG AA (4.5:1), focus indicators and
-    control boundaries meet 3:1; tests/specs/91-python-a11y.spec.js checks
-    this with axe in both themes.
+    Everything around the text - toolbar, tabs, handles, status line, the
+    console's title bar - is drawn by Morphic (morphs.js). What is left for
+    a style sheet is what Morphic does not draw: the editor, and the
+    console's log and input line. They are ordinary HTML in "holes" of the
+    pane.
+
+    The element all of it is inside (#codepane, the parallel element of the
+    pane's morph) gets the class `codepane` - and `codepane-dark` in
+    Snap!'s dark theme - and three properties from the pane:
+
+        --cp-surface    the colour Snap!'s theme puts behind text
+        --cp-bar        the colour of its bars
+        --cp-zoom       the world's magnification
+
+    The colours of the text are declared once per theme. Every text /
+    background pair below meets WCAG AA (4.5:1), focus indicators meet 3:1;
+    tests/specs/91-python-a11y.spec.js checks the text with axe in both
+    themes. (What Morphic draws is checked there too, by computing the
+    contrast of the colours it uses.)
 */
 
-html.codepane-docked,
-html.codepane-docked body {
-    overflow: hidden; /* the dock manages the whole window */
-}
-
 .codepane {
-    --cp-bg: #f4f4f4;
+    --cp-surface: #ffffff;
+    --cp-bar: #f0f0f5;
+    --cp-zoom: 1;
     --cp-fg: #1b1b1b;
     --cp-muted: #4f4f4f;
     --cp-border: #8a8a8a;
     --cp-soft-border: #c9c9c9;
-    --cp-surface: #ffffff;
-    --cp-button-bg: #ffffff;
-    --cp-button-fg: #1b1b1b;
-    --cp-button-hover: #e6eef8;
-    --cp-accent: #0b5cad;
-    --cp-accent-fg: #ffffff;
     --cp-focus: #0b5cad;
     --cp-error: #a4001d;
     --cp-warning: #6b4a00;
-    --cp-ok: #0b6b2b;
     --cp-input: #0b4f96;
     --cp-result: #5b2a91;
-    --cp-console-share: 30%;
-
-    position: absolute;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    margin: 0;
-    background: var(--cp-bg);
-    color: var(--cp-fg);
-    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    z-index: 1;
+    --cp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas,
+        "Liberation Mono", monospace;
 }
 
 .codepane.codepane-dark {
-    --cp-bg: #252526;
+    --cp-surface: #292929;
+    --cp-bar: #1e1e1e;
     --cp-fg: #f0f0f0;
     --cp-muted: #c2c2c2;
     --cp-border: #8c8c8c;
     --cp-soft-border: #4a4a4a;
-    --cp-surface: #1e1e1e;
-    --cp-button-bg: #3a3a3c;
-    --cp-button-fg: #f5f5f5;
-    --cp-button-hover: #4a4d52;
-    --cp-accent: #6cb4ff;
-    --cp-accent-fg: #0a1a2b;
     --cp-focus: #8cc4ff;
     --cp-error: #ff9a91;
     --cp-warning: #ffd479;
-    --cp-ok: #7fdc9b;
     --cp-input: #8cc4ff;
     --cp-result: #d9b3ff;
 }
@@ -86,173 +75,29 @@ html.codepane-docked body {
     border: 0;
 }
 
-/* focus: one visible indicator for everything in the pane */
-.codepane :focus-visible {
-    outline: 2px solid var(--cp-focus);
-    outline-offset: 1px;
-}
+/* the two holes. (The elements they are inside are invisible stand-ins
+   whose text is transparent: say what colour text has here.) */
 
-/* the dock's splitter: the pane's leading edge */
-
-.codepane-splitter {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 8px;
-    cursor: col-resize;
-    background: var(--cp-soft-border);
-    border-left: 1px solid var(--cp-border);
-    border-right: 1px solid var(--cp-border);
-    touch-action: none;
-    z-index: 2;
-}
-
-.codepane-splitter.codepane-splitter-horizontal {
-    right: 0;
-    bottom: auto;
-    width: auto;
-    height: 8px;
-    cursor: row-resize;
-    border: 0;
-    border-top: 1px solid var(--cp-border);
-    border-bottom: 1px solid var(--cp-border);
-}
-
-.codepane-splitter:hover,
-.codepane-splitter.codepane-dragging,
-.cp-console-splitter:hover {
-    background: var(--cp-accent);
-}
-
-.codepane-splitter:focus-visible,
-.cp-console-splitter:focus-visible {
-    outline-offset: -2px;
-    background: var(--cp-accent);
-}
-
-/* toolbar */
-
-.cp-toolbar {
-    flex: 0 0 auto;
+.cp-panel,
+.cp-console-text {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px;
-    padding: 6px 8px;
-    border-bottom: 1px solid var(--cp-soft-border);
-}
-
-.cp-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 28px;
-    padding: 3px 9px;
-    border: 1px solid var(--cp-border);
-    border-radius: 4px;
-    background: var(--cp-button-bg);
-    color: var(--cp-button-fg);
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-.cp-button:hover {
-    background: var(--cp-button-hover);
-}
-
-.cp-button-primary,
-.cp-button[aria-pressed="true"] {
-    background: var(--cp-accent);
-    border-color: var(--cp-accent);
-    color: var(--cp-accent-fg);
-}
-
-.cp-button-primary:hover,
-.cp-button[aria-pressed="true"]:hover {
-    background: var(--cp-accent);
-    filter: brightness(1.12);
-}
-
-.cp-button[aria-disabled="true"] {
-    background: var(--cp-bg);
-    border-style: dashed;
-    color: var(--cp-muted);
-    cursor: not-allowed;
-    filter: none;
-}
-
-.cp-button-small {
-    min-height: 24px;
-    padding: 1px 7px;
-    font-size: 12px;
-}
-
-.cp-icon {
-    flex: 0 0 auto;
-}
-
-/* the Close and Keys buttons sit at the far end */
-#cp-help {
-    margin-left: auto;
-}
-
-/* tabs */
-
-.cp-tabs {
-    flex: 0 0 auto;
-    display: flex;
-    gap: 2px;
-    padding: 6px 8px 0;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    border-bottom: 1px solid var(--cp-border);
-}
-
-.cp-tab {
-    flex: 0 0 auto;
-    max-width: 16em;
+    flex-direction: column;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: 4px 12px 5px;
-    border: 1px solid var(--cp-soft-border);
-    border-bottom: 0;
-    border-radius: 5px 5px 0 0;
-    background: var(--cp-bg);
-    color: var(--cp-muted);
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
-}
-
-.cp-tab:hover {
-    color: var(--cp-fg);
-}
-
-.cp-tab[aria-selected="true"] {
     background: var(--cp-surface);
-    border-color: var(--cp-border);
     color: var(--cp-fg);
-    font-weight: 600;
-    box-shadow: inset 0 3px 0 var(--cp-accent);
+    font: calc(14px * var(--cp-zoom)) / 1.4 system-ui, -apple-system,
+        "Segoe UI", Roboto, sans-serif;
+    text-align: left;
+    cursor: auto;
 }
 
-.cp-tab:focus-visible {
-    outline-offset: -2px;
+.cp-panel :focus-visible,
+.cp-console-text :focus-visible {
+    outline: calc(2px * var(--cp-zoom)) solid var(--cp-focus);
+    outline-offset: calc(-2px * var(--cp-zoom));
 }
 
 /* editor */
-
-.cp-panel {
-    flex: 1 1 0;
-    min-height: 60px;
-    display: flex;
-    flex-direction: column;
-    background: var(--cp-surface);
-}
 
 .cp-editor-host {
     flex: 1 1 0;
@@ -267,26 +112,32 @@ html.codepane-docked body {
     width: 100%;
     min-height: 0;
     margin: 0;
-    padding: 8px 10px;
+    padding: calc(8px * var(--cp-zoom)) calc(10px * var(--cp-zoom));
     border: 0;
     resize: none;
     background: var(--cp-surface);
     color: var(--cp-fg);
-    font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas,
-        "Liberation Mono", monospace;
+    font: calc(13px * var(--cp-zoom)) / 1.5 var(--cp-mono);
     tab-size: 4;
     white-space: pre;
     overflow: auto;
-}
-
-.cp-textarea:focus-visible {
-    outline-offset: -2px;
 }
 
 .cp-monaco {
     flex: 1 1 0;
     min-height: 0;
     min-width: 0;
+}
+
+/* a richer editor shows its cursor, and nothing else, when it has the
+   keyboard: frame it */
+.cp-editor-monaco:focus-within::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: calc(2px * var(--cp-zoom)) solid var(--cp-focus);
+    pointer-events: none;
+    z-index: 20;
 }
 
 /* the text that belongs to the block under the pointer / focus */
@@ -300,21 +151,21 @@ html.codepane-docked body {
     flex: 0 0 auto;
     max-height: 30%;
     margin: 0;
-    padding: 4px 8px;
+    padding: calc(4px * var(--cp-zoom)) calc(8px * var(--cp-zoom));
     overflow: auto;
     list-style: none;
     border-top: 1px solid var(--cp-soft-border);
-    background: var(--cp-bg);
+    background: var(--cp-bar);
 }
 
 .cp-problem {
     display: block;
     width: 100%;
-    padding: 2px 4px;
+    padding: calc(2px * var(--cp-zoom)) calc(4px * var(--cp-zoom));
     border: 0;
     background: none;
     color: var(--cp-error);
-    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font: calc(12px * var(--cp-zoom)) / 1.4 var(--cp-mono);
     text-align: left;
     cursor: pointer;
 }
@@ -327,110 +178,24 @@ html.codepane-docked body {
     color: var(--cp-muted);
 }
 
-/* status line */
+/* console: the log, and below it the line of the interactive mode */
 
-.cp-status {
-    flex: 0 0 auto;
-    min-height: 24px;
-    padding: 3px 10px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    border-top: 1px solid var(--cp-soft-border);
-    color: var(--cp-muted);
-    font-size: 12px;
-}
-
-.cp-status-ok {
-    color: var(--cp-ok);
-}
-
-.cp-status-warning {
-    color: var(--cp-warning);
-}
-
-.cp-status-error {
-    color: var(--cp-error);
-    font-weight: 600;
-}
-
-.cp-status-busy::before {
-    content: "";
-    display: inline-block;
-    width: 9px;
-    height: 9px;
-    margin-right: 6px;
-    border: 2px solid var(--cp-muted);
-    border-top-color: transparent;
-    border-radius: 50%;
-    animation: cp-spin 0.9s linear infinite;
-    vertical-align: -1px;
-}
-
-@keyframes cp-spin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .cp-status-busy::before {
-        animation: none;
-    }
-}
-
-/* console */
-
-.cp-console-splitter {
-    flex: 0 0 auto;
-    height: 7px;
-    cursor: row-resize;
-    background: var(--cp-soft-border);
-    border-top: 1px solid var(--cp-border);
-    border-bottom: 1px solid var(--cp-border);
-    touch-action: none;
-}
-
-.cp-console {
-    flex: 0 0 var(--cp-console-share);
-    min-height: 96px;
+.cp-output-frame {
+    flex: 1 1 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--cp-surface);
-}
-
-.cp-console-bar {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 3px 8px;
-    background: var(--cp-bg);
-    border-bottom: 1px solid var(--cp-soft-border);
-}
-
-.cp-console-title {
-    color: var(--cp-muted);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
 }
 
 .cp-output {
     flex: 1 1 0;
     min-height: 0;
     margin: 0;
-    padding: 6px 10px;
+    padding: calc(6px * var(--cp-zoom)) calc(10px * var(--cp-zoom));
     overflow: auto;
-    font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas,
-        "Liberation Mono", monospace;
+    font: calc(13px * var(--cp-zoom)) / 1.45 var(--cp-mono);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-}
-
-.cp-output:focus-visible {
-    outline-offset: -2px;
 }
 
 .cp-stream-err {
@@ -454,193 +219,47 @@ html.codepane-docked body {
     flex: 0 0 auto;
     display: flex;
     align-items: flex-start;
-    gap: 6px;
-    padding: 4px 10px 6px;
+    gap: calc(6px * var(--cp-zoom));
+    padding: calc(4px * var(--cp-zoom)) calc(10px * var(--cp-zoom))
+        calc(6px * var(--cp-zoom));
     border-top: 1px solid var(--cp-soft-border);
 }
 
 .cp-prompt {
     flex: 0 0 auto;
-    padding-top: 3px;
+    padding-top: calc(3px * var(--cp-zoom));
     color: var(--cp-input);
-    font: 600 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas,
-        monospace;
+    font: 600 calc(13px * var(--cp-zoom)) / 1.45 var(--cp-mono);
     white-space: pre;
 }
 
 .cp-input {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 26px;
-    padding: 2px 6px;
+    min-height: calc(26px * var(--cp-zoom));
+    padding: calc(2px * var(--cp-zoom)) calc(6px * var(--cp-zoom));
     border: 1px solid var(--cp-border);
     border-radius: 3px;
     resize: none;
     background: var(--cp-surface);
     color: var(--cp-fg);
-    font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font: calc(13px * var(--cp-zoom)) / 1.45 var(--cp-mono);
     tab-size: 4;
 }
 
-/* keyboard help */
-
-.cp-help {
-    max-width: min(34rem, 90vw);
-    padding: 16px 20px;
-    border: 1px solid var(--cp-border);
-    border-radius: 6px;
-    background: var(--cp-surface);
-    color: var(--cp-fg);
-    font: inherit;
+.cp-input:focus-visible {
+    outline-offset: 0;
 }
 
-.cp-help::backdrop {
-    background: rgba(0, 0, 0, 0.45);
-}
-
-.cp-help-title {
-    margin: 0 0 10px;
-    font-size: 16px;
-}
-
-.cp-help-table {
-    border-collapse: collapse;
-    font-size: 13px;
-}
-
-.cp-help-table th,
-.cp-help-table td {
-    padding: 4px 12px 4px 0;
-    text-align: left;
-    vertical-align: top;
-    font-weight: 400;
-}
-
-.cp-help-table thead th {
-    color: var(--cp-muted);
-    font-weight: 600;
-    border-bottom: 1px solid var(--cp-soft-border);
-}
-
-.cp-help kbd {
-    padding: 1px 5px;
-    border: 1px solid var(--cp-border);
-    border-radius: 3px;
-    background: var(--cp-bg);
-    font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    white-space: nowrap;
-}
-
-.cp-help-actions {
-    margin-top: 12px;
-    text-align: right;
-}
-
-/* narrow panes: icons only, the label stays the accessible name */
-
-@container codepane (max-width: 460px) {
-    .cp-toolbar .cp-button:not(.cp-button-primary) .cp-button-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-    }
-}
-
-.codepane {
-    container: codepane / inline-size;
-}
-
-/* Windows high contrast and other forced-colour modes */
+/* Windows high contrast and other forced-colour modes: the text takes
+   the system's colours (what Morphic draws around it does not change) */
 
 @media (forced-colors: active) {
-    .cp-button[aria-pressed="true"],
-    .cp-tab[aria-selected="true"] {
-        border: 2px solid Highlight;
-        forced-color-adjust: none;
-        background: Highlight;
-        color: HighlightText;
+    .cp-panel,
+    .cp-console-text,
+    .cp-textarea,
+    .cp-input {
+        background: Canvas;
+        color: CanvasText;
     }
-
-    .codepane-splitter,
-    .cp-console-splitter {
-        background: ButtonText;
-    }
-}
-
-/* menus of the toolbar */
-
-.cp-menu {
-    position: absolute;
-    z-index: 20;
-    min-width: 13em;
-    padding: 4px;
-    display: flex;
-    flex-direction: column;
-    background: var(--cp-button-bg);
-    color: var(--cp-button-fg);
-    border: 1px solid var(--cp-border);
-    border-radius: 6px;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
-}
-
-.cp-menu[hidden] {
-    display: none;
-}
-
-.cp-menu-item {
-    font: inherit;
-    text-align: left;
-    padding: 6px 10px;
-    border: 0;
-    border-radius: 4px;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-}
-
-.cp-menu-item:hover,
-.cp-menu-item:focus-visible {
-    background: var(--cp-button-hover);
-}
-
-.cp-menu-item:focus-visible {
-    outline: 2px solid var(--cp-focus);
-    outline-offset: -2px;
-}
-
-.cp-menu-item[aria-disabled="true"] {
-    opacity: 0.55;
-    cursor: default;
-}
-
-/* (the mark is for the eye; aria-checked says it to everybody else) */
-.cp-menu-item[aria-checked="true"]::before {
-    content: "\2713\00a0";
-    content: "\2713\00a0" / "";
-}
-
-.cp-menu-item[aria-checked="false"]::before {
-    content: "\2003\00a0";
-    content: "\2003\00a0" / "";
-}
-
-.cp-menu-separator {
-    height: 1px;
-    margin: 4px 2px;
-    background: var(--cp-border);
-}
-
-.cp-tab-file::before {
-    content: "";
-    display: inline-block;
-    width: 0.6em;
-    height: 0.75em;
-    margin-right: 0.35em;
-    border: 1px solid currentColor;
-    border-radius: 1px;
-    vertical-align: -0.05em;
-    opacity: 0.8;
 }

@@ -159,10 +159,11 @@
         this.host.appendChild(mount);
         this.hint = hint;
 
+        this.theme = this.themeName(options.theme);
         this.editor = api.editor.create(mount, {
             value: options.value || '',
             language: options.language || 'plaintext',
-            theme: this.themeName(options.theme),
+            theme: this.theme,
             readOnly: !!options.readOnly,
             ariaLabel: options.label || tr('Code editor'),
             automaticLayout: true,
@@ -188,7 +189,9 @@
             stickyScroll: {enabled: false},
             unicodeHighlight: {ambiguousCharacters: false},
             padding: {top: 6, bottom: 6},
-            scrollbar: {alwaysConsumeMouseWheel: false}
+            scrollbar: {alwaysConsumeMouseWheel: false},
+            // files dropped on the pane are the pane's (pane.js)
+            dropIntoEditor: {enabled: false}
         });
         this.model = this.editor.getModel();
         this.useLF();
@@ -249,6 +252,34 @@
             return;
         }
         this.escapePending = false;
+    };
+
+    MonacoEditor.prototype.wantsTab = function () {
+        // does a Tab key indent (true), or move the focus on? It moves on
+        // after Escape, in a text that cannot be edited, and while Monaco's
+        // own "Tab moves focus" mode is on (Ctrl+M)
+        var option = this.monaco.editor.EditorOption;
+        if (this.escapePending) {return false; }
+        try {
+            return !this.editor.getOption(option.readOnly) &&
+                !this.editor.getOption(option.tabFocusMode);
+        } catch (err) {
+            return true;
+        }
+    };
+
+    MonacoEditor.prototype.background = function () {
+        // the colour behind my text, as [r, g, b]: what the pane shows
+        // where it has to cut a piece out of me (morphs.js)
+        return this.theme === 'vs-dark' ? [30, 30, 30] : [255, 255, 254];
+    };
+
+    MonacoEditor.prototype.setZoom = function (factor) {
+        // the world is magnified: so is the text
+        this.editor.updateOptions({
+            fontSize: Math.round(13 * factor),
+            lineHeight: Math.round(20 * factor)
+        });
     };
 
     MonacoEditor.prototype.getValue = function () {

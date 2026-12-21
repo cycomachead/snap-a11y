@@ -5,6 +5,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, ideEval, axeViolations, focused, setBrightTheme
 } = require('../helpers/python');
 
@@ -57,7 +58,7 @@ test.describe('python editor: Monaco', () => {
         await expect(box).toHaveAccessibleDescription(
             'Press Escape, then Tab, to leave the editor.');
         await expect(box).toHaveAttribute('aria-multiline', 'true');
-        await page.getByRole('tab', { name: 'Stage' }).click();
+        await press(page.getByRole('tab', { name: 'Stage' }));
         await expect(editorBox(page)).toHaveAccessibleName(/^Python code for Stage/);
         await expect(editorBox(page)).toHaveAccessibleDescription(/Escape, then Tab/);
     });
@@ -171,7 +172,7 @@ test.describe('python editor: Monaco', () => {
         expect(await value(page)).toBe('mine');
         // switching documents must not leave the other document's text in
         // the undo history
-        await page.getByRole('tab', { name: 'Stage' }).click();
+        await press(page.getByRole('tab', { name: 'Stage' }));
         await page.evaluate(() => {
             const pane = window.CodePane.pane;
             pane.activeDocument().readOnly = false;

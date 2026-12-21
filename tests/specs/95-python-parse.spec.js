@@ -6,6 +6,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, ideEval, setScripts, generated, generatedGlobal,
     prepareProject, loadRuntime, scriptsXML, applyPython, roundTrip,
     consoleText, axeViolations, answerOnStage
@@ -29,7 +30,7 @@ async function ready(page, options = CLOSED) {
 // wait until what was typed has become blocks (or has been refused)
 function settled(page) {
     return page.waitForFunction(() => {
-        const status = window.CodePane.pane.status.textContent;
+        const status = window.CodePane.pane.statusText;
         return status !== '' && !/Editing/.test(status);
     }, null, { timeout: 15000 });
 }
@@ -918,8 +919,7 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
             ide.globalVariables.vars.total.value = 0;
             window.CodePane.pane.clearConsole();
         });
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => consoleText(page), { timeout: 15000 }).toBe(output);
         await expect.poll(state).toEqual({ x: 10, total: 0, names: ['A', 'B'] });
     });
@@ -1150,7 +1150,7 @@ test.describe('python to blocks: the live view', () => {
     test('the documents can be edited', async ({ page }) => {
         await expect(editor(page)).not.toHaveAttribute('readonly', /.*/);
         for (const tab of ['Global', 'Stage', 'Sprite']) {
-            await page.getByRole('tab', { name: tab }).click();
+            await press(page.getByRole('tab', { name: tab }));
             await expect(editor(page)).toBeEditable();
         }
     });
@@ -1325,14 +1325,14 @@ test.describe('python to blocks: the live view', () => {
     test('what is typed for one document shows in the others', async ({ page }) => {
         await editor(page).fill('lives = 3\n\n\ndef lose():\n    global lives\n    lives -= 1\n');
         await settled(page);
-        await page.getByRole('tab', { name: 'Global' }).click();
+        await press(page.getByRole('tab', { name: 'Global' }));
         await expect(editor(page)).toHaveValue('lives = 0\n');
         // a function for everyone, typed into Global
         await editor(page).fill('lives = 5\n\n\ndef reset():\n    global lives\n    lives = 5\n');
         await settled(page);
         await expect(status(page)).toHaveText('Blocks are up to date');
         expect(await ideEval(page, ide => ide.globalVariables.vars.lives.value)).toBe(5);
-        await page.getByRole('tab', { name: 'Sprite', exact: true }).click();
+        await press(page.getByRole('tab', { name: 'Sprite', exact: true }));
         await editor(page).fill('lives = 3\n\n\ndef lose():\n    global lives\n    lives -= 1\n    reset()\n');
         await settled(page);
         const body = await ideEval(page, ide => new SnapSerializer().serialize(

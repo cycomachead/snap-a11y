@@ -1,15 +1,16 @@
 // The Python code pane, step 1: loading, layout and document tabs.
 //
-// The pane is a DOM panel docked next to the Snap! canvas (dock.js), opened
-// by the Python extension (libraries/python/init.js). These tests cover
-// the three ways in, that the main Snap! page is left alone, and the
-// geometry of world and pane.
+// The pane is a morph docked next to the IDE in Snap!'s world (dock.js,
+// morphs.js), opened by the Python extension (libraries/python/init.js).
+// These tests cover the three ways in, that the main Snap! page is left
+// alone, and the geometry of IDE and pane.
 
 const fs = require('fs');
 const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { loadSnap, snapEval } = require('../helpers/snap');
 const {
+    press,
     VENDOR, watchForeignHosts, snapOwnHosts, configurePython, waitForPane,
     loadPython, ideEval, layout
 } = require('../helpers/python');
@@ -125,15 +126,22 @@ test.describe('python pane: ways in', () => {
     test('python.html opens Snap! with the pane docked on the right', async ({ page }) => {
         await loadPython(page);
         const box = await layout(page);
-        expect(box.canvas.left).toBe(0);
-        expect(box.canvas.width + box.pane.width).toBe(box.window.width);
-        expect(box.pane.left).toBe(box.canvas.width);
-        expect(box.pane.height).toBe(box.window.height);
-        // the Morphic world was resized with its canvas
-        expect(box.world.width).toBe(box.canvas.width);
-        expect(box.world.height).toBe(box.canvas.height);
-        // and the parallel accessibility DOM still sits on the canvas
+        // the world goes on filling the window, as Snap! made it ...
+        expect(box.canvas).toEqual({
+            left: 0, top: 0, width: box.window.width, height: box.window.height
+        });
+        expect(box.world).toEqual(box.window);
         expect(box.a11yRoot).toEqual(box.canvas);
+        // ... the IDE and the pane share it
+        expect(box.ide.left).toBe(0);
+        expect(box.ide.width + box.pane.width).toBe(box.window.width);
+        expect(box.pane.left).toBe(box.ide.width);
+        expect(box.pane.height).toBe(box.window.height);
+        expect(box.ide.height).toBe(box.window.height);
+        // the pane is a morph of the world's, right in front of the IDE,
+        // and its element in the page is where it is drawn
+        expect(box.order[box.order.indexOf('IDE_Morph') + 1]).toBe('CodePaneMorph');
+        expect(box.pane).toEqual(box.paneMorph);
         await expect(page.getByRole('region', { name: 'Code', exact: true })).toBeVisible();
     });
 
@@ -141,7 +149,8 @@ test.describe('python pane: ways in', () => {
         await loadPython(page, { query: '?view=code' });
         expect(await ideEval(page, ide => ide.isAppMode)).toBe(true);
         const box = await layout(page);
-        expect(box.pane.width).toBeGreaterThan(box.canvas.width);
+        expect(box.pane.width).toBeGreaterThan(box.ide.width);
+        expect(box.ide.width + box.pane.width).toBe(box.window.width);
         await expect(page.getByRole('button', { name: 'Code only' }))
             .toHaveAttribute('aria-pressed', 'true');
     });
@@ -182,7 +191,8 @@ test.describe('python pane: ways in', () => {
         await loadPython(page, { config: { view: 'none' }, closed: true });
         await expect(page.locator('#codepane')).toHaveCount(0);
         const box = await layout(page);
-        expect(box.canvas.width).toBe(box.window.width);
+        expect(box.ide.width).toBe(box.window.width);
+        expect(box.order).not.toContain('CodePaneMorph');
         // it can be opened from the settings menu's project submenu
         const item = await ideEval(page, ide => {
             const menu = ide.projectSettingsMenu(),
@@ -203,14 +213,15 @@ test.describe('python pane: layout', () => {
     });
 
     test('closing the pane gives the whole window back to Snap!', async ({ page }) => {
-        await page.getByRole('button', { name: 'Close', exact: true }).click();
+        await press(page.getByRole('button', { name: 'Close', exact: true }));
         await expect(page.locator('#codepane')).toHaveCount(0);
         const box = await layout(page);
-        expect(box.canvas).toEqual({
+        expect(box.ide).toEqual({
             left: 0, top: 0, width: box.window.width, height: box.window.height
         });
-        expect(box.world.width).toBe(box.window.width);
-        expect(box.a11yRoot).toEqual(box.canvas);
+        expect(box.order).not.toContain('CodePaneMorph');
+        // nothing of it is left in the page
+        await expect(page.locator('#cp-panel, #cp-console-text, #cp-input')).toHaveCount(0);
         // and the settings menu shows it unchecked
         expect(await ideEval(page, () => window.CodePane.pane.isOpen())).toBe(false);
     });
@@ -220,20 +231,22 @@ test.describe('python pane: layout', () => {
         // the layout follows on the browser's resize event
         await expect.poll(async () => {
             const now = await layout(page);
-            return now.canvas.width + now.pane.width;
+            return now.ide.width + now.pane.width;
         }).toBe(1000);
         const box = await layout(page);
-        expect(box.canvas.height).toBe(600);
-        expect(box.world.width).toBe(box.canvas.width);
+        expect(box.world).toEqual({ width: 1000, height: 600 });
+        expect(box.pane.height).toBe(600);
+        expect(box.pane.left).toBe(box.ide.width);
+        expect(box.pane).toEqual(box.paneMorph);
     });
 
     test('the pane can be docked below instead', async ({ page }) => {
-        await page.getByRole('button', { name: 'Dock below' }).click();
+        await press(page.getByRole('button', { name: 'Dock below' }));
         const box = await layout(page);
-        expect(box.canvas.width).toBe(box.window.width);
+        expect(box.ide.width).toBe(box.window.width);
         expect(box.pane.width).toBe(box.window.width);
-        expect(box.canvas.height + box.pane.height).toBe(box.window.height);
-        expect(box.pane.top).toBe(box.canvas.height);
+        expect(box.ide.height + box.pane.height).toBe(box.window.height);
+        expect(box.pane.top).toBe(box.ide.height);
         await expect(page.getByRole('button', { name: 'Dock below' }))
             .toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('#codepane-splitter'))
@@ -249,16 +262,26 @@ test.describe('python pane: layout', () => {
         await page.mouse.up();
         const after = await layout(page);
         expect(after.pane.width).toBeGreaterThan(before.pane.width + 100);
-        expect(after.canvas.width + after.pane.width).toBe(after.window.width);
-        expect(after.world.width).toBe(after.canvas.width);
+        expect(after.ide.width + after.pane.width).toBe(after.window.width);
+        expect(after.pane).toEqual(after.paneMorph);
+        // the editor - real HTML in a hole of the pane - has moved with it
+        const hole = await page.evaluate(() => {
+            const m = window.CodePane.pane.morph.editorHole,
+                box = document.getElementById('cp-panel').getBoundingClientRect();
+            return {
+                morph: [m.left(), m.top(), m.width(), m.height()].map(Math.round),
+                element: [box.left, box.top, box.width, box.height].map(Math.round)
+            };
+        });
+        expect(hole.element).toEqual(hole.morph);
     });
 
     test('"Code only" puts Snap! into presentation mode and "Blocks and code" back', async ({ page }) => {
         const split = await layout(page);
-        await page.getByRole('button', { name: 'Code only' }).click();
+        await press(page.getByRole('button', { name: 'Code only' }));
         expect(await ideEval(page, ide => ide.isAppMode)).toBe(true);
         expect((await layout(page)).pane.width).toBeGreaterThan(split.pane.width);
-        await page.getByRole('button', { name: 'Blocks and code' }).click();
+        await press(page.getByRole('button', { name: 'Blocks and code' }));
         expect(await ideEval(page, ide => ide.isAppMode)).toBe(false);
         expect((await layout(page)).pane.width).toBe(split.pane.width);
     });
@@ -267,15 +290,16 @@ test.describe('python pane: layout', () => {
         const stage = () => ideEval(page, ide => ({
             ratio: ide.stageRatio,
             small: ide.isSmallStage,
-            share: ide.stage.width() / ide.world().width(),
+            share: ide.stage.width() / ide.width(),
+            stage: ide.stage.width(),
             scripts: ide.spriteEditor.width()
         }));
         const open = await stage();
         expect(open.small).toBe(true);
         expect(open.share).toBeLessThanOrEqual(0.31);
         // the scripting area is the widest of Snap!'s three columns
-        expect(open.scripts).toBeGreaterThan(open.share * 760);
-        await page.getByRole('button', { name: 'Close', exact: true }).click();
+        expect(open.scripts).toBeGreaterThan(open.stage);
+        await press(page.getByRole('button', { name: 'Close', exact: true }));
         expect(await stage()).toMatchObject({ ratio: 1, small: false });
     });
 
@@ -321,10 +345,10 @@ test.describe('python pane: documents', () => {
         await expect.poll(() => selected(page)).toBe('Sprite(2)');
         await ideEval(page, ide => ide.selectSprite(ide.stage));
         await expect.poll(() => selected(page)).toBe('Stage');
-        await page.getByRole('tab', { name: 'Sprite', exact: true }).click();
+        await press(page.getByRole('tab', { name: 'Sprite', exact: true }));
         expect(await ideEval(page, ide => ide.currentSprite.name)).toBe('Sprite');
         // the global scope has no sprite: Snap! keeps its selection
-        await page.getByRole('tab', { name: 'Global' }).click();
+        await press(page.getByRole('tab', { name: 'Global' }));
         expect(await selected(page)).toBe('Global');
         expect(await ideEval(page, ide => ide.currentSprite.name)).toBe('Sprite');
     });
@@ -336,8 +360,10 @@ test.describe('python pane: documents', () => {
             'Snap_v11_Map_Colors.xml', ''));
         await expect.poll(() => tabs(page), { timeout: 15000 }).toEqual(
             ['Global', 'Stage', 'Map Colors', 'Report Scripts']);
-        // the pane is still docked after the project switch
+        // the pane is still docked after the project switch (which clears
+        // the world of everything else that is next to the IDE)
         const box = await layout(page);
-        expect(box.canvas.width + box.pane.width).toBe(box.window.width);
+        expect(box.order).toContain('CodePaneMorph');
+        expect(box.ide.width + box.pane.width).toBe(box.window.width);
     });
 });

@@ -17,6 +17,36 @@ const { dismissNagDialogs } = require('./snap');
 const VENDOR = '/libraries/python/vendor';
 
 /**
+ * Click what Morphic draws: `await press(locator)`.
+ *
+ * The pane's buttons, tabs, handles and menus are morphs. Their elements
+ * in the page only stand in for them (Snap!'s parallel accessibility
+ * tree): the canvas takes the mouse. So the mouse is pressed where the
+ * element is - which is where the morph is drawn - without Playwright
+ * first waiting for the element itself to be the one that gets the event
+ * (`force`). What it would also have waited for is done here: that the
+ * control can be used (a button that is disabled says so with
+ * aria-disabled). The editor and the console are real elements: a plain
+ * click() does for them.
+ *
+ * Afterwards Morphic is given its next step. A press on the canvas takes
+ * the keyboard away from Morphic's own input and gives it back "at the
+ * next step" (WorldMorph.initEventListeners, an old kludge of Snap!'s) -
+ * a moment later, and from whatever has it by then: a test that goes on
+ * to type into the editor at once would now and then type into nothing.
+ * (A person is not that fast. And the next step is also when the
+ * elements of a menu that the press opened are where the menu is.)
+ */
+const PRESS = { force: true };
+
+async function press(locator, options = {}) {
+    await expect(locator).toBeEnabled();
+    await locator.click({ ...PRESS, ...options });
+    await locator.page().waitForFunction(() =>
+        typeof world === 'undefined' || !world.onNextStep);
+}
+
+/**
  * Record the hosts a page talks to that are not the one it came from.
  * Answers a function that reports them (sorted, without duplicates).
  */
@@ -124,25 +154,46 @@ function ideEval(page, fn, arg) {
     );
 }
 
-/** The geometry of the canvas, the pane and the window. */
+/**
+ * The geometry of the window, the canvas, the IDE and the pane, in CSS
+ * pixels. The canvas - the Morphic world - fills the window; the IDE and
+ * the pane are two morphs that share it. `pane` is the pane's element in
+ * the page (its place in the parallel accessibility tree), `paneMorph`
+ * what Morphic draws.
+ */
 function layout(page) {
     return page.evaluate(() => {
         const canvas = world.worldCanvas.getBoundingClientRect(),
             pane = document.getElementById('codepane'),
             box = pane ? pane.getBoundingClientRect() : null,
             root = world.a11yRoot ? world.a11yRoot.getBoundingClientRect() : null,
+            ide = world.children.find(m => m instanceof IDE_Morph),
+            docked = window.CodePane && window.CodePane.dock.isOpen ?
+                window.CodePane.dock.morph : null,
             rect = r => r && {
                 left: Math.round(r.left),
                 top: Math.round(r.top),
                 width: Math.round(r.width),
                 height: Math.round(r.height)
+            },
+            morph = m => m && {
+                left: Math.round(m.left() * ZOOM),
+                top: Math.round(m.top() * ZOOM),
+                width: Math.round(m.width() * ZOOM),
+                height: Math.round(m.height() * ZOOM)
             };
         return {
             window: { width: window.innerWidth, height: window.innerHeight },
             canvas: rect(canvas),
+            ide: morph(ide),
             pane: rect(box),
+            paneMorph: morph(docked),
             a11yRoot: rect(root),
-            world: { width: world.width(), height: world.height() }
+            world: {
+                width: Math.round(world.width() * ZOOM),
+                height: Math.round(world.height() * ZOOM)
+            },
+            order: world.children.map(m => m.constructor.name)
         };
     });
 }
@@ -332,6 +383,8 @@ function programState(page) {
     return page.evaluate(() => {
         const pane = window.CodePane.pane,
             runtime = window.SnapPython.runtime,
+            // what was last said assertively (Snap!'s own live region)
+            live = world.a11yLiveRegion,
             markers = {};
         runtime.flush();
         pane.documents.forEach(doc => {
@@ -341,10 +394,11 @@ function programState(page) {
         });
         return {
             state: runtime.state,
-            status: pane.status.textContent,
+            status: pane.statusText,
             out: pane.consoleText(),
             markers,
-            alert: pane.alert.textContent,
+            alert: live && live.getAttribute('role') === 'alert' ?
+                live.textContent : '',
             active: pane.activeId,
             threads: window.SnapPython.scheduler.threads.size
         };
@@ -568,6 +622,8 @@ async function answerOnStage(page, text, question) {
 
 module.exports = {
     VENDOR,
+    PRESS,
+    press,
     stageQuestion,
     answerOnStage,
     watchForeignHosts,

@@ -10,6 +10,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, loadRuntime, ideEval, resetSprite, spriteState, runState,
     consoleText, axeViolations, stageQuestion, answerOnStage, setScripts
 } = require('../helpers/python');
@@ -183,7 +184,7 @@ test.describe('python console: the prompt', () => {
             ''
         ].join('\n'));
         await expect(page.locator('#cp-status')).toHaveText('SyntaxError: invalid syntax');
-        await expect(page.locator('#cp-alert')).toHaveText('SyntaxError: invalid syntax');
+        await expect(page.getByRole('alert')).toHaveText('SyntaxError: invalid syntax');
         await page.evaluate(() => window.CodePane.pane.clearConsole());
         await enter(page, 'int("seven")');
         expect(await consoleText(page)).toBe([
@@ -336,8 +337,7 @@ test.describe('python console: the project', () => {
                 ''
             ].join('\n'));
         });
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => consoleText(page)).toContain('program ran\n');
         await settled(page);
         await enter(page, 'shout(greeting)');
@@ -365,8 +365,7 @@ test.describe('python console: the project', () => {
                 ''
             ].join('\n'));
         });
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => runState(page)).toBe('listening');
         await ideEval(page, ide => ide.stage.fireKeyEvent('space', true));
         await enter(page, 'presses', false);
@@ -390,8 +389,7 @@ test.describe('python console: the project', () => {
         await expect.poll(() => runState(page)).toBe('running');
         await expect.poll(async () => (await spriteState(page)).x)
             .toBeGreaterThan(2);
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Stop' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Stop' }));
         await settled(page);
         expect(await runState(page)).toBe('idle');
         const x = (await spriteState(page)).x;
@@ -491,8 +489,7 @@ test.describe('python console: the prompt is interactive mode, input() asks on t
         });
         await expect.poll(() => stageQuestion(page).then(asked =>
             asked && asked.question)).toBe('Never answered: ');
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Stop' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Stop' }));
         await settled(page);
         await expect.poll(() => stageQuestion(page)).toBe(null);
         expect(await runState(page)).toBe('idle');
@@ -612,11 +609,13 @@ test.describe('python console: the prompt is interactive mode, input() asks on t
             asked && asked.question)).toBe('A question? ');
         expect(await axeViolations(page)).toEqual([]);
         // the console's parts in the accessibility tree: the prompt is
-        // the prompt, whatever the program is doing
+        // the prompt, whatever the program is doing. (The log is a
+        // document inside Snap!'s "application": something to read.)
         await expect(page.locator('#cp-console')).toMatchAriaSnapshot(`
             - region "Console":
               - button "Clear"
-              - log "Console output"
+              - document:
+                - log "Console output"
               - textbox "Python prompt (interactive mode)"
         `);
         // the answer field of the stage, in the parallel DOM of the canvas

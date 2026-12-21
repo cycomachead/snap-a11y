@@ -3,6 +3,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, loadRuntime, ideEval, runState, consoleText, scriptsXML,
     axeViolations
 } = require('../helpers/python');
@@ -24,28 +25,28 @@ const asFile = (name, text) => ({
 
 // pick files in the dialog that a menu item opens
 async function choose(page, itemName, files) {
-    await fileButton(page).click();
+    await press(fileButton(page));
     const waiting = page.waitForEvent('filechooser');
-    await item(page, itemName).click();
+    await press(item(page, itemName));
     const chooser = await waiting;
     await chooser.setFiles(files);
     return chooser;
 }
 
 async function run(page) {
-    await toolbar(page).getByRole('button', { name: 'Run' }).click();
+    await press(toolbar(page).getByRole('button', { name: 'Run' }));
     await page.waitForFunction(() => {
         const runtime = window.SnapPython.runtime;
         return ['idle', 'listening'].includes(runtime.state) &&
             !window.SnapPython.scheduler.threads.size &&
-            window.CodePane.pane.status.textContent !== 'Running…';
+            window.CodePane.pane.statusText !== 'Running…';
     }, null, { timeout: 30000 });
     return consoleText(page);
 }
 
 function settled(page) {
     return page.waitForFunction(() => {
-        const status = window.CodePane.pane.status.textContent;
+        const status = window.CodePane.pane.statusText;
         return status !== '' && !/Editing/.test(status);
     }, null, { timeout: 15000 });
 }
@@ -55,49 +56,57 @@ test.describe('python files: the File menu', () => {
         await loadPython(page, TEXTAREA);
     });
 
-    test('is a menu button that works with the keyboard', async ({ page }) => {
+    test('is one of Snap!\'s menus, and works with the keyboard', async ({ page }) => {
         const button = fileButton(page);
+        const active = id => expect(menu(page))
+            .toHaveAttribute('aria-activedescendant', 'cp-menu-file-' + id);
         await expect(button).toHaveAttribute('aria-haspopup', 'menu');
         await expect(button).toHaveAttribute('aria-expanded', 'false');
-        await expect(menu(page)).toBeHidden();
+        await expect(menu(page)).toHaveCount(0);
         await button.focus();
         await page.keyboard.press('Enter');
         await expect(button).toHaveAttribute('aria-expanded', 'true');
         await expect(menu(page)).toBeVisible();
+        // a morph like every other menu of Snap!, named after its button;
+        // what cannot be done now (there is no file to remove) is left
+        // out of it, as Snap! leaves it out of its own menus
+        expect(await page.evaluate(() => world.activeMenu instanceof MenuMorph &&
+            world.activeMenu.parent === world)).toBe(true);
         await expect(menu(page)).toMatchAriaSnapshot(`
             - menu "File":
               - menuitem "Open into this document…"
               - menuitem "Add files…"
               - menuitem "New file…"
-              - separator
               - menuitem "Save as Sprite.py"
-              - separator
-              - menuitem "Remove this file" [disabled]
         `);
-        // the first item has the keyboard; arrows move, and wrap
-        await expect(item(page, 'Open into this document…')).toBeFocused();
+        await expect(item(page, 'Remove this file')).toHaveCount(0);
+        // the menu has the keyboard and says which item is the current
+        // one (Snap!'s way: aria-activedescendant); arrows move, and wrap
+        await expect(menu(page)).toBeFocused();
         await page.keyboard.press('ArrowDown');
-        await expect(item(page, 'Add files…')).toBeFocused();
-        await page.keyboard.press('End');
-        await expect(item(page, 'Remove this file')).toBeFocused();
+        await active('open');
         await page.keyboard.press('ArrowDown');
-        await expect(item(page, 'Open into this document…')).toBeFocused();
+        await active('add');
         await page.keyboard.press('ArrowUp');
-        await expect(item(page, 'Remove this file')).toBeFocused();
-        // what cannot be done says so, and Enter on it does nothing
-        await page.keyboard.press('Enter');
-        await expect(menu(page)).toBeVisible();
+        await page.keyboard.press('ArrowUp');
+        await active('save');
+        await page.keyboard.press('ArrowDown');
+        await active('open');
         expect(await axeViolations(page)).toEqual([]);
+        expect(await axeViolations(page, '[role="menu"]')).toEqual([]);
         // Escape closes the menu and goes back to its button
         await page.keyboard.press('Escape');
-        await expect(menu(page)).toBeHidden();
+        await expect(menu(page)).toHaveCount(0);
         await expect(button).toBeFocused();
         await expect(button).toHaveAttribute('aria-expanded', 'false');
-        // Down on the button opens it, too; a click elsewhere closes it
+        // Down on the button opens it on its first item; a click
+        // elsewhere closes it
         await page.keyboard.press('ArrowDown');
-        await expect(item(page, 'Open into this document…')).toBeFocused();
+        await active('open');
         await editor(page).click();
-        await expect(menu(page)).toBeHidden();
+        await expect(menu(page)).toHaveCount(0);
+        await expect(button).toHaveAttribute('aria-expanded', 'false');
+        await expect(editor(page)).toBeFocused();
         // Left and Right still walk the toolbar
         await button.focus();
         await page.keyboard.press('ArrowRight');
@@ -105,17 +114,35 @@ test.describe('python files: the File menu', () => {
             .toBeFocused();
     });
 
-    test('New file… and Remove this file', async ({ page }) => {
-        page.once('dialog', dialog => {
-            expect(dialog.message()).toBe('Name of the new file');
-            expect(dialog.defaultValue()).toBe('module.py');
-            dialog.accept('notes.txt');
-        });
-        await fileButton(page).click();
-        await item(page, 'New file…').click();
-        expect(await tabs(page)).toEqual(['Global', 'Stage', 'Sprite', 'notes.txt']);
+    test('New file… asks for the name in a Snap! dialog; Remove this file', async ({ page }) => {
+        const asking = page.getByRole('dialog', { name: 'Name of the new file' });
+        const newFile = async () => {
+            await press(fileButton(page));
+            await press(item(page, 'New file…'));
+            await expect(asking).toBeVisible();
+        };
+        await newFile();
+        // Snap!'s own prompt: a dialog of the canvas with the name in its
+        // field, ready to be typed over
+        expect(await page.evaluate(() => {
+            const dialog = world.children.find(morph =>
+                morph instanceof DialogBoxMorph && morph.key === 'codepane-ask');
+            return dialog ? dialog.body.getValue() : null;
+        })).toBe('module.py');
+        expect(await axeViolations(page, '[role="dialog"]')).toEqual([]);
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.keyboard.type('notes.txt');
+        await page.keyboard.press('Enter');
+        await expect(asking).toHaveCount(0);
+        await expect.poll(() => tabs(page))
+            .toEqual(['Global', 'Stage', 'Sprite', 'notes.txt']);
         await expect(page.getByRole('tab', { name: 'notes.txt' }))
             .toHaveAttribute('aria-selected', 'true');
+        // the Enter that closed the dialog does not press the button the
+        // keyboard goes back to
+        await expect(fileButton(page)).toBeFocused();
+        await expect(fileButton(page)).toHaveAttribute('aria-expanded', 'false');
+        await expect(menu(page)).toHaveCount(0);
         // a file is named as what it is
         await expect(page.getByRole('tabpanel').getByRole('textbox'))
             .toHaveAccessibleName('File notes.txt');
@@ -125,28 +152,38 @@ test.describe('python files: the File menu', () => {
         expect(await ideEval(page, ide => ide.scene.hasUnsavedEdits)).toBe(true);
         expect(await axeViolations(page)).toEqual([]);
         // the same name again gets a number
-        page.once('dialog', dialog => dialog.accept('notes.txt'));
-        await fileButton(page).click();
-        await item(page, 'New file…').click();
-        expect(await tabs(page)).toEqual(['Global', 'Stage', 'Sprite',
+        await newFile();
+        await page.keyboard.press('ControlOrMeta+a');
+        await page.keyboard.type('notes.txt');
+        await press(asking.getByRole('button', { name: 'OK' }));
+        await expect.poll(() => tabs(page)).toEqual(['Global', 'Stage', 'Sprite',
             'notes.txt', 'notes_2.txt']);
-        // remove the one that is showing
-        await fileButton(page).click();
-        await expect(item(page, 'Remove this file')).not.toHaveAttribute('aria-disabled', 'true');
-        await item(page, 'Remove this file').click();
-        expect(await tabs(page)).toEqual(['Global', 'Stage', 'Sprite', 'notes.txt']);
+        // with a file showing, the menu has the item to remove it
+        await press(fileButton(page));
+        await expect(menu(page)).toMatchAriaSnapshot(`
+            - menu "File":
+              - menuitem "Open into this document…"
+              - menuitem "Add files…"
+              - menuitem "New file…"
+              - menuitem "Save as notes_2.txt"
+              - menuitem "Remove this file"
+        `);
+        await press(item(page, 'Remove this file'));
+        await expect.poll(() => tabs(page))
+            .toEqual(['Global', 'Stage', 'Sprite', 'notes.txt']);
         // cancelling the question adds nothing
-        page.once('dialog', dialog => dialog.dismiss());
-        await fileButton(page).click();
-        await item(page, 'New file…').click();
+        await newFile();
+        await page.keyboard.press('Escape');
+        await expect(asking).toHaveCount(0);
         expect(await tabs(page)).toEqual(['Global', 'Stage', 'Sprite', 'notes.txt']);
+        await expect(fileButton(page)).toBeFocused();
     });
 
     test('Save as: the document as a file on the disk', async ({ page }) => {
         await editor(page).fill('print("saved")\n');
-        await fileButton(page).click();
+        await press(fileButton(page));
         let waiting = page.waitForEvent('download');
-        await item(page, 'Save as Sprite.py').click();
+        await press(item(page, 'Save as Sprite.py'));
         let download = await waiting;
         expect(download.suggestedFilename()).toBe('Sprite.py');
         const stream = await download.createReadStream();
@@ -154,16 +191,16 @@ test.describe('python files: the File menu', () => {
         for await (const chunk of stream) { chunks.push(chunk); }
         expect(Buffer.concat(chunks).toString('utf8')).toBe('print("saved")\n');
         // the other documents under their names
-        await page.getByRole('tab', { name: 'Global' }).click();
-        await fileButton(page).click();
+        await press(page.getByRole('tab', { name: 'Global' }));
+        await press(fileButton(page));
         await expect(item(page, 'Save as Global.py')).toBeVisible();
         await page.keyboard.press('Escape');
         await ideEval(page, () => {
             window.CodePane.project.addFile('data set.csv', 'a,b\n1,2\n');
         });
-        await fileButton(page).click();
+        await press(fileButton(page));
         waiting = page.waitForEvent('download');
-        await item(page, 'Save as data set.csv').click();
+        await press(item(page, 'Save as data set.csv'));
         download = await waiting;
         expect(download.suggestedFilename()).toBe('data set.csv');
     });
@@ -217,7 +254,7 @@ test.describe('python files: a project of several', () => {
         await expect(page.getByRole('tab', { name: 'words.txt' }))
             .toHaveAttribute('aria-selected', 'true');
         await expect(editor(page)).toHaveValue('kiwi\nbanana\nfig\n');
-        await page.getByRole('tab', { name: 'Sprite', exact: true }).click();
+        await press(page.getByRole('tab', { name: 'Sprite', exact: true }));
         await editor(page).fill([
             'import helpers',
             'from shapes import area',
@@ -244,7 +281,7 @@ test.describe('python files: a project of several', () => {
         expect(files.find(file => file.name === 'words.txt').text)
             .toBe('kiwi\nbanana\nfig\nplum\n');
         // an edited module is imported anew by the next run
-        await page.getByRole('tab', { name: 'helpers.py' }).click();
+        await press(page.getByRole('tab', { name: 'helpers.py' }));
         await editor(page).fill('from shapes import area\n\nGREETING = "bonjour"\n\ndef describe(radius):\n    return f"{GREETING}: {area(radius):.1f}"\n');
         await page.evaluate(() => window.CodePane.pane.clearConsole());
         expect(await run(page)).toContain('bonjour: 12.6\n');
@@ -327,10 +364,10 @@ test.describe('python files: a project of several', () => {
         await ideEval(page, (ide, source) => ide.openProjectString(source), xml);
         await expect.poll(() => tabs(page), { timeout: 15000 })
             .toEqual(['Global', 'Stage', 'Sprite', 'helpers.py', 'words.txt']);
-        await page.getByRole('tab', { name: 'helpers.py' }).click();
+        await press(page.getByRole('tab', { name: 'helpers.py' }));
         await expect(editor(page)).toHaveValue('def twice(n):\n    return 2 * n\n');
         // and they work
-        await page.getByRole('tab', { name: 'Sprite', exact: true }).click();
+        await press(page.getByRole('tab', { name: 'Sprite', exact: true }));
         await editor(page).fill('import helpers\nprint(helpers.twice(21), open("words.txt").read().split())\n');
         await settled(page);
         expect(await run(page)).toBe('42 [\'one\', \'two\']\n');

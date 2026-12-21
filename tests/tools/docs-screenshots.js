@@ -6,15 +6,22 @@
 const path = require('path');
 const { test } = require('@playwright/test');
 const {
+    press,
     loadPython, loadRuntime, ideEval, setBrightTheme, stageQuestion,
     answerOnStage
 } = require('../helpers/python');
 
 const IMAGES = path.join(__dirname, '..', '..', 'docs', 'python', 'manual',
     'images');
-const shot = (page, name) => page.screenshot({
-    path: path.join(IMAGES, name + '.png')
-});
+// (the mouse is parked where nothing lights up under it, and the help
+// bubble of the last button it was over is given time to go away)
+async function shot(page, name) {
+    const size = page.viewportSize();
+    await page.mouse.move(1, size.height - 2);
+    await page.waitForFunction(() => !world.children.some(morph =>
+        morph instanceof SpeechBubbleMorph));
+    await page.screenshot({ path: path.join(IMAGES, name + '.png') });
+}
 
 // put text into the sprite's document and let it become blocks
 async function type(page, text, id) {
@@ -26,13 +33,12 @@ async function type(page, text, id) {
 }
 
 async function run(page) {
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'Run' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
     await page.waitForFunction(() => {
         const runtime = window.SnapPython.runtime;
         return ['idle', 'listening'].includes(runtime.state) &&
             !window.SnapPython.scheduler.threads.size &&
-            window.CodePane.pane.status.textContent !== 'Running…';
+            window.CodePane.pane.statusText !== 'Running…';
     }, null, { timeout: 60000 });
 }
 
@@ -101,8 +107,7 @@ test('console', async ({ page }) => {
         'print("Hello,", name)',
         ''
     ].join('\n'));
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'Run' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
     // (input() asks on the stage; the log has question and answer)
     await answerOnStage(page, 'Ada', 'What is your name? ');
     await page.waitForFunction(() =>
@@ -131,13 +136,12 @@ test('input', async ({ page }) => {
         'say(f"Hello, {name}!", 2)',
         ''
     ].join('\n'));
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'Run' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
     await page.waitForFunction(() =>
         window.SnapPython.ide.stage.children.some(morph =>
             morph instanceof StagePrompterMorph));
     await page.waitForFunction(() => /stage/.test(
-        window.CodePane.pane.status.textContent));
+        window.CodePane.pane.statusText));
     if (!(await stageQuestion(page)).hasKeyboard) {
         throw new Error('the answer field does not have the keyboard');
     }
@@ -187,8 +191,7 @@ test('turtle', async ({ page }) => {
         't.hideturtle()',
         ''
     ].join('\n'));
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'Code only' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Code only' }));
     await run(page);
     await page.waitForTimeout(400);
     await shot(page, 'turtle');
@@ -211,8 +214,7 @@ test('files', async ({ page }) => {
             { activate: false });
         project.addFile('words.txt', 'kiwi banana fig\n', { activate: false });
     });
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'File' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'File' }));
     await page.waitForTimeout(300);
     await shot(page, 'files');
 });
@@ -227,11 +229,9 @@ test('bright theme, docked below', async ({ page }) => {
         '        turn_right(90)',
         ''
     ].join('\n'));
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'Dock below' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Dock below' }));
     await page.waitForTimeout(600);
     await shot(page, 'bright');
-    await page.getByRole('toolbar', { name: 'Code pane' })
-        .getByRole('button', { name: 'Dock below' }).click();
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Dock below' }));
     await setBrightTheme(page, false);
 });

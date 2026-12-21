@@ -7,6 +7,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, loadRuntime, ideEval, runPython, programState, resetSprite,
     spriteState, runState, setScripts, generated, prepareProject,
     axeViolations, watchForeignHosts, snapOwnHosts
@@ -140,7 +141,7 @@ test.describe('python runtime: the pane', () => {
         // a program that waits for an event keeps Stop available
         await runPython(page, '@when_key_pressed("space")\ndef f():\n    pass\n');
         await expect(stop).not.toHaveAttribute('aria-disabled', 'true');
-        await stop.click();
+        await press(stop);
         await expect(stop).toHaveAttribute('aria-disabled', 'true');
         await expect(page.locator('#codepane').getByRole('status')).toHaveText('Stopped');
     });
@@ -153,8 +154,7 @@ test.describe('python runtime: the pane', () => {
             pane.documents.forEach(doc => pane.setText(doc.id, ''));
             pane.setText('sprite:Sprite', 'print("via the button")\n');
         });
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run', exact: true }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run', exact: true }));
         const log = page.getByRole('log', { name: 'Console output' });
         await expect(log).toHaveText('via the button\n');
         await page.evaluate(() => window.CodePane.pane.clearConsole());
@@ -353,7 +353,7 @@ print(path.read_text(), path.exists())
         ].join('\n'));
         expect(result.status).toBe('ZeroDivisionError: division by zero');
         // announced to screen readers, with the line
-        await expect(shared.page.locator('#codepane').getByRole('alert'))
+        await expect(shared.page.getByRole('alert'))
             .toHaveText('ZeroDivisionError: division by zero, line 2');
         expect(result.markers).toEqual({
             'sprite:Sprite': [[2, 'ZeroDivisionError: division by zero']]

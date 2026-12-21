@@ -4,6 +4,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, configurePython, waitForPane, loadRuntime, ideEval,
     runState, consoleText, scriptsXML, applyPython, generated, setScripts
 } = require('../helpers/python');
@@ -53,7 +54,7 @@ const FIRST_VERSION_BLOCKS = '<blocks app="Snap! 12.3.6, https://snap.berkeley.e
 
 function settled(page) {
     return page.waitForFunction(() => {
-        const status = window.CodePane.pane.status.textContent;
+        const status = window.CodePane.pane.statusText;
         return status !== '' && !/Editing/.test(status);
     }, null, { timeout: 20000 });
 }
@@ -141,8 +142,7 @@ test.describe('python project: saved with the project', () => {
             '    hop(steps * 2)   # twice as high',
             '    # twice as high\n    hop(steps * 3)'));
         // the program still runs, with its file
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => consoleText(page)).toBe('ready 1\n');
     });
 
@@ -222,6 +222,61 @@ test.describe('python project: saved with the project', () => {
         expect(await ideEval(page, ide => ide.getProjectName())).toBe('python in the cloud');
         await adopted(page);
         expect(await generated(page)).toBe(PROGRAM);
+    });
+});
+
+test.describe('python project: one project after another', () => {
+    test.beforeEach(async ({ page }) => {
+        await loadPython(page, TEXTAREA);
+        await loadRuntime(page);
+    });
+
+    const upToDate = page => page.evaluate(() => {
+        const ide = world.children.find(m => m instanceof IDE_Morph);
+        return ide.globalVariables === window.CodePane.project.variablesSeen;
+    });
+
+    test('the pane shows a project as soon as Snap! has it: what is typed then is its code', async ({ page }) => {
+        await editor(page).fill('move(10)\n');
+        await settled(page);
+        expect((await scriptsXML(page)).length).toBe(1);
+        // a new project - and no waiting for the pane to notice
+        await ideEval(page, ide => ide.newProject());
+        expect(await upToDate(page)).toBe(true);
+        expect(await editor(page).inputValue()).toBe('');
+        await editor(page).fill('say("the new one")\n');
+        await settled(page);
+        await expect(editor(page)).toHaveValue('say("the new one")\n');
+        expect(await scriptsXML(page)).toEqual([
+            expect.stringContaining('<block s="bubble"><l>the new one</l></block>')]);
+        // one that is opened, and Snap! rebuilding itself around it
+        const xml = await projectXML(page);
+        await ideEval(page, ide => ide.newProject());
+        await ideEval(page, (ide, source) => ide.openProjectString(source), xml);
+        expect(await upToDate(page)).toBe(true);
+        expect(await editor(page).inputValue()).toBe('say("the new one")\n');
+        await ideEval(page, ide => ide.refreshIDE());
+        expect(await upToDate(page)).toBe(true);
+        await editor(page).fill('say("and after")\n');
+        await settled(page);
+        expect(await scriptsXML(page)).toEqual([
+            expect.stringContaining('<block s="bubble"><l>and after</l></block>')]);
+    });
+
+    test('what was typed for one project never becomes blocks of the next', async ({ page }) => {
+        await editor(page).fill('move(10)\n');
+        await settled(page);
+        // typed - and before the blocks have followed, another project is
+        // there, with a sprite of the same name
+        await editor(page).fill('move(10)\nsay("for the last one")\n');
+        await ideEval(page, ide => ide.newProject());
+        expect(await editor(page).inputValue()).toBe('');
+        // (longer than the blocks take to follow the text)
+        await page.waitForTimeout(await page.evaluate(() =>
+            window.CodePane.project.pushDelay + window.CodePane.project.pollInterval + 300));
+        expect(await scriptsXML(page)).toEqual([]);
+        await expect(editor(page)).toHaveValue('');
+        expect(await ideEval(page, ide => ide.scene.hasUnsavedEdits)).toBe(false);
     });
 });
 
@@ -366,8 +421,7 @@ test.describe('python project: views, the green flag, the stop sign', () => {
     test('Code only is a Python editor with a stage; the view is saved with the project', async ({ page }) => {
         await editor(page).fill('move(10)\n');
         await settled(page);
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Code only' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Code only' }));
         expect(await view(page)).toBe('code');
         // the blocks are out of the way, the stage is there
         const shown = await ideEval(page, ide => ({
@@ -380,8 +434,7 @@ test.describe('python project: views, the green flag, the stop sign', () => {
             window.CodePane.project.store.get(ide, 'view'))).toBe('code');
         const xml = await projectXML(page);
         // back in the other view, a new project
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Blocks and code' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Blocks and code' }));
         expect(await view(page)).toBe('split');
         expect(await ideEval(page, ide => ide.isAppMode)).toBe(false);
         await ideEval(page, ide => ide.newProject());
@@ -432,8 +485,7 @@ test.describe('python project: views, the green flag, the stop sign', () => {
         expect(await ideEval(page, ide => Math.round(ide.currentSprite.xPosition()))).toBe(10);
         // Run is Python in either view
         await page.evaluate(() => window.CodePane.pane.setView('split'));
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => runs(page)).toBe(before + 2);
     });
 
@@ -451,8 +503,7 @@ test.describe('python project: views, the green flag, the stop sign', () => {
         ].join('\n'));
         await settled(page);
         // the Python program runs ...
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => runState(page)).toBe('running');
         expect(await ideEval(page, ide => ide.stage.threads.processes.length)).toBe(0);
         // ... while it does, a key is Python's alone
@@ -465,8 +516,7 @@ test.describe('python project: views, the green flag, the stop sign', () => {
             ide.stage.threads.processes.length)).toBe(1);
         expect(await page.evaluate(() => window.SnapPython.scheduler.threads.size)).toBe(0);
         // Run: Python takes over from the blocks
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => runState(page)).toBe('running');
         await expect.poll(() => ideEval(page, ide => ide.stage.threads.processes
             .filter(process => process.isRunning()).length)).toBe(0);

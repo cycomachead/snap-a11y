@@ -1,17 +1,25 @@
 // The Python code pane: accessibility of the shell.
 //
+// The pane is drawn by Morphic. What assistive technology gets of it is
+// what it gets of the rest of Snap!: elements of the parallel accessibility
+// tree, one per morph - and, in two "holes" of the pane, the real HTML of
+// the editor and the console.
+//
 // * axe-core scans of the pane (both themes, both dock sides, the help
 //   dialog) and of the whole page with the pane open
+// * the contrast of what Morphic draws, which axe cannot see: computed
+//   from the colours the pane uses, in both themes
 // * roles and accessible names of every region and control
 // * keyboard operation: toolbar, tabs, both separators, F6 between areas,
 //   leaving the editor, the help dialog
-// * the pane and Snap!'s own accessibility layer keep out of each other's
-//   keyboard handling
+// * the pane's stops are part of the Tab ring of Snap!'s accessibility
+//   layer, and keys typed into its text stay there
 
 const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const { snapEval } = require('../helpers/snap');
 const {
+    press,
     AXE_TAGS, loadPython, ideEval, layout, axeViolations, focused,
     setBrightTheme
 } = require('../helpers/python');
@@ -60,13 +68,67 @@ test.describe('python pane a11y: axe', () => {
 
     test('no violations docked below, in the code-only view, and in the help dialog', async ({ page }) => {
         await loadPython(page, SHELL);
-        await page.getByRole('button', { name: 'Dock below' }).click();
+        await press(page.getByRole('button', { name: 'Dock below' }));
         expect(await axeViolations(page)).toEqual([]);
-        await page.getByRole('button', { name: 'Code only' }).click();
+        await press(page.getByRole('button', { name: 'Code only' }));
         expect(await axeViolations(page)).toEqual([]);
-        await page.getByRole('button', { name: 'Keys' }).click();
+        await press(page.getByRole('button', { name: 'Keys' }));
         await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
         expect(await axeViolations(page)).toEqual([]);
+        // (the dialog is one of Snap!'s, next to the pane in the tree)
+        expect(await axeViolations(page, '[role="dialog"]')).toEqual([]);
+    });
+
+    test('what Morphic draws has the contrast it needs, in both themes', async ({ page }) => {
+        // axe looks at HTML. Buttons, tabs, the status line and the handles
+        // are drawn on the canvas: their contrast is computed from the
+        // colours the pane takes from Snap!'s theme (and the few of its own)
+        await loadPython(page, SHELL);
+        const ratios = () => page.evaluate(() => {
+            const C = window.CodePane,
+                theme = C.theme(),
+                pane = C.pane,
+                run = pane.buttons.run,
+                stop = pane.buttons.stop,
+                on = pane.buttons['view-split'],
+                off = pane.buttons['view-code'],
+                tabs = pane.morph.tabs.tabs,
+                selected = tabs.find(tab => tab.state),
+                other = tabs.find(tab => !tab.state),
+                text = {},
+                shapes = {};
+            // text: 4.5 to 1
+            text.buttonLabel = C.contrast(theme.label, off.color);
+            text.buttonLabelHover = C.contrast(theme.label, off.highlightColor);
+            text.pressedLabel = C.contrast(theme.onLabel, on.pressColor);
+            text.selectedTab = C.contrast(selected.labelColor, selected.pressColor);
+            text.otherTab = C.contrast(other.labelColor, other.color);
+            text.otherTabHover = C.contrast(other.labelColor, other.highlightColor);
+            text.consoleTitle = C.contrast(
+                pane.morph.consoleTitle.color, pane.morph.console.color);
+            Object.keys(theme.status).forEach(kind => {
+                text['status ' + kind] = C.contrast(
+                    theme.status[kind], pane.morph.status.color);
+            });
+            // what is drawn and has a meaning: 3 to 1
+            shapes.runIcon = C.contrast(theme.go, run.color);
+            shapes.stopIcon = C.contrast(theme.halt, stop.color);
+            shapes.pressedButton = C.contrast(on.pressColor, pane.morph.toolbar.color);
+            shapes.grip = C.contrast(theme.grip, pane.morph.handle.color);
+            shapes.gripActive = C.contrast(theme.on, pane.morph.handle.color);
+            return { bright: theme.bright, text, shapes };
+        });
+        for (const bright of [false, true]) {
+            await setBrightTheme(page, bright);
+            const now = await ratios();
+            expect(now.bright).toBe(bright);
+            Object.entries(now.text).forEach(([name, ratio]) =>
+                expect(ratio, `${name}, ${bright ? 'bright' : 'dark'}`)
+                    .toBeGreaterThanOrEqual(4.5));
+            Object.entries(now.shapes).forEach(([name, ratio]) =>
+                expect(ratio, `${name}, ${bright ? 'bright' : 'dark'}`)
+                    .toBeGreaterThanOrEqual(3));
+        }
     });
 
     test('the whole page with the pane open adds no violations to plain Snap!', async ({ page }) => {
@@ -128,7 +190,8 @@ test.describe('python pane a11y: semantics', () => {
               - separator "Resize console"
               - region "Console":
                 - button "Clear"
-                - log "Console output"
+                - document:
+                  - log "Console output"
                 - text: ">>>"
                 - textbox "Python prompt (interactive mode)"
         `);
@@ -139,7 +202,7 @@ test.describe('python pane a11y: semantics', () => {
         await expect(editor).toHaveAccessibleName(/^Python code for Sprite/);
         await expect(editor).toHaveAccessibleDescription(
             'Press Escape, then Tab, to leave the editor.');
-        await page.getByRole('tab', { name: 'Stage' }).click();
+        await press(page.getByRole('tab', { name: 'Stage' }));
         await expect(page.getByRole('tabpanel', { name: 'Stage' })
             .getByRole('textbox')).toHaveAccessibleName(/^Python code for Stage/);
     });
@@ -162,7 +225,7 @@ test.describe('python pane a11y: semantics', () => {
             .toHaveText('Blocks are up to date');
         await page.evaluate(() =>
             window.CodePane.pane.announce('NameError: name x is not defined', true));
-        await expect(page.locator('#codepane').getByRole('alert'))
+        await expect(page.getByRole('alert'))
             .toHaveText('NameError: name x is not defined');
     });
 
@@ -177,7 +240,7 @@ test.describe('python pane a11y: semantics', () => {
         await expect(log).toHaveText('one line\noops\n');
         await expect(log.locator('.cp-stream-out')).toHaveText('one line\n');
         await expect(log.locator('.cp-stream-err')).toHaveText('oops\n');
-        await page.getByRole('button', { name: 'Clear' }).click();
+        await press(page.getByRole('button', { name: 'Clear' }));
         await expect(log).toHaveText('');
     });
 });
@@ -189,8 +252,13 @@ test.describe('python pane a11y: keyboard', () => {
 
     test('the toolbar is one Tab stop; arrows, Home and End move inside it', async ({ page }) => {
         const toolbar = page.getByRole('toolbar', { name: 'Code pane' });
-        expect(await toolbar.locator('button[tabindex="0"]').count()).toBe(1);
+        // of all its buttons, one is a stop of the world's Tab ring
+        const stops = () => page.evaluate(() => world.focusableMorphs()
+            .filter(morph => morph.parent === window.CodePane.pane.morph.toolbar)
+            .map(morph => morph.a11yId));
+        expect(await stops()).toEqual(['cp-run']);
         await toolbar.getByRole('button', { name: 'Blocks and code' }).focus();
+        expect(await stops()).toEqual(['cp-view-split']);
         await page.keyboard.press('ArrowRight');
         expect((await focused(page)).label).toBe('Code only');
         await page.keyboard.press('End');
@@ -206,7 +274,14 @@ test.describe('python pane a11y: keyboard', () => {
         expect((await focused(page)).label).toBe('Stop');
         await expect(toolbar.getByRole('button', { name: 'Stop' }))
             .toHaveAttribute('aria-disabled', 'true');
+        expect(await stops()).toEqual(['cp-stop']);
         expect(await toolbar.locator('button[tabindex="0"]').count()).toBe(1);
+        // the focus ring is Snap!'s, around the button that Morphic draws
+        expect(await page.evaluate(() => {
+            const ring = world.focusRing,
+                button = window.CodePane.pane.buttons.stop;
+            return ring.isVisible && ring.bounds.containsRectangle(button.bounds);
+        })).toBe(true);
         // Tab leaves the toolbar instead of walking through its buttons
         await page.keyboard.press('Tab');
         expect((await focused(page)).role).toBe('tab');
@@ -256,10 +331,9 @@ test.describe('python pane a11y: keyboard', () => {
         expect(Number(await splitter.getAttribute('aria-valuenow'))).toBeLessThan(value);
         await page.keyboard.press('End'); // smallest pane
         expect(await width()).toBeLessThan(start);
-        // the world followed every step
+        // the IDE followed every step
         const box = await layout(page);
-        expect(box.canvas.width + box.pane.width).toBe(box.window.width);
-        expect(box.world.width).toBe(box.canvas.width);
+        expect(box.ide.width + box.pane.width).toBe(box.window.width);
     });
 
     test('the console separator resizes the console with the arrow keys', async ({ page }) => {
@@ -324,20 +398,27 @@ test.describe('python pane a11y: keyboard', () => {
         const button = page.getByRole('button', { name: 'Keys' });
         await button.focus();
         await page.keyboard.press('Enter');
+        // it is one of Snap!'s dialogs
+        expect(await page.evaluate(() =>
+            world.children.filter(morph => morph instanceof DialogBoxMorph)
+                .map(morph => morph.labelString))).toEqual(['Keyboard shortcuts']);
         const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
         await expect(dialog).toBeVisible();
+        await expect(dialog).toHaveAttribute('aria-modal', 'true');
         await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
-        await expect(dialog.getByRole('rowheader', { name: 'F6', exact: true })).toBeVisible();
-        // the rest of the page is inert while it is open: Tab can leave the
-        // dialog for the browser's own UI, but never reaches the page
+        // what it says is its description: read out when it opens
+        await expect(dialog).toHaveAttribute('aria-description',
+            /F6 {2}\u2014 {2}next area: Snap!, editor, console\n/);
+        await expect(dialog).toHaveAttribute('aria-description',
+            /Escape, Tab {2}\u2014 {2}leave the editor/);
+        // Tab stays inside it while it is open
         for (let i = 0; i < 3; i += 1) {
             await page.keyboard.press('Tab');
             expect(await page.evaluate(() =>
-                document.activeElement === document.body ||
-                    !!document.activeElement.closest('dialog'))).toBe(true);
+                !!document.activeElement.closest('[role="dialog"]'))).toBe(true);
         }
         await page.keyboard.press('Escape');
-        await expect(dialog).toBeHidden();
+        await expect(dialog).toHaveCount(0);
         await expect(button).toBeFocused();
     });
 
@@ -356,7 +437,7 @@ test.describe('python pane a11y: keyboard', () => {
         }
         expect(seen).toEqual([
             'codepane-splitter',
-            'cp-file',              // the toolbar's Tab stop
+            'cp-run',               // the toolbar's Tab stop
             'cp-tab-sprite_Sprite', // the selected tab
             'cp-textarea',
             'cp-console-splitter',
@@ -387,8 +468,12 @@ test.describe('python pane a11y: living next to Snap!\'s accessibility layer', (
         });
         const editor = page.getByRole('tabpanel').getByRole('textbox');
         await editor.click();
-        // entering the pane releases Snap!'s focus (and its focus ring)
-        expect(await page.evaluate(() => world.focusedMorph)).toBeNull();
+        // the focus of Snap!'s layer is on the pane's text now - which
+        // shows it itself, without the layer's focus ring
+        expect(await page.evaluate(() => ({
+            hole: world.focusedMorph === window.CodePane.pane.morph.editorHole,
+            ring: world.focusRing.isVisible
+        }))).toEqual({ hole: true, ring: false });
         await page.keyboard.type('a b');
         await page.keyboard.press('Enter');
         await expect(editor).toHaveValue('a b\n');
@@ -398,7 +483,9 @@ test.describe('python pane a11y: living next to Snap!\'s accessibility layer', (
 
     test('Tab moves from Snap!\'s last control into the pane, Shift+Tab back', async ({ page }) => {
         const last = await snapEval(page, () => {
-            const stops = world.focusableMorphs(),
+            // (the pane's stops come after all of Snap!'s)
+            const stops = world.focusableMorphs()
+                    .filter(morph => !window.CodePane.dock.owns(morph)),
                 morph = stops[stops.length - 1];
             world.lastInputWasKeyboard = true;
             world.setFocus(morph, { viaKeyboard: true });
@@ -426,14 +513,24 @@ test.describe('python pane a11y: living next to Snap!\'s accessibility layer', (
             .toBe('morphic_keyboard');
     });
 
-    test('the canvas is not a silent Tab stop while the pane is docked', async ({ page }) => {
-        // accessibility.js hides the canvas from assistive technology; a
-        // hidden element must not be in the Tab order (axe: aria-hidden-focus)
-        const canvas = page.locator('#world');
-        await expect(canvas).toHaveAttribute('aria-hidden', 'true');
-        await expect(canvas).toHaveAttribute('tabindex', '-1');
-        await page.getByRole('button', { name: 'Close', exact: true }).click();
-        await expect(canvas).toHaveAttribute('tabindex', '0'); // as before
+    test('the pane leaves the page as Snap! made it', async ({ page }) => {
+        // nothing of the pane is in the page but what is inside Snap!'s own
+        // accessibility tree, and the canvas is what it was
+        const state = () => page.evaluate(() => ({
+            canvas: ['tabindex', 'aria-hidden', 'style'].map(name =>
+                world.worldCanvas.getAttribute(name)),
+            size: [world.worldCanvas.width, world.worldCanvas.height],
+            outside: Array.from(document.querySelectorAll(
+                '[id^="cp-"], [id^="codepane"], [class*="cp-"]'
+            )).filter(node => !world.a11yRoot.contains(node) &&
+                node.tagName !== 'LINK').map(node => node.id || node.className),
+            html: document.documentElement.className
+        }));
+        const open = await state();
+        expect(open.outside).toEqual([]);
+        await press(page.getByRole('button', { name: 'Close', exact: true }));
+        await expect(page.locator('#codepane')).toHaveCount(0);
+        expect(await state()).toEqual(open);
     });
 
     test('a text edit inside the canvas ends when focus moves into the pane', async ({ page }) => {

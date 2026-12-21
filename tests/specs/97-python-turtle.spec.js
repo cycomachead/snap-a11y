@@ -6,6 +6,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, loadRuntime, ideEval, runPython, resetSprite, spriteState,
     runState, consoleText, answerOnStage
 } = require('../helpers/python');
@@ -408,8 +409,7 @@ test.describe('python turtle: more than one, and in time', () => {
         ].join('\n'), { wait: false });
         await expect.poll(() => runState(page)).toBe('running');
         await expect.poll(async () => (await sprites(page)).length).toBe(2);
-        await page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Stop' }).click();
+        await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Stop' }));
         await expect.poll(() => runState(page)).toBe('idle');
         // Stop takes the extra turtle away, as Snap!'s stop sign takes clones
         expect((await sprites(page)).length).toBe(1);

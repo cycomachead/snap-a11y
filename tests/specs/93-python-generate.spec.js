@@ -6,6 +6,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, ideEval, setScripts, generated, generatedGlobal,
     prepareProject, pythonSyntaxErrors, functionBody
 } = require('../helpers/python');
@@ -327,9 +328,9 @@ test.describe('blocks to python: the live view', () => {
             ide.recordUnsavedChanges();
         });
         await expect.poll(() => editorText(page)).toContain('move(1)');
-        await page.getByRole('tab', { name: 'Global' }).click();
+        await press(page.getByRole('tab', { name: 'Global' }));
         await expect.poll(() => editorText(page)).toBe('score = 3\n');
-        await page.getByRole('tab', { name: 'Stage' }).click();
+        await press(page.getByRole('tab', { name: 'Stage' }));
         await expect.poll(() => editorText(page)).toBe('');
     });
 
@@ -422,7 +423,7 @@ test.describe('blocks to python: which text is which block', () => {
         await cursorAt('say(');
         expect(await outlined()).toEqual(['bubble']);
         // another document: the outline goes away
-        await page.getByRole('tab', { name: 'Stage' }).click();
+        await press(page.getByRole('tab', { name: 'Stage' }));
         expect(await outlined()).toEqual([]);
     });
 

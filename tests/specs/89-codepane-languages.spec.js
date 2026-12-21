@@ -5,6 +5,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
+    press,
     loadPython, loadRuntime, ideEval, setScripts, scriptsXML, consoleText,
     axeViolations
 } = require('../helpers/python');
@@ -19,7 +20,7 @@ const languageButton = page => page.locator('#cp-language');
 
 function settled(page) {
     return page.waitForFunction(() => {
-        const status = window.CodePane.pane.status.textContent;
+        const status = window.CodePane.pane.statusText;
         return status !== '' && !/Editing/.test(status);
     }, null, { timeout: 15000 });
 }
@@ -30,8 +31,8 @@ function loadLisp(page) {
 }
 
 async function choose(page, name) {
-    await languageButton(page).click();
-    await page.getByRole('menuitemradio', { name }).click();
+    await press(languageButton(page));
+    await press(page.getByRole('menuitemradio', { name }));
 }
 
 test.describe('code pane: languages', () => {
@@ -52,18 +53,18 @@ test.describe('code pane: languages', () => {
         await loadLisp(page);
         // the pane shows what it showed, and says in which language
         await expect(languageButton(page)).toBeVisible();
-        await expect(languageButton(page)).toHaveText('Python');
+        await expect(languageButton(page)).toHaveAccessibleName('Python');
         await expect(languageButton(page)).toHaveAttribute('aria-haspopup', 'menu');
-        await languageButton(page).click();
+        await press(languageButton(page));
         await expect(page.getByRole('menu', { name: 'Python' })).toMatchAriaSnapshot(`
             - menu "Python":
               - menuitemradio "Python" [checked]
               - menuitemradio "Snap! Lisp"
         `);
         expect(await axeViolations(page)).toEqual([]);
-        await page.getByRole('menuitemradio', { name: 'Snap! Lisp' }).click();
+        await press(page.getByRole('menuitemradio', { name: 'Snap! Lisp' }));
         // the same blocks, in the other notation
-        await expect(languageButton(page)).toHaveText('Snap! Lisp');
+        await expect(languageButton(page)).toHaveAccessibleName('Snap! Lisp');
         await expect(editor(page)).toHaveValue('((receiveGo) (move 10))\n');
         await expect(page.getByRole('tabpanel').getByRole('textbox'))
             .toHaveAccessibleName('Snap! Lisp code for Sprite');

@@ -854,6 +854,24 @@ print(sqrt(16), round(sin(90), 6), round(atan(1), 6), ln(1), sign(-3), ceiling(1
         ].join('\n'));
     });
 
+    test('an iterator crosses over as the list of what it yields', async () => {
+        // (Snap! has lists: what zip(), a generator or the items of a
+        // dictionary are for Python is a list for a block)
+        const { page } = shared;
+        const said = () => ideEval(page, ide => {
+            const contents = ide.currentSprite.talkBubble().contents,
+                plain = list => list.itemsArray().map(item =>
+                    (item instanceof List ? plain(item) : item));
+            return contents instanceof List ? plain(contents) : String(contents);
+        });
+        await runPython(page, 'say(zip("ab", [1, 2]))\n');
+        expect(await said()).toEqual([['a', 1], ['b', 2]]);
+        await runPython(page, 'say(number * number for number in range(4))\n');
+        expect(await said()).toEqual([0, 1, 4, 9]);
+        await runPython(page, 'say({"x": 1, "y": 2}.items())\n');
+        expect(await said()).toEqual([['x', 1], ['y', 2]]);
+    });
+
     test('Python has its own variables: a run sees none of Snap!\'s, and changes none', async () => {
         const { page } = shared;
         const names = () => ideEval(page, ide => ({

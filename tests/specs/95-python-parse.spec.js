@@ -1197,6 +1197,57 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
         expect(steps.scripts).toBeLessThan(steps.frames + 20);
     });
 
+    test('what a Python block answers crosses as a value: an iterator is the list of what it yields', async ({ page }) => {
+        // "for ... in zip(...)" is a "for each" block, and that wants a
+        // list. The iterator is used up in the block's own thread: a
+        // generator that waits works, too.
+        expect(await applyPython(page, [
+            'def countdown(start):',
+            '    while start:',
+            '        wait(0.05)',
+            '        yield start',
+            '        start -= 1',
+            ''
+        ].join('\n'), 'global')).toEqual({ ok: true, errors: [] });
+        expect(await applyPython(page, [
+            '@when_flag_clicked',
+            'def go():',
+            '    ages = {"rex": 3, "ada": 5}',
+            '    for pair in ages.items():',
+            '        print(pair)',
+            '    for pair in zip("ab", [1, 2]):',
+            '        print(pair)',
+            '    for number in countdown(3):',
+            '        print(number)',
+            '    numbers = enumerate("xy")',
+            '    print(numbers)',
+            ''
+        ].join('\n'))).toEqual({ ok: true, errors: [] });
+        expect((await scriptsXML(page)).join('')).toContain('doForEach');
+        const errors = [];
+        await page.exposeFunction('pyTestError', message => errors.push(message));
+        await page.evaluate(() => {
+            const handle = Process.prototype.handleError;
+            Process.prototype.handleError = function (error, element) {
+                window.pyTestError(error.message);
+                return handle.call(this, error, element);
+            };
+        });
+        await greenFlag(page);
+        expect(errors).toEqual([]);
+        expect(await consoleText(page)).toBe([
+            "['rex', 3]",
+            "['ada', 5]",
+            "['a', 1]",
+            "['b', 2]",
+            '3',
+            '2',
+            '1',
+            "[[0, 'x'], [1, 'y']]",
+            ''
+        ].join('\n'));
+    });
+
     test('an error in Python code is shown by the block, in Python\'s words', async ({ page }) => {
         // (Snap! shows errors in a bubble at the block, as a picture:
         // listen in on what it is about to show)

@@ -541,3 +541,13 @@
   needed a package (runtime.ensurePackages puts back what it said)
 * D5 amended; tests in 94 (a slice starts when the thread runs) and 95
   (a waiting script is stepped once a frame) - each fails without its fix
+
+### 2026-12-21 — Snap! + Python: iterators cross into Snap! as lists
+* what zip(), enumerate(), map() or a generator answer, and the keys,
+  values and items of a dictionary, cross into Snap! as the list of what
+  they yield - they were opaque Python objects, and "for pair in
+  zip(a, b):", a "for each" block, stopped with "expecting a list".
+  Made in Python, in the block's thread (_snaprt._crossing), so a
+  generator can wait and be stopped; bridge.toSnap for inputs of blocks
+* D15 amended; manual: blocks and code (the table of what comes back);
+  tests in 94 and 95

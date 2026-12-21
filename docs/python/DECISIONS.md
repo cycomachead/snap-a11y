@@ -604,6 +604,25 @@ line of Python).
   after an edit of the text the parser decides again which pairs there
   are.
 
+**Amended on 2026-12-21: iterators cross as lists.** What a *python
+value* block answers crosses into Snap<em>!</em> as a value: numbers,
+texts and booleans as they are, lists, tuples, sets and ranges as lists.
+Everything else used to cross as an opaque Python object — which is right
+for a dictionary or a `DataFrame` (Snap<em>!</em> keeps it and hands it
+back), and useless for what `zip()`, `enumerate()`, `map()` or a
+generator answer: `for pair in zip(names, ages):` is a *for each* block,
+*for each* wants a list, and the script stopped with "expecting a list".
+An **iterator**, and the **keys, values and items of a dictionary**, now
+cross as the list of what they yield. The iterator is used up — a loop
+over it would leave it that way too — and that happens in Python, in the
+block's own thread (`_snaprt._crossing`): a generator that waits works,
+one that never ends is stopped by the stop sign. The same holds for such
+a value given to a block as its input when Python runs the text
+(`say(zip(a, b))`). The cost: `it = iter(names)` followed by `next(it)`
+in a later block does not work when Snap<em>!</em> runs the blocks — the
+variable holds a list by then. Python that steps through an iterator by
+hand belongs into one block (a function, a `while` loop with `break`).
+
 **Projects of the first version.** Their python blocks had no inputs
 (`python %code`, calling `py_exec(code)`). When such a project is opened,
 the definitions are updated in place — every block in every script gets

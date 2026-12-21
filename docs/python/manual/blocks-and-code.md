@@ -176,6 +176,20 @@ The rules, for when you build such a block by hand:
 * A custom block of the document can be handed over like a value (a ring
   around it): `sorted(names, key=double)`.
 
+What a *python value* block reports comes back the same way, as a value:
+
+| In Python | In Snap<em>!</em> |
+| --- | --- |
+| a number, a text, `True` / `False` | the same |
+| a list, a tuple, a set, a `range` | a list (a copy) |
+| what `zip()`, `enumerate()`, `map()` or a generator answer; the `keys()`, `values()` and `items()` of a dictionary | the list of what they yield |
+| a function | something *call* and *run* accept |
+| anything else — a dictionary, an object, a `DataFrame` | itself: Snap<em>!</em> can keep it in a variable and hand it back to Python, and that is all |
+
+So `for pair in zip(names, ages):` works as a *for each* block. An
+iterator is used up when it crosses, as a loop over it would leave it:
+code that calls `next()` by hand belongs into one block.
+
 A pair that is not simply "this variable, under its own name" is written
 in the text as a call, with the code as a string:
 

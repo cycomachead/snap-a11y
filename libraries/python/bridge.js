@@ -155,6 +155,20 @@ StagePickerMorph, CodePane, localize, isSnapObject, isNil*/
             if (typeof value === 'function') {
                 return this.functionFor(value);
             }
+            // An iterator - what zip(), enumerate(), map() or a
+            // generator answer - and the keys, values and items of a
+            // dictionary: Snap! has lists, and what crosses is a value.
+            // (What a block answers has become a list in Python
+            // already, see _snaprt._crossing; this is for the ones that
+            // come as the input of a block.)
+            items = scheduler.python.list_of(value);
+            if (items) {
+                try {
+                    return this.toSnap(items);
+                } finally {
+                    items.destroy();
+                }
+            }
             return value.copy(); // opaque to Snap!, alive as long as kept
         }
     };

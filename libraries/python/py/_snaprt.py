@@ -25,6 +25,8 @@ import sys
 import time
 import traceback
 
+from collections.abc import ItemsView, Iterator, KeysView, ValuesView
+
 from pyodide.ffi import JsException, can_run_sync, run_sync, to_js
 
 host = None          # the JavaScript side (SnapPython.scheduler), see install()
@@ -776,16 +778,40 @@ def read_name(name, prelude, state):
         return False
     try:
         if name.startswith("my."):
-            state.value = getattr(namespace["my"], name[3:])
+            value = getattr(namespace["my"], name[3:])
         elif name in namespace:
-            state.value = namespace[name]
+            value = namespace[name]
         elif hasattr(builtins, name):
-            state.value = getattr(builtins, name)
+            value = getattr(builtins, name)
         else:
             raise NameError(f"name {name!r} is not defined", name=name)
+        if isinstance(value, Iterator):
+            return False          # a thread's work: see _crossing()
+        state.value = _crossing(value)
     except Exception as error:
         state.error = _summary(error, name, "<block>")
     return True
+
+
+_LISTED = (Iterator, KeysView, ValuesView, ItemsView)
+
+
+def _crossing(value):
+    """What a block answers crosses into Snap! as a value, and Snap! has
+    lists: an iterator - what zip(), enumerate(), map() or a generator
+    answer - crosses as the list of what it yields, and so do the keys,
+    values and items of a dictionary. (An iterator is used up, as a loop
+    over it would leave it. This runs in the block's thread: a generator
+    may wait, and one that never ends can be stopped.)"""
+    if isinstance(value, _LISTED):
+        return list(value)
+    return value
+
+
+def list_of(value):
+    """The same for a value that crosses as the input of a block
+    (bridge.toSnap): the list, or None if it is nothing of the kind."""
+    return list(value) if isinstance(value, _LISTED) else None
 
 
 def _snapshot(value):
@@ -832,7 +858,7 @@ def run_block(kind, code, pairs, state, prelude=None, early=None):
         try:
             value = run_code(kind, code, dict(zip(names, values)), filename)
             if kind == "eval":
-                state.value = value
+                state.value = _crossing(value)
         finally:
             changed = [index for index, value in enumerate(values)
                        if before[index] is not None

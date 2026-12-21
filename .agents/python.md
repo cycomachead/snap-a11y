@@ -364,6 +364,19 @@ the world right after the IDE. Only the texts are DOM, on
 * Tests of a group share a page: do not assert the complete list of
   global variables, compare with what was there before the run.
 
+### What crosses back (D15 as amended)
+
+* `bridge.toSnap` is the one place where a Python value becomes a Snap!
+  value. Lists, tuples, sets, ranges: a `List`, by value. Iterators and
+  dictionary views: the list of what they yield, **made in Python**
+  (`_snaprt._crossing` for what a block answers - in the block's thread,
+  so a generator can wait and be stopped; `_snaprt.list_of` for inputs
+  of blocks). Do not iterate a PyProxy of a view or an iterator in
+  JavaScript: the items are borrowed proxies that are destroyed when the
+  iteration ends ("This borrowed proxy was automatically destroyed").
+* Everything else crosses as `value.copy()`: opaque, alive as long as
+  Snap! keeps it.
+
 ## Questions (step 13, D16)
 
 * `input()` **is** the ask block: `_snaprt._input` -> `host.ask` ->

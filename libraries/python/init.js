@@ -87,7 +87,7 @@
     }
 
     SnapPython = window.SnapPython = {
-        version: '0.3.0',
+        version: '0.4.0',
         moduleName: '__module__python__',
         moduleURL: 'libraries/python/init.js', // what projects refer to
         stateName: '__python__',
@@ -140,7 +140,8 @@
             'turtle.js',
             'library.js',
             'parse.js',
-            'apply.js'
+            'apply.js',
+            'examples.js'
         ]
     };
 

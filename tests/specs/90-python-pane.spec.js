@@ -93,8 +93,9 @@ test.describe('python pane: packaging', () => {
             }).filter(entry => entry.isFile()).map(entry => path.relative(
                 ROOT, path.join(entry.parentPath || entry.path, entry.name)))
                 // what "npm ci" installs is not precached (see sw.js), and
-                // the install script is not part of the page
-                .filter(file => !/^libraries\/python\/(node_modules|vendor|tools)\//
+                // the tools and the sources the examples are built from
+                // are not part of the page
+                .filter(file => !/^libraries\/python\/(node_modules|vendor|tools|examples\/src)\//
                     .test(file) && !/package(-lock)?\.json$/.test(file)));
         const missing = files.filter(file => !sw.includes(`'${file}'`));
         expect(missing).toEqual([]);

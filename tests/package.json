@@ -10,7 +10,8 @@
     "test:headed": "playwright test --headed",
     "report": "playwright show-report",
     "docs:reference": "playwright test -c tools/docs.config.js docs-reference",
-    "docs:screenshots": "playwright test -c tools/docs.config.js docs-screenshots"
+    "docs:screenshots": "playwright test -c tools/docs.config.js docs-screenshots",
+    "examples:build": "playwright test -c tools/docs.config.js examples-build"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",

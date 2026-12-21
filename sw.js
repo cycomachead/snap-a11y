@@ -7,18 +7,24 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.8',
+var snapVersion = '12.3.6-a11y.9',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
 
         // Snap! + Python side by side (docs/python/). The editor component
-        // and the Python runtime themselves come from a CDN (or wherever
+        // and the Python runtime themselves are installed next to the
+        // extension (libraries/python/vendor/, or wherever
         // SnapPythonConfig points) and are cached by the browser, not here.
         'python.html',
         'libraries/python.xml',
         'libraries/python/apply.js',
         'libraries/python/blockmap.js',
+        'libraries/python/examples.js',
+        'libraries/python/examples/index.json',
+        'libraries/python/examples/weather.xml',
+        'libraries/python/examples/penguins.xml',
+        'libraries/python/examples/planets.xml',
         'libraries/python/bridge.js',
         'libraries/python/generate.js',
         'libraries/python/highlight.js',

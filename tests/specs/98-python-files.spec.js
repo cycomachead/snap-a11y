@@ -78,6 +78,9 @@ test.describe('python files: the File menu', () => {
               - menuitem "Add files…"
               - menuitem "New file…"
               - menuitem "Save as Sprite.py"
+              - 'menuitem "Example: Weather"'
+              - 'menuitem "Example: Penguins"'
+              - 'menuitem "Example: Planets"'
         `);
         await expect(item(page, 'Remove this file')).toHaveCount(0);
         // the menu has the keyboard and says which item is the current
@@ -89,7 +92,8 @@ test.describe('python files: the File menu', () => {
         await active('add');
         await page.keyboard.press('ArrowUp');
         await page.keyboard.press('ArrowUp');
-        await active('save');
+        // (the examples the language comes with are the last items)
+        await active('example-planets');
         await page.keyboard.press('ArrowDown');
         await active('open');
         expect(await axeViolations(page)).toEqual([]);

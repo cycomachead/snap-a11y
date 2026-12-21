@@ -49,11 +49,13 @@
             // python.html              blocks and Python side by side
             // python.html?view=code    Python and the stage only
             // python.html?editor=textarea   plain text area, no Monaco
+            // python.html?example=weather   open one of the examples
             (function () {
                 var params = new URLSearchParams(window.location.search),
                     config = {},
                     view = params.get('view'),
-                    editor = params.get('editor');
+                    editor = params.get('editor'),
+                    example = params.get('example');
                 // only enumerated values are taken from the URL - never
                 // anything that decides where code is loaded from
                 if (['split', 'code', 'none'].indexOf(view) > -1) {
@@ -62,13 +64,19 @@
                 if (['monaco', 'textarea'].indexOf(editor) > -1) {
                     config.editor = editor;
                 }
+                // (the id of an example: it is looked up in the list of
+                // examples that come with the extension - an id that is
+                // not in the list opens nothing)
+                if (/^[a-z0-9-]{1,40}$/.test(example || '')) {
+                    config.example = example;
+                }
                 window.SnapPythonConfig = Object.assign(
                     config,
                     window.SnapPythonConfig || {}
                 );
             }());
         </script>
-        <script src="libraries/python/init.js?version=2026-12-18"></script>
+        <script src="libraries/python/init.js?version=2026-12-21"></script>
         <script>
             var world;
             window.onload = function () {

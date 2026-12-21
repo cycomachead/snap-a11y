@@ -825,6 +825,89 @@ switches scenes: the pane's `destroy` does nothing while it is docked.
   with mouse and keyboard, with nothing said to assistive technology
   about its buttons — like the rest of Snap<em>!</em> in that mode.
 
+## D18 — Examples are projects built from readable sources; Matplotlib draws on the stage
+
+**Context.** The review: "Also show some examples of the URL block and
+data scienc-y projects." Three questions came with that: where do
+examples live and how does one get at them; how does a data project show
+its result, when the one place a Snap<em>!</em> program draws on is the
+stage; and how do they stay true as the mapping between text and blocks
+changes.
+
+**Decision.**
+
+1. **Three examples, each for one thing.** *Weather* — the **url**
+   block: a forecast fetched from the web, read with Python's `json`,
+   drawn with the pen; nearly all of it is ordinary blocks. *Penguins* —
+   a table from the web, read by a **module of the project** with `csv`
+   and `statistics`, plotted by the sprite, summary on the console.
+   *Planets* — the usual tools: **pandas** reads a file of the project,
+   **NumPy** fits Kepler's third law, **Matplotlib** shows it. It opens
+   in the *Code only* view, as a Python program with a stage.
+2. **Sources are text; the project files are built.** An example is a
+   folder `libraries/python/examples/src/<id>/` — `Sprite.py`, further
+   files, `example.json` (name, hint, view, notes). `npm run
+   examples:build` types them into the pane of the real page and saves
+   what Snap<em>!</em> saves: `<id>.xml` and `index.json`. So the blocks
+   in an example are, by construction, what the parser makes of its
+   text; spec 87 fails if the files that are checked in are not what the
+   sources build today.
+3. **Opened by id.** The pane's *File* menu lists them (*Example:
+   Weather* …) — the language says which there are, the pane does not
+   know about Python. `python.html?example=<id>` opens one with the page.
+   The id is looked up in the index that ships with the extension;
+   nothing that is typed or linked decides where a project is fetched
+   from (the page takes enumerated values from its address, never a
+   location).
+4. **`plt.show()` paints the stage.** `snap_backend.py` is a Matplotlib
+   backend on top of Agg: the figure is rendered at the size and pixel
+   density of the stage and pasted into the pen trails, like a stamp —
+   *clear* wipes it, sprites move over it, it is in the stage's picture.
+   A figure that was not given a size gets the shape of the stage.
+   What is shown is also *said*: a line on the console with the title,
+   the axes and what is plotted (`Figure on the stage: "…" (x / y): 1
+   line, 1 set of points`) — the stage is a picture, and a screen reader
+   gets the console.
+5. **The tests do not need the web.** The two addresses the examples
+   fetch from are answered from `tests/fixtures/web/`; the spec fails on
+   any other request.
+
+**Why.** A learner reads examples as text, in a diff, in a review; a
+project file is neither. Building them through the real pane makes each
+build a test of the whole chain, and three of the fixes of this round
+came out of the first builds (see the plan of step 15). The stage is the
+shared output device of both languages (D4): a second, HTML output area
+for figures would be a second place to look, to describe and to save.
+
+**Rejected.**
+
+* *Project files made by hand in the IDE.* They drift from what the
+  text would build, and nobody can review them.
+* *`?open=<url>` for arbitrary projects.* A link that decides where code
+  comes from; see D19 for what even an id took.
+* *Matplotlib's own HTML canvas backend, in a panel.* Interactive, but a
+  second output next to the stage, unknown to Snap<em>!</em> and to the
+  accessibility layer.
+* *Examples as Snap<em>!</em> "Examples" in the project dialog.* That
+  list is Snap<em>!</em>'s, in `Examples/`; adding to it changes what
+  plain Snap<em>!</em> shows.
+
+**Known costs.**
+
+* A figure is a bitmap of the stage's size: small on a small stage, and
+  not sharper when the stage is enlarged afterwards. It is not
+  interactive (no zoom, no hover).
+* The description is made from titles, labels and counts; it does not
+  read values off the plot. The data itself is on the console only if
+  the program prints it, as the examples do.
+* *Weather* and *Penguins* need the network when they are run, and the
+  two services to be there: Open-Meteo's forecast API and a file of the
+  palmerpenguins repository on GitHub. *Weather* asks for the forecast
+  of one place (Berkeley), written into its address.
+* The vendored Matplotlib warns about its own calls (`The width
+  parameter as float was deprecated`); that one message is filtered when
+  the runtime is set up.
+
 ## D19 — Python that comes with a project asks before it runs
 
 **Context.** Blocks are confined; Python is not (`import js` is the

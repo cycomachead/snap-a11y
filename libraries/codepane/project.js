@@ -594,9 +594,24 @@
                         disabled: !doc || !doc.isFile,
                         action: () => this.removeFile(doc.title)
                     }
-                ];
+                ].concat(this.exampleItems());
             }
         });
+    };
+
+    project.exampleItems = function () {
+        // the example projects the language comes with, if any, at the
+        // end of the File menu: {id, name, hint} each, opened by its id
+        var language = CodePane.languages.current(),
+            list = language && language.examples && language.openExample ?
+                language.examples() : [];
+        if (!list.length) {return []; }
+        return [null].concat(list.map(each => ({
+            id: 'example-' + each.id,
+            label: tr('Example') + ': ' + each.name,
+            hint: each.hint || null,
+            action: () => language.openExample(each.id)
+        })));
     };
 
     project.buildLanguageMenu = function () {

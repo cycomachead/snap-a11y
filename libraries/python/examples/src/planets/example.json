@@ -1,0 +1,7 @@
+{
+    "name": "Planets",
+    "order": 3,
+    "view": "code",
+    "hint": "pandas, NumPy and Matplotlib: a figure on the stage",
+    "notes": "An example of the Python extension: pandas reads a file of the project, NumPy finds Kepler's third law in it, Matplotlib draws onto the stage."
+}

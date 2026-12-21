@@ -66,7 +66,7 @@
 
 */
 
-/*global SnapExtensions, IDE_Morph, Variable, world*/
+/*global SnapExtensions, IDE_Morph, Variable, world, SnapSerializer, Project*/
 
 /*jshint esversion: 11*/
 
@@ -129,6 +129,7 @@
             '../codepane/monaco.js',
             '../codepane/pane.js',
             '../codepane/project.js',
+            'trust.js',
             'blockmap.js',
             'generate.js',
             'python.js',
@@ -252,6 +253,139 @@
             this.open(this.config.view === 'none' ? 'split' : undefined);
         }
     };
+
+    // whose project is it? ///////////////////////////////////////////////
+
+    // Python is not confined the way blocks are: it can do whatever the
+    // page can. So it matters where a project comes from. One that was
+    // made here - the project Snap! starts with, a new one - is the
+    // user's own, and its Python simply runs. One that was opened is not:
+    // it asks before its Python runs for the first time (trust.js).
+    //
+    // What is kept here is which scenes are the user's own. It is kept
+    // from the moment this file is in - a link can open a project before
+    // the rest of the extension has been fetched - and it goes by where a
+    // scene comes from, never by what is in it.
+
+    SnapPython.trust = {
+        own: new WeakSet(),     // the scenes whose Python may run
+        arriving: null,         // which scenes of the project that is
+                                // being opened are (true: all of them)
+        written: null,          // {text, flags}: a project Snap! has just
+                                // written out to read it back in
+        reopening: null         // ... and has begun to read back in
+    };
+
+    (function () {
+        var trust = SnapPython.trust,
+            ide = typeof IDE_Morph === 'undefined' ? null :
+                    IDE_Morph.prototype,
+            inherited;
+
+        function wrap(name, make) {
+            if (typeof ide[name] === 'function') {
+                ide[name] = make(ide[name]);
+            }
+        }
+
+        if (!ide) {return; }
+
+        // the scene Snap! starts with - if this file came with the page,
+        // before there was an IDE to open anything
+        if (typeof world === 'undefined' || !world) {
+            wrap('init', original => function () {
+                var result = original.apply(this, arguments);
+                if (this.scene) {trust.own.add(this.scene); }
+                return result;
+            });
+        }
+
+        // a new project, a new scene
+        wrap('newProject', original => function () {
+            var before = trust.arriving;
+            trust.arriving = true;
+            try {
+                return original.apply(this, arguments);
+            } finally {
+                trust.arriving = before;
+            }
+        });
+
+        // every project that is opened passes through here; its scenes
+        // are new objects, and not the user's own unless one of the two
+        // callers that know better says so
+        wrap('openProject', original => function (project) {
+            var flags = trust.arriving;
+            if (flags && project && project.scenes) {
+                project.scenes.asArray().forEach((scene, index) => {
+                    if (flags === true || flags[index]) {
+                        trust.own.add(scene);
+                    }
+                });
+            }
+            return original.apply(this, arguments);
+        });
+
+        // Snap! itself writes the project out and reads it back in for a
+        // new language, a new size of the blocks ... It is the same
+        // project: the very text that was written, in the same turn.
+        if (typeof SnapSerializer !== 'undefined' &&
+                typeof Project !== 'undefined') {
+            inherited = SnapSerializer.prototype.serialize;
+            SnapSerializer.prototype.serialize = function (object) {
+                var text = inherited.apply(this, arguments),
+                    note;
+                if (object instanceof Project && object.scenes) {
+                    note = {
+                        text: text,
+                        flags: object.scenes.asArray().map(scene =>
+                            trust.own.has(scene))
+                    };
+                    if (note.flags.some(flag => flag)) {
+                        trust.written = note;
+                        Promise.resolve().then(() => {
+                            // (nothing is kept past this turn)
+                            if (trust.written === note) {
+                                trust.written = null;
+                            }
+                        });
+                    }
+                }
+                return text;
+            };
+        }
+
+        wrap('openProjectString', original => function (str) {
+            if (trust.written && trust.written.text === str) {
+                trust.reopening = trust.written;
+            }
+            return original.apply(this, arguments);
+        });
+
+        wrap('rawOpenProjectString', original => function (str) {
+            var back = trust.reopening,
+                before = trust.arriving;
+            trust.reopening = null;
+            trust.arriving = back && back.text === str ? back.flags : null;
+            try {
+                return original.apply(this, arguments);
+            } finally {
+                trust.arriving = before;
+            }
+        });
+
+        // blocks, sprites and scripts that are imported come from
+        // elsewhere, into the scene that is open: it asks again
+        [
+            'rawOpenBlocksString',
+            'rawOpenSpritesString',
+            'rawOpenScriptString',
+            'rawOpenScriptsOnlyString'
+        ].forEach(name => wrap(name, original => function () {
+            if (this.scene) {trust.own.delete(this.scene); }
+            return original.apply(this, arguments);
+        }));
+    }());
 
     // start //////////////////////////////////////////////////////////////
 

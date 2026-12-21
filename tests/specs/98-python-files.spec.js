@@ -5,7 +5,7 @@ const { test, expect } = require('@playwright/test');
 const {
     press,
     loadPython, loadRuntime, ideEval, runState, consoleText, scriptsXML,
-    axeViolations
+    axeViolations, allowPython
 } = require('../helpers/python');
 
 const TEXTAREA = { config: { editor: 'textarea', preload: false } };
@@ -366,7 +366,9 @@ test.describe('python files: a project of several', () => {
             .toEqual(['Global', 'Stage', 'Sprite', 'helpers.py', 'words.txt']);
         await press(page.getByRole('tab', { name: 'helpers.py' }));
         await expect(editor(page)).toHaveValue('def twice(n):\n    return 2 * n\n');
-        // and they work
+        // and they work (a project that was opened asks before its
+        // Python runs - spec 85; this one is the test's own)
+        await allowPython(page);
         await press(page.getByRole('tab', { name: 'Sprite', exact: true }));
         await editor(page).fill('import helpers\nprint(helpers.twice(21), open("words.txt").read().split())\n');
         await settled(page);

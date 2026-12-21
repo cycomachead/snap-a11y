@@ -824,3 +824,85 @@ switches scenes: the pane's `destroy` does nothing while it is docked.
   is no parallel tree: the pane then places its texts itself and works
   with mouse and keyboard, with nothing said to assistive technology
   about its buttons — like the rest of Snap<em>!</em> in that mode.
+
+## D19 — Python that comes with a project asks before it runs
+
+**Context.** Blocks are confined; Python is not (`import js` is the
+page). Since the first step, the extension's blocks ran Python for any
+project that contained them: one opened from a file or the cloud, or by
+a link — `#run:` even starts it — and in plain `snap.html` as well,
+because a project can name the extension for autoloading. Snap<em>!</em>
+itself is careful here: JavaScript in a project needs *JavaScript
+extensions*, which the user must switch on and which is off again with
+every page load. The extension had made that care void. It was found
+while step 15 gave the page a parameter that opens a project.
+
+**Decision.**
+
+1. **A project's Python runs if the project is the user's own.** Own is
+   what was made in this page: the project Snap<em>!</em> starts with
+   (when the extension comes with the page, as in `python.html`), a new
+   project, a new scene; also an example that ships with the extension.
+   A project that was **opened** — file, drop, cloud, browser storage,
+   backup, link — is not.
+2. **Any other project asks, once.** The first time its Python is about
+   to run — a block, the green flag in the Python view, *Run*, the
+   prompt — one of Snap<em>!</em>'s dialogs asks *Run Python?* and says
+   why it asks: the project comes with Python, Python can do everything
+   the page can, run it only if you trust where it comes from. "Yes"
+   makes the project the user's own. After "No" nothing of it runs and
+   nothing asks again until the user tries anew (the green flag, *Run*,
+   the prompt, a click on a script). A "Yes" counts only once the
+   question has been up for 0.7 seconds: a click or an Enter that was on
+   its way to something else must not answer it, and a project can make
+   one come (a game played with quick clicks that then needs Python).
+3. **By provenance, not by content.** `init.js` keeps the set of own
+   scenes from the moment it is loaded, by wrapping the few `IDE_Morph`
+   methods through which every project and every import passes. It does
+   not look into projects. Where it cannot be told which project is open
+   — Snap<em>!</em>'s scripts can call the extension's blocks before the
+   extension has found the IDE — nothing runs. (The first version of
+   this step answered "nothing was opened, so yes" there; the test with
+   a `#run:` link found it.)
+4. **Imports make a project ask again**: blocks, sprites, scripts. The
+   same project read back in by Snap<em>!</em> itself (language, block
+   size, look) stays what it was, recognised by the identity of the text
+   that was written out in the same turn.
+5. **Where JavaScript may run, Python may**: with *JavaScript
+   extensions* switched on there is no question.
+6. **A Python file is not a project.** Opening a `.py` file in the pane
+   does not make anything ask: it is shown as what it is, and runs when
+   the user runs it.
+
+**Why.** The promise that a Snap<em>!</em> project is safe to open is
+Snap<em>!</em>'s, and an extension that is installed on a site must not
+take it away from the site's users — least of all through a link.
+Asking at the moment of running, once per project, costs the user of
+their own projects nothing and the reader of somebody else's one click
+with the reason given.
+
+**Rejected.** Tying it to *JavaScript extensions* (python.html would do
+nothing until a setting is found; and the setting allows far more);
+deciding by what is in the project (a block's name can be computed);
+asking when a project is opened (a question about something that may
+never happen); a sandbox — Python in a worker or in a frame of another
+origin — which is the real answer for code nobody can vouch for, and
+gives up the shared stage as built (D4, D5).
+
+**Known costs.**
+
+* One's own project asks, once, each time it is opened again: the page
+  does not remember projects. (It could, by a digest kept in the
+  browser; not done.)
+* "Yes" is all or nothing, and it is a person deciding. A project that
+  runs for visitors who cannot judge it — a gallery, an embedded
+  presentation — should not be given a "Yes" by the embedding page
+  unless the site vouches for it.
+* The question protects Python. What blocks may do without asking is
+  Snap<em>!</em>'s business and unchanged: the *url* block of an opened
+  project fetches before any Python block is reached.
+* After a "No" the scripts that wanted Python end with an error bubble
+  each (*Python was not allowed to run in this project*).
+* A link that opens *and starts* a project (`#run:`) in `python.html`
+  starts it while the extension is still loading: its python blocks
+  fail or ask, depending on which is there first.

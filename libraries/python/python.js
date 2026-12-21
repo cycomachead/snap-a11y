@@ -95,6 +95,9 @@ localize, nop*/
         IDE_Morph.prototype.runScripts = function () {
             var runtime = SnapPython.runtime;
             if (SnapPython.ide === this && runtime) {
+                // (the user is trying anew: a project that was not
+                // allowed to run its Python asks again)
+                SnapPython.trust.again();
                 if (SnapPython.flagRunsPython()) {
                     runtime.run();
                     return;

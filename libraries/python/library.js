@@ -670,13 +670,20 @@ localize, detect*/
             begin = () => {
                 var python = scheduler.python,
                     made = [],
-                    handed = items.map((each, i) => {
-                        var value;
-                        if (i % 2 === 0) {return String(each); }
-                        value = bridge.toPython(each, true);
-                        if (bridge.isPyProxy(value)) {made.push(value); }
-                        return value;
-                    });
+                    handed;
+                if (proc.readyToTerminate) {
+                    // the script was stopped while it waited - for
+                    // Python to load, or for the user's answer
+                    state.done = true;
+                    return;
+                }
+                handed = items.map((each, i) => {
+                    var value;
+                    if (i % 2 === 0) {return String(each); }
+                    value = bridge.toPython(each, true);
+                    if (bridge.isPyProxy(value)) {made.push(value); }
+                    return value;
+                });
                 SnapPython.runtime.syncFiles();
                 scheduler.spawn(
                     python.run_block,
@@ -703,7 +710,12 @@ localize, detect*/
                     }}
                 );
             };
-        SnapPython.runtime.load().then(() =>
+        // (a project that was opened asks before its Python runs: a
+        // script that the user clicked is the user trying anew)
+        SnapPython.trust.ensure(!!proc.isClicked).then(yes => {
+            if (!yes) {throw new Error(SnapPython.trust.refusal()); }
+            return SnapPython.runtime.load();
+        }).then(() =>
             SnapPython.runtime.ensurePackages([
                 String(code),
                 library.prelude(),
@@ -765,7 +777,7 @@ localize, detect*/
             }
             state = proc.context.accumulator;
             if (!state) {
-                if (kind === 'eval') {
+                if (kind === 'eval' && SnapPython.trust.isTrusted()) {
                     value = library.readName(
                         code,
                         pairs,

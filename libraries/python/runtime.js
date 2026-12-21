@@ -560,7 +560,14 @@
 
     runtime.run = function () {
         // run the project's Python; answers a promise that settles when
-        // the program has been started (not when it has ended)
+        // the program has been started (not when it has ended) - for
+        // false if it has not been. A project that was opened asks
+        // first (trust.js).
+        return SnapPython.trust.ensure(true).then(yes =>
+            (yes ? this.runNow() : false));
+    };
+
+    runtime.runNow = function () {
         var count;
         this.runCount += 1;
         count = this.runCount;
@@ -740,6 +747,14 @@
         // of the program (made on first use), on the sprite whose document
         // is showing. Answers a promise for {incomplete: true} if the
         // statement needs more lines, else for {} when it has run.
+        // (What the project defines runs along with what is entered: a
+        // project that was opened asks first, trust.js.)
+        return SnapPython.trust.ensure(true).then(yes => (yes ?
+            this.evaluateNow(source, echo) :
+            {error: SnapPython.trust.refusal()}));
+    };
+
+    runtime.evaluateNow = function (source, echo) {
         var pane = CodePane.pane;
         return this.load().then(() => {
             var check = this.python.console_check(source),

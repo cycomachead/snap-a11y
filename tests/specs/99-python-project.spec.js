@@ -6,7 +6,8 @@ const { test, expect } = require('@playwright/test');
 const {
     press,
     loadPython, configurePython, waitForPane, loadRuntime, ideEval,
-    runState, consoleText, scriptsXML, applyPython, generated, setScripts
+    runState, consoleText, scriptsXML, applyPython, generated, setScripts,
+    allowPython
 } = require('../helpers/python');
 const { loadSnap } = require('../helpers/snap');
 
@@ -141,7 +142,9 @@ test.describe('python project: saved with the project', () => {
         await expect(editor(page)).toHaveValue(PROGRAM.replace(
             '    hop(steps * 2)   # twice as high',
             '    # twice as high\n    hop(steps * 3)'));
-        // the program still runs, with its file
+        // the program still runs, with its file (a project that was
+        // opened asks first - spec 85; this one is the test's own)
+        await allowPython(page);
         await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Run' }));
         await expect.poll(() => consoleText(page)).toBe('ready 1\n');
     });
@@ -330,7 +333,8 @@ test.describe('python project: saved by the first version', () => {
             '    result = whole + 1',
             ''
         ].join('\n'));
-        // and they run
+        // and they run (once the project may run Python: spec 85)
+        await allowPython(page);
         await ideEval(page, ide => ide.runScripts());
         await expect.poll(result).toBe('3');
     });

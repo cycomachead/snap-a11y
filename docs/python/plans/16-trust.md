@@ -82,6 +82,13 @@ so, and nothing asks again until the user tries anew: the green flag,
 *Run*, the prompt, a click on a script. (Scripts started by a key or a
 generic *when* hat would otherwise ask sixty times a second.)
 
+A "Yes" counts only once the question has been up for 0.7 seconds — a
+click or an Enter that was on its way to something else must not answer
+it, and a project can make one come: a game played with quick clicks
+that then needs Python. "No" and Escape never wait.
+
+Where it cannot be told which project is open, nothing runs.
+
 **The gates.** Everything that starts Python goes through
 `scheduler.spawn`, from three places, and each asks first:
 
@@ -138,6 +145,7 @@ New spec 85 (python trust):
 * *JavaScript extensions* on: no question;
 * a `#run:` link does not get its Python run; blocks imported by an
   `#open:` link before the extension is there make the page ask;
+* a "Yes" that comes at once does not count, a "No" does;
 * axe on the dialog.
 
 The specs that open a project of their own making and then run its

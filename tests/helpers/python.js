@@ -294,8 +294,40 @@ function prepareProject(page, { variables = {}, blocks = null } = {}) {
             ide.currentSprite.variables.addVar(name, 0));
         if (arg.blocks) {
             ide.rawOpenBlocksString(arg.blocks, '', true);
+            // (blocks that are imported make a project ask before its
+            // Python runs; these are the test's own)
+            window.SnapPython.trust.allow(ide);
         }
     }, { variables, blocks });
+}
+
+/**
+ * The project that is open is the user's own: its Python runs without
+ * asking (libraries/python/trust.js). For tests that open a project of
+ * their own making and are not about the question.
+ */
+function allowPython(page) {
+    return page.evaluate(() => window.SnapPython.trust.allow());
+}
+
+/** The dialog that asks whether the Python of a project may run. */
+function pythonQuestion(page) {
+    return page.getByRole('dialog', { name: 'Run Python?' });
+}
+
+/**
+ * Answer it, 'Yes' or 'No', the way a user does: once it has been there
+ * long enough for a "Yes" to count (trust.js, trust.patience).
+ */
+async function answerPython(page, answer) {
+    const question = pythonQuestion(page);
+    await expect(question).toBeVisible();
+    await page.waitForFunction(() => {
+        const dialog = window.SnapPython.trust.dialog;
+        return dialog && Date.now() >= dialog.acceptFrom;
+    });
+    await press(question.getByRole('button', { name: answer }));
+    await expect(question).toHaveCount(0);
 }
 
 /**
@@ -632,6 +664,9 @@ module.exports = {
     generated,
     generatedGlobal,
     prepareProject,
+    allowPython,
+    pythonQuestion,
+    answerPython,
     pythonSyntaxErrors,
     functionBody,
     scriptsXML,

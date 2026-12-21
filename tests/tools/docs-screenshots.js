@@ -6,7 +6,8 @@
 const path = require('path');
 const { test } = require('@playwright/test');
 const {
-    loadPython, loadRuntime, ideEval, setBrightTheme
+    loadPython, loadRuntime, ideEval, setBrightTheme, stageQuestion,
+    answerOnStage
 } = require('../helpers/python');
 
 const IMAGES = path.join(__dirname, '..', '..', 'docs', 'python', 'manual',
@@ -102,13 +103,12 @@ test('console', async ({ page }) => {
     ].join('\n'));
     await page.getByRole('toolbar', { name: 'Code pane' })
         .getByRole('button', { name: 'Run' }).click();
-    await page.waitForFunction(() => window.CodePane.pane.questions.length > 0);
-    await page.keyboard.type('Ada');
-    await page.keyboard.press('Enter');
+    // (input() asks on the stage; the log has question and answer)
+    await answerOnStage(page, 'Ada', 'What is your name? ');
     await page.waitForFunction(() =>
         window.SnapPython.runtime.state === 'idle');
     const enter = async text => {
-        await page.getByRole('textbox', { name: 'Console input' }).click();
+        await page.getByRole('textbox', { name: 'Python prompt (interactive mode)' }).click();
         await page.keyboard.type(text);
         await page.keyboard.press('Enter');
         await page.waitForFunction(() =>
@@ -122,6 +122,29 @@ test('console', async ({ page }) => {
     await page.evaluate(() => window.CodePane.pane.setConsoleShare(0.45));
     await page.waitForTimeout(300);
     await shot(page, 'console');
+});
+
+test('input', async ({ page }) => {
+    // a program waiting at input(): the question is on the stage
+    await type(page, [
+        'name = input("What is your name?")',
+        'say(f"Hello, {name}!", 2)',
+        ''
+    ].join('\n'));
+    await page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Run' }).click();
+    await page.waitForFunction(() =>
+        window.SnapPython.ide.stage.children.some(morph =>
+            morph instanceof StagePrompterMorph));
+    await page.waitForFunction(() => /stage/.test(
+        window.CodePane.pane.status.textContent));
+    if (!(await stageQuestion(page)).hasKeyboard) {
+        throw new Error('the answer field does not have the keyboard');
+    }
+    await page.keyboard.type('Ada');
+    await page.waitForTimeout(400);
+    await shot(page, 'input');
+    await page.keyboard.press('Enter');
 });
 
 test('error', async ({ page }) => {

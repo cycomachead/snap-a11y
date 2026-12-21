@@ -167,7 +167,7 @@ test.describe('python runtime: the pane', () => {
         const { page } = shared;
         await runPython(page, 'while True:\n    pass\n', { wait: false });
         await expect.poll(() => runState(page)).toBe('running');
-        await page.getByRole('textbox', { name: 'Console input' }).focus();
+        await page.getByRole('textbox', { name: 'Python prompt (interactive mode)' }).focus();
         await page.keyboard.press('Control+.');
         await expect.poll(() => runState(page)).toBe('idle');
     });

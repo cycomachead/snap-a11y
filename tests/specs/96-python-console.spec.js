@@ -1,6 +1,8 @@
 // The interactive console (libraries/codepane/pane.js + project.js,
-// libraries/python/runtime.js, py/_snaprt.py): a Python prompt in the pane,
-// and input() for programs.
+// libraries/python/runtime.js, py/_snaprt.py): a Python prompt in the pane
+// - interactive mode, and only that. A program that calls input() asks on
+// the stage, the way Snap!'s "ask" block does: they are one thing
+// (libraries/python/bridge.js, library.js; docs/python/DECISIONS.md, D16).
 //
 // Starting Python takes a couple of seconds, so the tests of one group
 // share a page; each test starts from a stopped program, an empty console
@@ -9,7 +11,7 @@
 const { test, expect } = require('@playwright/test');
 const {
     loadPython, loadRuntime, ideEval, resetSprite, spriteState, runState,
-    consoleText, axeViolations
+    consoleText, axeViolations, stageQuestion, answerOnStage, setScripts
 } = require('../helpers/python');
 
 const TEXTAREA = { editor: 'textarea', preload: false };
@@ -41,7 +43,7 @@ function sharedPage(config = TEXTAREA) {
     return shared;
 }
 
-const input = page => page.getByRole('textbox', { name: 'Console input' });
+const input = page => page.getByRole('textbox', { name: 'Python prompt (interactive mode)' });
 const log = page => page.getByRole('log', { name: 'Console output' });
 const prompt = page => page.locator('#codepane .cp-prompt');
 
@@ -401,10 +403,13 @@ test.describe('python console: the project', () => {
     });
 });
 
-test.describe('python console: input()', () => {
+test.describe('python console: the prompt is interactive mode, input() asks on the stage', () => {
     const shared = sharedPage();
+    const run = page => page.getByRole('toolbar', { name: 'Code pane' })
+        .getByRole('button', { name: 'Run' });
+    const status = page => page.locator('#cp-status');
 
-    test('a program that asks is answered in the console', async () => {
+    test('a program that calls input() asks the way the "ask" block does', async () => {
         const page = shared.page;
         await page.evaluate(() => {
             window.CodePane.pane.setText('sprite:Sprite', [
@@ -414,80 +419,98 @@ test.describe('python console: input()', () => {
                 ''
             ].join('\n'));
         });
-        const run = page.getByRole('toolbar', { name: 'Code pane' })
-            .getByRole('button', { name: 'Run' });
-        await run.focus();
+        await run(page).focus();
         await page.keyboard.press('Enter');
-        // the question is in the log (which announces it), the prompt
-        // shows that an answer is wanted, and the keyboard is there
-        await expect.poll(() => consoleText(page)).toBe('Who are you? ');
-        await expect(prompt(page)).toHaveText('?');
-        const answer = page.getByRole('textbox', { name: 'Answer for the program' });
-        await expect(answer).toBeFocused();
+        // the sprite asks, in its speech bubble; the answer field at the
+        // bottom of the stage is a text box named by the question, and
+        // the keyboard is there
+        await expect.poll(() => stageQuestion(page)).toEqual({
+            kind: 'text',
+            question: 'Who are you? ',
+            bubble: 'Who are you? ',
+            label: null,
+            name: 'Who are you? ',
+            button: 'Accept the answer',
+            keyboard: 'Who are you? ',
+            hasKeyboard: true
+        });
+        // the console is not involved: its line is Python's prompt, as
+        // before, nothing is in the log yet, and the status line says
+        // where the program is waiting
+        await expect(prompt(page)).toHaveText('>>>');
+        await expect(input(page)).toBeVisible();
+        expect(await consoleText(page)).toBe('');
+        await expect(status(page)).toHaveText('Waiting for an answer on the stage');
         expect(await runState(page)).toBe('running');
-        await page.keyboard.type('Ada');
-        await page.keyboard.press('Enter');
-        await expect.poll(() => consoleText(page)).toBe('Who are you? Ada\nHow old? ');
-        await page.keyboard.type('36');
-        await page.keyboard.press('Enter');
+        await answerOnStage(page, 'Ada', 'Who are you? ');
+        // question and answer are in the log now, as a terminal has them
+        await expect.poll(() => consoleText(page)).toBe('Who are you? Ada\n');
+        await answerOnStage(page, '36', 'How old? ');
         await expect.poll(() => consoleText(page))
             .toBe('Who are you? Ada\nHow old? 36\nAda will be 37\n');
         await settled(page);
-        await expect(prompt(page)).toHaveText('>>>');
-        await expect(input(page)).toBeVisible();
+        expect(await stageQuestion(page)).toBe(null);
+        // whoever started the program from the pane is back where they were
+        await expect(run(page)).toBeFocused();
         // an answer is not Python: it is not in the history of the prompt
         await input(page).click();
         await page.keyboard.press('ArrowUp');
         await expect(input(page)).toHaveValue('');
     });
 
-    test('whoever is working in Snap! is not pulled away by a question', async () => {
+    test('the prompt goes on being Python while a program waits for an answer', async () => {
         const page = shared.page;
         await page.evaluate(() => {
-            window.CodePane.pane.setText('sprite:Sprite', 'input("Ready? ")\nprint("go")\n');
+            window.CodePane.pane.clearConsole();
+            window.CodePane.pane.setText('sprite:Sprite',
+                'ready = input("Ready? ")\nprint("go", ready)\n');
+            return window.SnapPython.runtime.run().then(() => true);
         });
-        // start the program from Snap!'s side of the window
-        await page.mouse.click(300, 300);
-        await expect.poll(() => page.evaluate(() =>
-            !!document.activeElement.closest('#codepane'))).toBe(false);
-        const before = await page.evaluate(() => document.activeElement.id);
-        await page.evaluate(() => window.SnapPython.runtime.run().then(() => true));
-        await expect.poll(() => consoleText(page)).toBe('Ready? ');
-        expect(await page.evaluate(() => document.activeElement.id)).toBe(before);
-        await expect(prompt(page)).toHaveText('?');
-        // the question can still be answered
-        await page.getByRole('textbox', { name: 'Answer for the program' }).click();
-        await page.keyboard.type('yes');
-        await page.keyboard.press('Enter');
-        await expect.poll(() => consoleText(page)).toBe('Ready? yes\ngo\n');
+        await expect.poll(() => stageQuestion(page).then(asked =>
+            asked && asked.question)).toBe('Ready? ');
+        // what is entered at the prompt is run by Python - it is not taken
+        // for the answer
+        await enter(page, '6 * 7', false);
+        await expect.poll(() => consoleText(page)).toBe('>>> 6 * 7\n42\n');
+        expect((await stageQuestion(page)).question).toBe('Ready? ');
+        expect(await runState(page)).toBe('running');
+        // the question is still there to be answered, on the stage
+        await answerOnStage(page, 'yes', 'Ready? ');
+        await expect.poll(() => consoleText(page))
+            .toBe('>>> 6 * 7\n42\nReady? yes\ngo yes\n');
+        await settled(page);
     });
 
     test('Stop withdraws the question', async () => {
         const page = shared.page;
         await page.evaluate(() => {
+            window.CodePane.pane.clearConsole();
             window.CodePane.pane.setText('sprite:Sprite',
                 'try:\n    input("Never answered: ")\nfinally:\n    print("cleaned up")\n');
             return window.SnapPython.runtime.run().then(() => true);
         });
-        await expect(prompt(page)).toHaveText('?');
+        await expect.poll(() => stageQuestion(page).then(asked =>
+            asked && asked.question)).toBe('Never answered: ');
         await page.getByRole('toolbar', { name: 'Code pane' })
             .getByRole('button', { name: 'Stop' }).click();
         await settled(page);
-        await expect(prompt(page)).toHaveText('>>>');
+        await expect.poll(() => stageQuestion(page)).toBe(null);
         expect(await runState(page)).toBe('idle');
         expect(await consoleText(page)).toContain('cleaned up\n');
-        // what is typed now is Python again
+        expect(await ideEval(page, ide => !!ide.currentSprite.talkBubble())).toBe(false);
+        // the prompt is what it was
         await enter(page, '1 + 1');
         expect(await consoleText(page)).toContain('>>> 1 + 1\n2\n');
     });
 
-    test('input() at the prompt', async () => {
+    test('input() at the prompt asks on the stage too, and gives the keyboard back', async () => {
         const page = shared.page;
+        await page.evaluate(() => window.CodePane.pane.clearConsole());
         await enter(page, 'colour = input("Favourite colour? ")', false);
-        await expect(prompt(page)).toHaveText('?');
-        await page.keyboard.type('green');
-        await page.keyboard.press('Enter');
+        const asked = await answerOnStage(page, 'green', 'Favourite colour? ');
+        expect(asked.hasKeyboard).toBe(true);
         await settled(page);
+        await expect(input(page)).toBeFocused();
         await enter(page, 'colour.upper()');
         expect(await consoleText(page)).toBe([
             '>>> colour = input("Favourite colour? ")',
@@ -498,22 +521,112 @@ test.describe('python console: input()', () => {
         ].join('\n'));
     });
 
-    test('the pane is accessible with output, an error and a question showing', async () => {
+    test('input() without a prompt still asks; a list offers its items; answer() has the answer', async () => {
         const page = shared.page;
+        await page.evaluate(() => {
+            window.CodePane.pane.clearConsole();
+            window.CodePane.pane.setText('sprite:Sprite', [
+                'print("Your name, please")',
+                'name = input()',
+                'colour = input(["red", "green"])',
+                'print(name, colour, answer())',
+                'print(repr(ask("")), repr(answer()))    # the block, without a question: nothing is asked',
+                ''
+            ].join('\n'));
+            return window.SnapPython.runtime.run().then(() => true);
+        });
+        // no question: no speech bubble, the field is just "Answer"
+        const plain = await answerOnStage(page, 'Grace', '');
+        expect(plain).toMatchObject({ kind: 'text', bubble: null, name: 'Answer' });
+        const choice = await answerOnStage(page, 'green', 'red / green');
+        expect(choice.kind).toBe('choice');
+        await settled(page);
+        expect(await consoleText(page)).toBe([
+            'Your name, please',
+            'Grace',
+            'red / green green',
+            'Grace green green',
+            "'' ''",
+            ''
+        ].join('\n'));
+    });
+
+    test('ask() is input() under the block\'s name; the stage asks in the answer box itself', async () => {
+        const page = shared.page;
+        await page.evaluate(() => {
+            const pane = window.CodePane.pane;
+            pane.clearConsole();
+            pane.setText('stage',
+                'second = input("Stage asks")\nprint("stage:", second)\n');
+            pane.setText('sprite:Sprite',
+                'first = ask("Sprite asks")\nprint("sprite:", first, answer())\n');
+            return window.SnapPython.runtime.run().then(() => true);
+        });
+        // (the stage's document runs before the sprites')
+        const stage = await answerOnStage(page, 'two', 'Stage asks');
+        expect(stage).toMatchObject({
+            bubble: null,
+            label: 'Stage asks',
+            name: 'Stage asks'
+        });
+        const sprite = await answerOnStage(page, 'one', 'Sprite asks');
+        expect(sprite).toMatchObject({ bubble: 'Sprite asks', label: null });
+        await settled(page);
+        expect(await consoleText(page)).toBe(
+            'Stage asks two\nstage: two\nSprite asks one\nsprite: one one\n'
+        );
+    });
+
+    test('the "ask" block run by Snap! is the same thing: named, and in the log', async () => {
+        const page = shared.page;
+        await page.evaluate(() => window.CodePane.pane.clearConsole());
+        await setScripts(page, '<block s="receiveGo"></block>' +
+            '<block s="doAsk"><l>What is your name?</l></block>' +
+            '<block s="bubble"><block s="reportJoinWords"><list><l>Hello </l>' +
+            '<block s="getLastAnswer"></block></list></block></block>');
+        // (this is Blocks and code: the green flag runs the blocks)
+        await ideEval(page, ide => ide.runScripts());
+        const asked = await answerOnStage(page, 'Ada', 'What is your name?');
+        expect(asked).toMatchObject({
+            kind: 'text',
+            bubble: 'What is your name?',
+            name: 'What is your name?',
+            keyboard: 'What is your name?',
+            hasKeyboard: true
+        });
+        await expect.poll(() => consoleText(page)).toBe('What is your name? Ada\n');
+        await expect.poll(() => ideEval(page, ide => {
+            const bubble = ide.currentSprite.talkBubble();
+            return bubble ? String(bubble.contents) : null;
+        })).toBe('Hello Ada');
+        await setScripts(page, []);
+    });
+
+    test('the pane and the answer field are accessible with a question showing', async () => {
+        const page = shared.page;
+        await page.evaluate(() => window.CodePane.pane.clearConsole());
         await enter(page, 'print("some output")');
         await enter(page, 'undefined_name');
         await enter(page, 'input("A question? ")', false);
-        await expect(prompt(page)).toHaveText('?');
+        await expect.poll(() => stageQuestion(page).then(asked =>
+            asked && asked.question)).toBe('A question? ');
         expect(await axeViolations(page)).toEqual([]);
-        // the console's parts in the accessibility tree
+        // the console's parts in the accessibility tree: the prompt is
+        // the prompt, whatever the program is doing
         await expect(page.locator('#cp-console')).toMatchAriaSnapshot(`
             - region "Console":
               - button "Clear"
               - log "Console output"
-              - textbox "Answer for the program"
+              - textbox "Python prompt (interactive mode)"
         `);
-        await page.keyboard.type('fine');
-        await page.keyboard.press('Enter');
+        // the answer field of the stage, in the parallel DOM of the canvas
+        await expect(page.locator('#snap-answer')).toHaveRole('textbox');
+        await expect(page.locator('#snap-answer')).toHaveAccessibleName('A question? ');
+        await expect(page.locator('#snap-answer-accept')).toHaveRole('button');
+        await expect(page.locator('#snap-answer-accept'))
+            .toHaveAccessibleName('Accept the answer');
+        expect(await axeViolations(page, '#snap-answer')).toEqual([]);
+        await answerOnStage(page, 'fine', 'A question? ');
         await settled(page);
     });
 });

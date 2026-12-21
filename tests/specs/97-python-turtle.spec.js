@@ -7,7 +7,7 @@
 const { test, expect } = require('@playwright/test');
 const {
     loadPython, loadRuntime, ideEval, runPython, resetSprite, spriteState,
-    runState, consoleText
+    runState, consoleText, answerOnStage
 } = require('../helpers/python');
 
 const TEXTAREA = { editor: 'textarea', preload: false };
@@ -487,7 +487,7 @@ test.describe('python turtle: keys, clicks, questions', () => {
             .toMatch(/^set up\ntimer\nturtle clicked\nscreen clicked (int|float)\n$/);
     });
 
-    test('textinput and numinput ask in the console', async () => {
+    test('textinput and numinput ask on the stage, like input()', async () => {
         const page = shared.page;
         await runPython(page, [
             'import turtle',
@@ -496,17 +496,10 @@ test.describe('python turtle: keys, clicks, questions', () => {
             'print(name, sides)',
             ''
         ].join('\n'), { wait: false });
-        const answer = async text => {
-            await expect.poll(() => page.evaluate(() =>
-                window.CodePane.pane.questions.length)).toBe(1);
-            await page.evaluate(value => {
-                window.CodePane.pane.answer(value);
-            }, text);
-        };
-        await answer('Ada');
-        await answer('two');
-        await answer('2');
-        await answer('5');
+        await answerOnStage(page, 'Ada', 'What is your name? ');
+        await answerOnStage(page, 'two', 'How many sides? ');
+        await answerOnStage(page, '2', 'How many sides? ');
+        await answerOnStage(page, '5', 'How many sides? ');
         await expect.poll(() => consoleText(page)).toBe([
             'What is your name? Ada',
             'How many sides? two',

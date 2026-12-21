@@ -115,6 +115,24 @@ const STATEMENTS = [
         'broadcast("go")\nbroadcast("go", "all", 5)'],
     ['a reporter as an input', move(B('xPosition')), 'move(x_position())'],
 
+    // questions: the "ask" block is Python's input()
+    ['ask is input(); answer() has what was entered',
+        B('doAsk', L('Ready?')) + B('bubble', B('getLastAnswer')),
+        'input("Ready?")\nsay(answer())'],
+    ['ask, then set a variable to the answer: one assignment',
+        B('doAsk', L('What is your name?')) +
+            setVar('score', B('getLastAnswer')) +
+            B('doAsk', B('reportJoinWords', LIST(L('And you, '), V('score')))) +
+            B('doSetVar', L('lives'), B('getLastAnswer')),
+        'global score\nscore = input("What is your name?")\n' +
+            'my.lives = input(f"And you, {score}")'],
+    ['a set that does not directly follow its ask stands by itself',
+        B('doAsk', L('n?')) + move(1) + setVar('score', B('getLastAnswer')),
+        'global score\ninput("n?")\nmove(1)\nscore = answer()'],
+    ['a list for a question offers choices; without a question nothing is asked',
+        B('doAsk', V('names')) + B('doAsk', E),
+        'input(names)\nask("")'],
+
     // literals
     ['numbers stay numbers, text in a number slot is text',
         move(1.5) + move(-3) + move('1e3') + move('abc'),
@@ -572,10 +590,18 @@ const PYTHON = [
         say(B('reportVariadicSum', V('names'))) +
             say(B('reportVariadicMax', LIST(L(1), L(2), L(3)))) +
             say(B('reportVariadicMax', V('names')))],
-    ['print and input are blocks of the Python library',
+    ['print is a block of the Python library; input is ask',
         'print("score", score)\nname = input("name?")\nprint()',
         declare('name') + PRINT(L('score'), V('score')) +
-            setVar('name', INPUT(L('name?'))) + PRINT()],
+            B('doAsk', L('name?')) + setVar('name', B('getLastAnswer')) +
+            PRINT()],
+    ['input inside an expression is the library\'s reporter; ask() is still read',
+        'say(join("Hello ", input("name?")))\nname = input()\nask("Ready?")\nsay(answer())',
+        declare('name') +
+            say(B('reportJoinWords', LIST(L('Hello '), INPUT(L('name?'))))) +
+            setVar('name', INPUT(E)) + B('doAsk', L('Ready?')) +
+            say(B('getLastAnswer')),
+        'say(join("Hello ", input("name?")))\nname = input("")\ninput("Ready?")\nsay(answer())'],
     ['wait until, warp',
         'wait_until(lambda: score > 3)\nwith warp():\n    move(1)',
         B('doWaitUntil', greater(V('score'), L(3))) +

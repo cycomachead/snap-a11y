@@ -8,6 +8,7 @@
 // test may reach another server (asserted in 90-python-pane.spec.js and
 // 94-python-runtime.spec.js).
 
+const { expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const { dismissNagDialogs } = require('./snap');
 
@@ -477,8 +478,98 @@ function functionBody(text) {
         .join('\n');
 }
 
+/**
+ * The question that is up on the stage - Snap!'s "ask", which is also
+ * Python's input(): {kind, question, bubble, label, name, button, keyboard,
+ * hasKeyboard} or null if nothing is being asked.
+ *   kind         'text' (an answer is typed) | 'choice' (a menu of answers)
+ *   question     what was asked
+ *   bubble       what the sprite says (a sprite asks in a speech bubble)
+ *   label        what the answer box itself says (the stage and hidden
+ *                sprites ask there)
+ *   name/button  the accessible names of the answer field and its button
+ *                in the parallel DOM
+ *   keyboard     the accessible name of Morphic's key receiver
+ *   hasKeyboard  whether that has the native focus
+ */
+function stageQuestion(page) {
+    return page.evaluate(() => {
+        const ide = window.SnapPython.ide,
+            stage = ide.stage,
+            world = ide.world(),
+            prompter = stage.children.find(morph =>
+                (morph instanceof StagePrompterMorph ||
+                    morph instanceof StagePickerMorph) && !morph.isDone),
+            asker = stage.children.concat([stage]).find(morph =>
+                morph.talkBubble && morph.talkBubble()),
+            name = id => {
+                const element = document.getElementById(id);
+                return element ? element.getAttribute('aria-label') : null;
+            };
+        if (!prompter) { return null; }
+        return {
+            kind: prompter instanceof StagePickerMorph ? 'choice' : 'text',
+            question: prompter.pythonQuestion,
+            bubble: asker ? String(asker.talkBubble().contents) : null,
+            label: prompter.label ? prompter.label.text : null,
+            name: name('snap-answer'),
+            button: name('snap-answer-accept'),
+            keyboard: world.keyboardHandler.getAttribute('aria-label'),
+            hasKeyboard: document.activeElement === world.keyboardHandler
+        };
+    });
+}
+
+/**
+ * Answer the question on the stage the way a user does: type the text
+ * into the answer field and press Enter (a choice is picked from the
+ * menu). `question`, if given, is what has to be asked. Answers what
+ * stageQuestion() said before the answer went in.
+ */
+async function answerOnStage(page, text, question) {
+    let asked = null;
+    await expect.poll(async () => {
+        asked = await stageQuestion(page);
+        return asked === null ? null :
+            (question === undefined ? true : asked.question);
+    }, { timeout: 15000 }).toBe(question === undefined ? true : question);
+    await page.evaluate(() => {
+        const stage = window.SnapPython.ide.stage;
+        window.pyTestPrompter = stage.children.find(morph =>
+            (morph instanceof StagePrompterMorph ||
+                morph instanceof StagePickerMorph) && !morph.isDone);
+    });
+    if (asked.kind === 'choice') {
+        await page.evaluate(choice => {
+            const item = window.pyTestPrompter.children.find(each =>
+                each.labelString === choice);
+            item.trigger();
+        }, text);
+    } else {
+        if (!asked.hasKeyboard) {
+            // somebody went elsewhere meanwhile: click into the field
+            const point = await page.evaluate(() => {
+                const field = window.pyTestPrompter.inputField,
+                    canvas = window.SnapPython.ide.world().worldCanvas
+                        .getBoundingClientRect(),
+                    center = field.center();
+                return { x: canvas.left + center.x, y: canvas.top + center.y };
+            });
+            await page.mouse.click(point.x, point.y);
+        }
+        await page.keyboard.type(text);
+        await page.keyboard.press('Enter');
+    }
+    // the answer is in when the box is gone from the stage
+    await page.waitForFunction(() => !window.SnapPython.ide.stage.children
+        .includes(window.pyTestPrompter), null, { timeout: 15000 });
+    return asked;
+}
+
 module.exports = {
     VENDOR,
+    stageQuestion,
+    answerOnStage,
     watchForeignHosts,
     snapOwnHosts,
     setScripts,

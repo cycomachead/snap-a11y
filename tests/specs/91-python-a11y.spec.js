@@ -100,7 +100,7 @@ test.describe('python pane a11y: semantics', () => {
         await expect(pane.getByRole('status')).toHaveText('Ready');
         await expect(pane.getByRole('region', { name: 'Console' })).toBeVisible();
         await expect(pane.getByRole('log', { name: 'Console output' })).toBeVisible();
-        await expect(pane.getByRole('textbox', { name: 'Console input' })).toBeVisible();
+        await expect(pane.getByRole('textbox', { name: 'Python prompt (interactive mode)' })).toBeVisible();
         await expect(pane.getByRole('separator', { name: 'Resize code pane' })).toBeVisible();
         await expect(pane.getByRole('separator', { name: 'Resize console' })).toBeVisible();
     });
@@ -130,7 +130,7 @@ test.describe('python pane a11y: semantics', () => {
                 - button "Clear"
                 - log "Console output"
                 - text: ">>>"
-                - textbox "Console input"
+                - textbox "Python prompt (interactive mode)"
         `);
     });
 
@@ -415,7 +415,7 @@ test.describe('python pane a11y: living next to Snap!\'s accessibility layer', (
     });
 
     test('clicking the canvas gives the keyboard back to Snap!', async ({ page }) => {
-        await page.getByRole('textbox', { name: 'Console input' }).click();
+        await page.getByRole('textbox', { name: 'Python prompt (interactive mode)' }).click();
         expect((await focused(page)).id).toBe('cp-input');
         const stage = await ideEval(page, ide => ({
             x: ide.stage.center().x, y: ide.stage.center().y
@@ -445,7 +445,7 @@ test.describe('python pane a11y: living next to Snap!\'s accessibility layer', (
             block.inputs()[0].contents().edit();
         });
         expect(await page.evaluate(() => !!world.cursor)).toBe(true);
-        await page.getByRole('textbox', { name: 'Console input' }).focus();
+        await page.getByRole('textbox', { name: 'Python prompt (interactive mode)' }).focus();
         expect(await page.evaluate(() => !!world.cursor)).toBe(false);
         expect((await focused(page)).id).toBe('cp-input');
     });

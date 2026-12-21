@@ -8,7 +8,7 @@ const { test, expect } = require('@playwright/test');
 const {
     loadPython, ideEval, setScripts, generated, generatedGlobal,
     prepareProject, loadRuntime, scriptsXML, applyPython, roundTrip,
-    consoleText, axeViolations
+    consoleText, axeViolations, answerOnStage
 } = require('../helpers/python');
 const cases = require('../helpers/python-cases');
 
@@ -1124,23 +1124,18 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
                 'over (with score = ...), or pass it to the function']);
     });
 
-    test('print writes to the console, input asks', async ({ page }) => {
+    test('print writes to the console; input asks on the stage, as the ask block it is', async ({ page }) => {
         await applyPython(page, 'name = input("Who are you?")\nprint("Hello,", name)\nprint([1, "two"], True)\n');
+        // the text became the ask block and a set to its answer
+        expect((await scriptsXML(page)).join('')).toContain(
+            '<block s="doAsk"><l>Who are you?</l></block>' +
+            '<block s="doSetVar"><l>name</l><block s="getLastAnswer"></block></block>');
         await ideEval(page, ide => ide.runScripts());
-        // Snap! asks on the stage
-        await page.waitForFunction(() => {
-            const ide = world.children.find(m => m instanceof IDE_Morph);
-            return !!ide.stage.children.find(morph =>
-                morph instanceof StagePrompterMorph);
-        }, null, { timeout: 15000 });
-        await ideEval(page, ide => {
-            const prompter = ide.stage.children.find(morph =>
-                morph instanceof StagePrompterMorph);
-            prompter.inputField.setContents('Ada');
-            prompter.accept();
-        });
+        const asked = await answerOnStage(page, 'Ada', 'Who are you?');
+        expect(asked).toMatchObject({ bubble: 'Who are you?', name: 'Who are you?' });
+        // question and answer are in the console, then what print writes
         await expect.poll(() => consoleText(page), { timeout: 15000 })
-            .toBe('Hello, Ada\n[1, \'two\'] True\n');
+            .toBe('Who are you? Ada\nHello, Ada\n[1, \'two\'] True\n');
     });
 });
 

@@ -210,6 +210,36 @@
 * sw.js: files fetched from libraries/python/vendor/ are kept for offline
   use (not precached); cache version 12.3.6-a11y.7
 
+### 2026-12-21 — Snap! + Python, step 12: separate environments
+* Python's variables and Snap!'s are two sets now (D15); nothing is
+  mirrored between a Python run and the project's variables, `my.x` is
+  kept by Python per sprite (a clone starts with a copy)
+* snap.py: `snap_variables[...]` is the explicit way from Python to
+  Snap!'s variables; `show_variable` puts a watcher of the *Python*
+  variable on the stage (bridge.js: a private variable frame, refreshed
+  per frame, not saved); `python(code, **names)` / `python_value(...)`
+* libraries/python.xml: the python blocks have explicit inputs -
+  `python <code> with <name> = <value> ...` (primitives
+  `py_exec(code, with)`, `py_eval(code, with)`); the code of a block no
+  longer sees the variables of the script around it
+* _snapparse.py: CPython's symtable says what a kept piece of code reads
+  and assigns; parse.js adds the `with` pairs and the read-back blocks
+  (`set n to (python value <n>)`), generate.js / library.js leave them
+  out of the text again, so the text is unchanged and the blocks show
+  every crossing
+* run time (library.js, _snaprt.py, bridge.js): handed names shadow or
+  seed Python's namespace, lists changed in place are written back into
+  the Snap! list, text that reads as a number is handed over as a
+  number, the Global document's kept Python runs first as a prelude, a
+  NameError for a name that Snap! has as a variable says so
+* projects saved by the first version: their python blocks (no inputs)
+  are updated in place when the project is opened (library.modernize /
+  upgrade), the old primitive names py_exec(code) / py_eval(code) stay
+* tests: 94 (no mirroring, snap_variables, my per sprite/clone,
+  watchers, python() / python_value()), 95 (pairs, read-backs, call
+  forms, numbers, lists, prelude), 96 (console), 99 (first-version
+  projects)
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

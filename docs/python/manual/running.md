@@ -40,8 +40,11 @@ The console: values, functions of the program, questions.
   yourself.
 * **Up** and **Down** bring back earlier input; **Ctrl+L** clears the log.
 * It runs in the program's namespace: after **Run**, the program's
-  variables and functions are there. Before any run, the project's global
-  variables are.
+  variables and functions are there. Before any run, what the *Global*
+  document imports and defines in Python is.
+* Snap<em>!</em>'s variables are not Python's
+  ([](#two-sets-of-variables)): `snap_variables["score"]` reads one from
+  the prompt.
 * It acts on the sprite whose tab is showing: `move(10)` moves that one.
 
 A program that calls `input()` asks in the same place: the question
@@ -86,8 +89,46 @@ quiet, so a key press is not handled twice. Starting one engine ends the
 other.
 
 When the blocks are run by Snap<em>!</em>, the *python* blocks in them
-still work: their code is run by Python, sees the script's variables and
-can set them.
+still work: their code is run by Python, with the values the block hands
+to it ([](#what-a-python-block-is-handed)).
+
+(two-sets-of-variables)=
+## Two sets of variables
+
+Snap<em>!</em> and Python each have their own variables. `score = 0` and
+*set [score] to (0)* are the same line of the same program — but when
+Python runs it, `score` is a Python variable, and when Snap<em>!</em>
+runs it, *score* is a Snap<em>!</em> variable. Nothing copies one to the
+other:
+
+* After **Run**, Snap<em>!</em>'s variables — and their watchers on the
+  stage — are what they were before.
+* After the green flag ran the blocks, Python's variables are what they
+  were before.
+
+| | Python's | Snap<em>!</em>'s |
+| --- | --- | --- |
+| project-wide | the names of the program (`score`) | global variables |
+| per sprite | `my.lives` | sprite variables |
+| per script | the locals of a function | script variables |
+| shown on the stage by | `show_variable("score")` | the variable's checkbox, *show variable* |
+
+A value crosses only where the program says so:
+
+`snap_variables`
+: From Python, Snap<em>!</em>'s variables as the current sprite sees
+  them: `snap_variables["high score"]` reads one,
+  `snap_variables["high score"] = 12` sets it (a new name makes a global
+  variable), `"lives" in snap_variables` asks. Lists are copied.
+
+*python ⟨code⟩ with ⟨name⟩ = ⟨value⟩*
+: From blocks, a value is handed to Python code under a name; *python
+  value ⟨name⟩* reads a Python variable. When text becomes blocks this is
+  written for you ([](#what-a-python-block-is-handed)).
+
+`show_variable("score")` in a Python program puts a watcher for the
+*Python* variable on the stage. It follows the variable while the program
+runs, is not saved with the project, and is gone at the next run.
 
 ## The snap module
 
@@ -99,7 +140,15 @@ can use them without importing anything; a file of the project says
 A few things of the module have no block:
 
 `my`
-: The sprite's own variables: `my.lives = 3`.
+: What Python keeps for this sprite: `my.lives = 3`. A clone starts with
+  a copy.
+
+`snap_variables`
+: Snap<em>!</em>'s variables, by name ([](#two-sets-of-variables)).
+
+`python(code, name=value, …)`, `python_value(code, name=value, …)`
+: Run Python code that is handed values by name — the text form of a
+  *python* block with inputs.
 
 `Sprite("name")`
 : Another sprite as an object: `Sprite("Ball").move(10)`.

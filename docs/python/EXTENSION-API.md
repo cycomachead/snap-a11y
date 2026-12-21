@@ -20,7 +20,8 @@ are given so the claims can be checked.
 | A library file listed in `libraries/LIBRARIES.json` | *Libraries… → Python (side by side)* | `libraries/python.xml` |
 | The autoload variable: a hidden global variable `__module__<name>__` whose value is a script URL; `IDE_Morph.prototype.autoLoadExtensions` loads it after every project or library load | loading the plug-in with the library, and again with every project that was saved with it | `__module__python__` → `libraries/python/init.js` (allowed because `libraries/` is on `SnapExtensions.urls`) |
 | `SnapExtensions.scripts` | telling Snap<em>!</em> the module is in, so it is not fetched twice (`python.html` loads it with a script tag) | `init.js` |
-| `SnapExtensions.primitives` | `py_exec(code)`, `py_eval(code)`, `py_print(values)` behind the blocks of the *Python* palette. They wait for Python frame by frame with the usual idiom (`proc.context.accumulator`, `pushContext('doYield')`) | `library.js` |
+| `SnapExtensions.primitives` | `py_exec(code, with)`, `py_eval(code, with)`, `py_print(values)` behind the blocks of the *Python* palette. They wait for Python frame by frame with the usual idiom (`proc.context.accumulator`, `pushContext('doYield')`) | `library.js` |
+| A grouped variadic input of a custom block (`%group%s%s`, expanding by *name* = *value* pairs) | the explicit inputs of a *python* block — *python ⟨code⟩ with ⟨n⟩ = (n)*: the only way a value of Snap<em>!</em>'s reaches Python code in a block (D15). At run time the input is a list of two-item lists | `python.xml`, `library.js` (`flatPairs`) |
 | A custom palette category in a library (`<palette>`) | the *Python* category | `python.xml` |
 | `SnapExtensions.buttons.palette` | the *Python code pane* button in that category | `library.js` |
 | Hidden global variables | the project's own state, as JSON: `__python__` | `codepane/project.js` (`project.store`) |

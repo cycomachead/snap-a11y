@@ -29,10 +29,25 @@ be found.
 
 ## Running
 
-* Python and the blocks do not share lists: a list is copied when it
-  crosses from one side to the other. (Code in a *python* block that
-  changes a Snap<em>!</em> list in place changes the Snap<em>!</em>
-  list.)
+* **Python and Snap<em>!</em> keep separate variables**
+  ([](#two-sets-of-variables)). What follows from that:
+  * A watcher of a Snap<em>!</em> variable does not move during a Python
+    run (`show_variable` shows the Python one); the slider of a Python
+    watcher does not set the variable.
+  * A list is copied when it crosses from one side to the other. (Code
+    in a *python* block that changes a list in place changes the
+    Snap<em>!</em> list it was handed; lists nested in it are replaced by
+    new ones.)
+  * A function that is kept as Python — one with default values, a
+    method of a class — finds the names it uses in Python. If it uses a
+    variable that blocks assign, the blocks run by Snap<em>!</em> stop
+    with a `NameError` that says so. Pass the value as a parameter. (Run
+    by Python, the text works as written.)
+  * When Snap<em>!</em> runs the blocks, a name that the code of a
+    *python* block assigns is one Python variable for the whole project —
+    also inside a custom block, where the text has a local variable.
+  * What a block hands over is a number if it reads like one: `007`
+    arrives as `7`.
 * A Python function that Snap<em>!</em> calls as a ring runs to its end;
   it cannot `wait`.
 * Browsers without WebAssembly stack switching (JSPI) run a Python

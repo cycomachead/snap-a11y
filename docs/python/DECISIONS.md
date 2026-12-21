@@ -169,6 +169,11 @@ would no longer sit next to that script). *Known cost:* two sprites that
 each define a local block with the same name collide in Python; the
 generator disambiguates such names with the sprite's name.
 
+**Amended in step 12 (D15).** "Shared" here is about the documents of one
+Python program: they share Python's namespace. It never meant shared with
+Snap<em>!</em> — `my.<name>` and the globals of a Python run are
+Python's, see D15.
+
 ## D7 — The block ⇄ Python mapping
 
 * **Scripts.** A hat block and its script ⇄ a decorated function
@@ -275,6 +280,13 @@ code changes in place is changed in Snap<em>!</em>. Code is kept in the
 largest unit that keeps its meaning: an expression where only that has no
 block, a statement, a whole loop if it contains `break`, a whole function
 if it contains `yield`.
+
+**Amended in step 12 (D15).** The sentence about the variables of the
+script no longer holds: the code of a block sees no variable of
+Snap<em>!</em>'s. The blocks are `python ⟨code⟩ with ⟨name⟩ = ⟨value⟩ …`
+and `python value ⟨code⟩ with …` (primitives `py_exec(code, with)`,
+`py_eval(code, with)`): what the code is to know is handed to it, and what
+it leaves is read back with a block. D15 has the rules.
 
 ## D10 — Two engines, one at a time
 
@@ -393,3 +405,128 @@ inherits that. The extension adds nothing.)
 depend on a third party, and which copy is running becomes a matter of
 luck); copying from `node_modules` at page load (a deployment would have
 to serve `node_modules`).
+
+## D15 — Snap<em>!</em> and Python have separate environments (changes D6, D9)
+
+**Context.** The review: "Snap<em>!</em> and Python should definitely have
+separate environments." The prototype shared in three places: global
+variables were copied between the two once per frame, `my.x` was the
+sprite's Snap<em>!</em> variable, and the code of a *python* block ran
+with the variables of the script around it as its globals.
+
+**Decision.** A name lives in one of two environments, and nothing keeps
+the two equal.
+
+* **Python's:** the namespace of the program, the locals of its
+  functions, and what Python keeps per sprite (`my.x`; a clone starts
+  with a copy of its parent's).
+* **Snap<em>!</em>'s:** global, sprite and script variables.
+
+Blocks and text are still two notations of one program — `set score to 0`
+is written `score = 0` — but which environment holds `score` depends on
+who runs the program. CPython keeps it in Python's; Snap<em>!</em>'s
+evaluator in Snap<em>!</em>'s. A value crosses only where the program
+says so:
+
+| Who runs | The crossing | Direction |
+|---|---|---|
+| Python (**Run**, the console) | `snap_variables["score"]` — a mapping onto Snap<em>!</em>'s variables as the current sprite sees them; assigning a new name makes a global variable | both |
+| Snap<em>!</em> (a *python* block) | `with ⟨name⟩ = ⟨value⟩`: Snap<em>!</em> evaluates the value and hands it over under that name | Snap<em>!</em> → Python |
+| Snap<em>!</em> | `set n to (python value ⟨n⟩)`: read what the code left | Python → Snap<em>!</em> |
+
+*In a Python run* nothing of Snap<em>!</em>'s is read or written behind
+the program's back. `set_variable`, `change_variable`, `show_variable`
+and `hide_variable` are about Python's variables; `show_variable` puts a
+watcher for the Python variable on the stage (a display that the runtime
+refreshes once per frame; it is not saved and goes with the next run).
+
+*When Snap<em>!</em> runs a python block*, its code runs in Python's
+namespace:
+
+* a handed name that the code only **reads** is the code's own while it
+  runs (and for the functions and lambdas it defines), in place of a
+  Python variable of that name;
+* a handed name that the code **assigns** is Python's variable: it is set
+  to the handed value first, then the code runs. Reading it back
+  afterwards never fails, whatever path the code took;
+* `my.x` as a name is the current sprite's `my.x`, in the same way;
+* a handed **list** is a copy; if the code changed it in place, the
+  Snap<em>!</em> list it came from gets the new items when the block is
+  done (the same list, so every variable that holds it sees them);
+* a text that reads as a number is handed over as that number — a slot
+  that says `3` holds the text "3" in Snap<em>!</em>, and `n + 1` should
+  not be a `TypeError`;
+* the Python of the Global document that has no blocks (imports,
+  classes) has run in that namespace before the first block does.
+
+*The two notations.* Nobody is asked to write the crossings by hand:
+
+* **Text → blocks.** For code that stays Python, CPython's own `symtable`
+  says which names it looks up when it runs, which only a function body
+  inside it looks up later, and which it binds. Every name it reads that
+  is Snap<em>!</em>'s — a variable, a parameter, a custom block of the
+  document (handed over as a ring), the `_` of an empty slot — becomes a
+  `with` pair; for every Snap<em>!</em> variable it binds, a
+  `set v to (python value ⟨v⟩)` follows the block.
+* **Blocks → text.** A pair that hands a variable over under its own
+  name, and a `set` that reads the same name back right after the block,
+  are exactly what the parser adds: they are not written. Any other pair
+  is written as a call — `python("total += n", n=score * 2)`,
+  `python_value("n * 2", n=score + 1)` — two functions of the `snap`
+  module that do the same in a Python run. `python_value("score")`
+  alone is "Python's `score`", where `score` would be the blocks' one.
+
+**Why.** Each side behaves like itself. Python's scoping is Python's
+(nothing appears in or vanishes from a namespace between two lines), and
+a Snap<em>!</em> script's variables change only where a block says so.
+The earlier mirror had to guess what "the same variable" meant for
+values that exist on one side only (a dictionary, an object) and lost
+updates when both sides wrote in one frame. Explicit inputs are also how
+Snap<em>!</em>'s own *JavaScript function* block meets another language.
+
+**Rejected.** Keeping the mirror for "simple" values only (two rules to
+learn, and the border runs through the middle of a list of lists).
+Handing every variable in scope to every block automatically at run time
+(the script would not say what crosses, and a block would cost a copy of
+every list in the project). Making the user write all pairs (the text
+view would read `python("…", total=total, names=names)` for what is one
+line of Python).
+
+**Known costs.**
+
+* When Snap<em>!</em> runs the blocks, code in a python block runs at
+  Python's top level: a name it assigns is a Python global, and two
+  scripts that use the same name at the same time can step on each
+  other. (When Python runs the text, locals are locals.)
+* A function or method that is kept as Python looks its free names up in
+  Python when it is called. If such a name is a variable that blocks
+  assign, Snap<em>!</em>'s run of the blocks ends with a `NameError` —
+  with a sentence that says Snap<em>!</em> has a variable of that name
+  and how to hand it over. Passing it as a parameter always works. (A
+  lambda or a nested function defined in a block that was handed the name
+  keeps the value it was handed.)
+* Text that reads as a number arrives as a number: a zip code typed as
+  `007` is `7` in the block's code. `python("…", code=str(x))` — or
+  quoting in the code — keeps a text.
+* Watchers of Snap<em>!</em> variables do not follow a Python run; the
+  slider of a Python watcher does not set the Python variable.
+* A list that is written back loses the identity of lists nested in it
+  (they are new lists with the right items).
+* `global x` inside a function *defined in a block that was handed
+  names* assigns in that block's own environment, not in the namespace
+  (CPython's `STORE_GLOBAL` writes past the lookup that the handed names
+  use). `nonlocal` cannot reach a script variable from a block.
+* A walrus assignment to a Snap<em>!</em> variable inside a kept
+  *expression* is not read back (only statements get read-backs).
+* Hand-made pairs that the parser would add anyway are not written, so
+  after an edit of the text the parser decides again which pairs there
+  are.
+
+**Projects of the first version.** Their python blocks had no inputs
+(`python %code`, calling `py_exec(code)`). When such a project is opened,
+the definitions are updated in place — every block in every script gets
+the empty `with` input and keeps its code — and the old primitive names
+keep working. The code of such a block no longer sees the script's
+variables; the pairs appear the next time that script's text is turned
+into blocks (any edit of it), and until then a missing name is reported
+with the hint above.

@@ -98,6 +98,12 @@ Assigning makes the variable, as in Python:
 Snap<em>!</em> names may contain anything; in Python *my score* is
 `my_score`.
 
+The text and the blocks are two ways of writing the same program, but
+each engine keeps the variables **for itself**: run by Python, `score` is
+a Python variable; run by Snap<em>!</em>, it is the Snap<em>!</em>
+variable *score*. Neither run changes the other's variables
+([](#two-sets-of-variables)).
+
 ## Python that has no blocks
 
 Classes, `import`, `try`, dictionaries, methods of Python objects, most of
@@ -107,8 +113,8 @@ word, in the blocks of the *Python* palette:
 
 | Block | Holds |
 | --- | --- |
-| *python ⟨code⟩* | statements: `import math`, a whole `class`, a `try` |
-| *python value ⟨code⟩* | an expression: `{"a": 1}`, `math.pi`, `sorted(names)` |
+| *python ⟨code⟩ with ⟨name⟩ = ⟨value⟩ …* | statements: `import math`, a whole `class`, a `try` |
+| *python value ⟨code⟩ with ⟨name⟩ = ⟨value⟩ …* | an expression: `{"a": 1}`, `math.pi`, `sorted(names)` |
 | *print ( )* | `print(…)` |
 | *input ( )* | `input(…)` |
 
@@ -121,9 +127,63 @@ What has a block is a block; the rest is Python inside a block.
 
 Code is kept in the largest piece that keeps its meaning: one expression
 if only that has no block, a whole loop if it contains `break`, a whole
-function if it uses `yield`. The blocks can be run by Snap<em>!</em> like
-any others: the code in them is handed to Python, and it sees the
-variables of the script it sits in.
+function if it uses `yield`.
+
+(what-a-python-block-is-handed)=
+### What a python block is handed
+
+The blocks can be run by Snap<em>!</em> like any others: the code in them
+is handed to Python. Python does not see the variables of the script —
+they are Snap<em>!</em>'s. What the code needs is **handed to it** by the
+block, name by name, and what it produces is **read back** by the next
+block:
+
+```python
+total = 0
+for word in words:
+    try:
+        total = total + int(word)
+    except ValueError:
+        print("not a number:", word)
+```
+
+The `try` has no block, so it is kept as Python. In blocks, the loop
+holds
+
+* *python ⟨try: …⟩ with ⟨total⟩ = (total) ⟨word⟩ = (word)* — the code
+  reads `total` and `word`, so the block hands both over — and
+* *set [total] to (python value ⟨total⟩)* — the code assigns `total`, so
+  the value is taken back into the Snap<em>!</em> variable.
+
+You do not write these pairs: the text is the six lines above. They are
+added when the text becomes blocks (Python itself is asked which names
+the code reads and which it assigns), and they are left out again when
+blocks become text. In the blocks, everything that crosses between
+Snap<em>!</em> and Python is there to see.
+
+The rules, for when you build such a block by hand:
+
+* A name the code only reads is the code's own for as long as it runs.
+* A name the code assigns is Python's variable of that name. Reading it
+  with *python value ⟨name⟩* afterwards gives what the code made of it.
+* `my.lives` as a name is the sprite's `my.lives` in Python.
+* A list is handed over as a copy. If the code changes it in place
+  (`names.sort()`), the Snap<em>!</em> list gets the new items when the
+  block is done.
+* A slot that says `3` hands over the number 3, not the text "3".
+* A custom block of the document can be handed over like a value (a ring
+  around it): `sorted(names, key=double)`.
+
+A pair that is not simply "this variable, under its own name" is written
+in the text as a call, with the code as a string:
+
+```python
+python("total += n", n=score * 2)
+say(python_value("n ** 0.5", n=x_position()))
+```
+
+`python(…)` and `python_value(…)` are functions of the `snap` module, so
+the same lines work when Python runs the text.
 
 ## The text stays yours
 

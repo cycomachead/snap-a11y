@@ -130,13 +130,16 @@ only the hard-won, non-obvious part.
   crashes the loader. `lambda: 5` becomes a command ring with `report 5`.
 * Inside a custom block's body the caller's variables are not in the
   variable frame chain; the caller's context is the variable
-  `Symbol.for('caller')` of the frame (used by `library.scopeFor`).
+  `Symbol.for('caller')` of the frame. (Nothing reads it any more: since
+  step 12 a python block is handed its values, see below.)
 * **Pyodide destroys a PyProxy that a JavaScript function returns to
   Python** ("This borrowed proxy was automatically destroyed"). Return
   `proxy.copy()` (`bridge.toPython` does).
 * `exec(code, globals)` accepts a *subclass* of dict and then honours its
   `__getitem__` / `__setitem__` for global names, also inside functions
-  defined by the code (`_snaprt._BlockGlobals`).
+  defined by the code (`_snaprt._BlockEnv`). The exception is
+  `STORE_GLOBAL` (an assignment under `global x` inside a function): it
+  writes into the dict's own storage, past `__setitem__`.
 * A decorated function's `lineno` is the line of `def`, not of the
   decorator; comments are not in the AST at all (tokenize), and a node's
   range does not include a trailing comment.
@@ -162,3 +165,46 @@ only the hard-won, non-obvious part.
 * Playwright: `page.waitForEvent('filechooser')` before clicking the menu
   item; `download.suggestedFilename()`; `window.prompt` via
   `page.once('dialog', ...)`.
+
+## Separate environments (step 12, D15)
+
+* Python's variables and Snap<em>!</em>'s are two sets. Do not add
+  anything that copies between them implicitly; the crossings are
+  `snap_variables[...]` (Python), the `with name = value` inputs of a
+  python block and `python value <name>` (blocks).
+* **A grouped variadic input (`%group%s%s`) evaluates to a list of
+  two-item lists**, although the block's slots are flat
+  (`library.flatPairs`).
+* **Python iterating a JavaScript array destroys the PyProxies in it**
+  ("This borrowed proxy was automatically destroyed at the end of a
+  generator"). Hand Python `.copy()`s and keep the originals
+  (`library.start`).
+* `PythonError.message` is empty in this setup. Python code that
+  JavaScript waits on writes its outcome into a JavaScript object
+  (`state.value`, `state.error`: `_snaprt.run_block`, `read_name`).
+* Python that runs outside a Python thread (a block's read-back, a ring
+  called by Snap<em>!</em>) has no receiver: bracket the call with
+  `scheduler.override.push(receiver)` / `pop()`.
+* What a block hands to Python goes through `bridge.toPython(value,
+  true)`: text that reads as a number becomes the number (slots hold
+  text). Values that come from Python code keep their type.
+* `_snapparse.crossing(code, mode)` is CPython's `symtable`: `reads`
+  (looked up when the piece runs: its own level, lambdas, comprehensions,
+  class bodies), `later` (only function bodies), `writes`. Comprehension
+  variables are `is_comp_iter()` and are skipped; 3.14 has `annotation`
+  child tables; a walrus in a top-level comprehension is found with
+  `ast`, not in the table.
+* The pairs and read-backs that the parser derives are *not written* in
+  the text (`library.isBare`, `Generator.prototype.statements`); a pair
+  that is anything else makes the block a call form `python("...", n=x)`.
+  Change both sides together and run the `RAW` table of
+  `tests/helpers/python-cases.js` (spec 95, round trip).
+* **`Scene.toXML` leaves `SpriteMorph.prototype.blocks` clobbered** unless
+  bracketed by `captureGlobalSettings()` / `applyGlobalSettings()`. In
+  tests get the project with `ide.getProjectXML()` (`src/api.js`), never
+  with `ide.serializer.serialize(new Project(...))` alone: the next
+  palette refresh on that page fails with "Cannot set properties of null
+  (setting 'isDraggable')".
+* Tests of a group share a page: do not assert the complete list of
+  global variables, compare with what was there before the run.
+

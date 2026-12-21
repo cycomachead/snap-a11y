@@ -44,6 +44,16 @@ changes to the Snap<em>!</em>Cloud server.
 | R16 | Plans per step, structured commits, documented decisions | all | this folder, `DECISIONS.md`, the commit history |
 | R17 | Test suite runnable in GitHub Actions incl. axe tests | 1 … | `.github/workflows/tests.yml` |
 
+From the review of the first round (steps 11–15, see section 8):
+
+| # | Direction | Step | Verified by |
+|---|---|---|---|
+| R18 | Everything is installed / compiled locally | 11 | `90-python-pane` (no request leaves the origin), `94-python-runtime` |
+| R19 | Snap<em>!</em> and Python have separate environments | 12 | `94-python-runtime`, `95-python-parse`, `96-python-console`, `99-python-project` |
+| R20 | *ask* is like `input`; interactive mode is told apart from a call of `input()` | 13 | `96-python-console`, `93-python-generate`, `95-python-parse` |
+| R21 | The chrome around the editor is rendered with Morphic | 14 | `90-python-pane`, `91-python-a11y` |
+| R22 | Examples of the URL block and of data-science projects | 15 | the new spec 87 (python examples), the manual |
+
 ## 3. Architecture at a glance
 
 ```
@@ -105,6 +115,11 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 8 | `08-files.md` | open / export `.py`, multi-file projects | done |
 | 9 | `09-project.md` | saving with the project (cloud-compatible), view modes incl. Python only, green flag / stop integration | done |
 | 10 | `10-docs.md` | manual pages (MyST) + generated screenshots, extension API reference, notes on further languages | done |
+| 11 | `11-local-install.md` | Pyodide, Monaco and the data packages installed into the site by one command; no CDN at run time | planned |
+| 12 | `12-environments.md` | Python's variables and Snap<em>!</em>'s are two sets; values cross only where the program says so | planned |
+| 13 | `13-ask-input.md` | the *ask* block is `input()`, asked on the stage; the console is interactive mode only | planned |
+| 14 | `14-morphic-chrome.md` | toolbar, tabs, handles, status and console frame as morphs; native text in Morphic holes | planned |
+| 15 | `15-examples.md` | example projects: the URL block, data with the standard library, pandas and Matplotlib on the stage | planned |
 
 Order rationale: steps 1–2 give an accessible, testable shell before any
 language work; step 3 is the cheapest visible half of the round trip and
@@ -137,7 +152,7 @@ module, which needs Pyodide.
 | Round-trip drift (blocks → text → blocks changes blocks) | automated round-trip test over every palette block and over the fixture projects |
 | Upstream merges touching wrapped functions | all wrapping is in one place per file and guarded; CI runs the whole existing suite |
 
-## 7. Where it stands
+## 7. Where it stood after the first round
 
 All ten steps are done; each plan file ends with its outcome, its checks
 and its known limits.
@@ -180,3 +195,31 @@ of the plans and in `manual/limits.md`; the ones that would change the
 design are types (D7: `+`, `len`, subscripts on values whose type is only
 known at run time) and sharing lists between Python and Snap<em>!</em>
 instead of copying them.
+
+## 8. Second round — the review of the prototype
+
+The prototype was reviewed on 2026-12-21. Five directions came back; each
+is a step with its own plan (11–15 in the table above), in this order:
+
+1. *"everything should be installed/compiled locally"* — step 11. First,
+   because every later test depends on where the runtime comes from.
+2. *"Snap! and Python should definitely have separate environments"* —
+   step 12. Read as: separate **variable** environments. Python's names
+   and Snap<em>!</em>'s variables are two sets, nothing is mirrored or
+   shared implicitly, and every crossing is written down in the program.
+3. *"ask should be like input, we should distinguish between interactive
+   mode like input and when the actual input function is called"* — step
+   13. Read as: the *ask* block and `input()` are one thing (in the text
+   and when running), and the console's `>>>` field is never reused for
+   a program's question.
+4. *"Render the 'chrome' around the Python editor w/ Morphic"* — step 14.
+   The largest step; after 12 and 13 because those remove parts of the
+   old pane (the question field) that would otherwise be ported first.
+5. *"show some examples of the URL block and data scienc-y projects"* —
+   step 15, last, on top of the new semantics and the new pane.
+
+Sections 3 and 5 above describe the first round: the "DOM dock" of the
+architecture sketch and the "production loads from a CDN" agreement are
+what steps 14 and 11 replace. The decisions these steps supersede (D2,
+D3 / D4 in part, D6, D9, D11 in part) are amended in `DECISIONS.md` as
+each step lands.

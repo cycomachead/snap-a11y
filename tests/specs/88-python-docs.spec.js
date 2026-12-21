@@ -77,12 +77,16 @@ test.describe('python docs: plans, decisions, the extension API', () => {
         const roadmap = read(path.join(DOCS, 'plans', '00-roadmap.md'));
         const rows = Array.from(roadmap.matchAll(
             /^\| (\d+) \| `(\d\d-[\w-]+\.md)` \| .* \| (\w+) \|$/gm));
-        expect(rows.length).toBe(10);
+        expect(rows.length).toBe(15);
         rows.forEach(([, step, file, status]) => {
             const plan = read(path.join(DOCS, 'plans', file));
-            expect(status, `step ${step}`).toBe('done');
-            expect(plan, file).toContain('*Status: done.*');
+            // a step is planned (its plan is committed first) or done
+            expect(['planned', 'done'], `step ${step}`).toContain(status);
+            expect(plan, file).toContain(`*Status: ${status}.*`);
             expect(plan, file).toMatch(/^## Outcome$/m);
+            if (status === 'done') {
+                expect(plan, file).not.toContain('(filled in when the step lands)');
+            }
         });
     });
 

@@ -7,10 +7,49 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.2',
+var snapVersion = '12.3.6-a11y.9',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
+
+        // Snap! + Python side by side (docs/python/). The editor component
+        // and the Python runtime themselves are installed next to the
+        // extension (libraries/python/vendor/, or wherever
+        // SnapPythonConfig points) and are cached by the browser, not here.
+        'python.html',
+        'libraries/python.xml',
+        'libraries/python/apply.js',
+        'libraries/python/blockmap.js',
+        'libraries/python/examples.js',
+        'libraries/python/examples/index.json',
+        'libraries/python/examples/weather.xml',
+        'libraries/python/examples/penguins.xml',
+        'libraries/python/examples/planets.xml',
+        'libraries/python/bridge.js',
+        'libraries/python/generate.js',
+        'libraries/python/highlight.js',
+        'libraries/python/init.js',
+        'libraries/python/library.js',
+        'libraries/python/parse.js',
+        'libraries/python/python.js',
+        'libraries/python/runtime.js',
+        'libraries/python/scheduler.js',
+        'libraries/python/trust.js',
+        'libraries/python/turtle.js',
+        'libraries/python/py/_snaprt.py',
+        'libraries/python/py/_snapparse.py',
+        'libraries/python/py/snap.py',
+        'libraries/python/py/snap_backend.py',
+        'libraries/python/py/turtle.py',
+        'libraries/codepane/dock.js',
+        'libraries/codepane/editor.js',
+        'libraries/codepane/languages.js',
+        'libraries/codepane/lisp.js',
+        'libraries/codepane/monaco.js',
+        'libraries/codepane/morphs.js',
+        'libraries/codepane/pane.css',
+        'libraries/codepane/pane.js',
+        'libraries/codepane/project.js',
 
         // program
         'src/morphic.js',
@@ -897,8 +936,22 @@ self.addEventListener('activate', (evt) => {
 
 /* Serve cached content when offline */
 self.addEventListener('fetch', function(event) {
+    // The Python pane's runtime (libraries/python/vendor: Pyodide, Monaco,
+    // Python packages - installed on the server, see libraries/python/
+    // package.json) is too large to precache. What a page actually
+    // fetched of it is kept, so Python works offline afterwards.
+    var keep = event.request.method === 'GET' &&
+            event.request.url.indexOf('/libraries/python/vendor/') > -1;
     event.respondWith(
-      fetch(event.request).catch(function(e) {
+      fetch(event.request).then(function(response) {
+        if (keep && response.ok && !cacheBuster) {
+          var copy = response.clone();
+          caches.open(cacheName).then(function(cache) {
+            cache.put(event.request, copy);
+          });
+        }
+        return response;
+      }).catch(function(e) {
         return caches.open(cacheName).then(function(cache) {
           return cache.match(event.request,
                              {'ignoreSearch': true}).then(response => response);

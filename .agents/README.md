@@ -11,6 +11,8 @@ session or a wrong assumption.
   editing anything in `src/`.**
 - [`testing.md`](testing.md) — the Playwright harness, its quirks, the
   executable-spec pattern, and the project fixtures.
+- [`python.md`](python.md) — the Python code pane: how it loads, how it
+  coexists with Morphic and the a11y layer, test helpers.
 
 The accessibility roadmap and the parallel DOM contract live in
 [`../docs/ACCESSIBILITY.md`](../docs/ACCESSIBILITY.md). Rule for changing

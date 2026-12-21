@@ -521,3 +521,23 @@
   by tests/specs/05-fixtures.spec.js
 * added .agents/ notes (architecture, caching, testing) for future
   contributors and coding agents
+
+### 2026-12-21 — Snap! + Python: Python blocks get their share of the frame
+* found while trying the examples of step 15 (plt.show() in a block took
+  15 s), older than this round: Python in a block ran about 25 times
+  slower than the same Python in a program. (1) Snap!'s "quicksteps"
+  (10.4) step a script that does not animate again and again until the
+  frame is used up; the script that waits for a Python block polled -
+  4 600 steps a frame, all of its 17 ms. library.wait(): such a script
+  counts as animated, one step per frame. (2) the browser continues a
+  suspended Python stack in a task of its own, after the callbacks of
+  the frame; the time slice was counted from the pump and was over
+  before the thread ran. scheduler.running(): Python says when a thread
+  really runs, the slice starts there
+* measured: 300 000 additions in a block 0.81 s -> 0.03 s; plt.show()
+  15 s -> 0.4 s; with a script of Snap!'s computing at the same time
+  0.06 - 0.1 s
+* the status line no longer stays at "Loading numpy, …" when a block
+  needed a package (runtime.ensurePackages puts back what it said)
+* D5 amended; tests in 94 (a slice starts when the thread runs) and 95
+  (a waiting script is stepped once a frame) - each fails without its fix

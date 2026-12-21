@@ -785,10 +785,23 @@ localize, detect*/
                 }
                 return kind === 'eval' ? bridge.toSnap(state.value) : null;
             }
-            proc.pushContext('doYield');
-            proc.pushContext();
+            library.wait(proc);
         };
     }
+
+    library.wait = function (proc) {
+        // Wait for something that is not Snap!'s to compute: look again
+        // in the next frame. Snap! fills what is left of a frame with
+        // more steps of the scripts that do not animate anything
+        // ("quicksteps") - a script that polls would be stepped
+        // thousands of times, for all of the frame's 17 ms, and those
+        // are the very milliseconds Python needs to get the work done
+        // that the script is waiting for. A script that waits like this
+        // counts as animated: one step per frame.
+        proc.isAnimated = true;
+        proc.pushContext('doYield');
+        proc.pushContext();
+    };
 
     SnapExtensions.primitives.set('py_exec(code, with)', primitive('exec'));
     SnapExtensions.primitives.set('py_eval(code, with)', primitive('eval'));
@@ -830,8 +843,7 @@ localize, detect*/
             proc.prompter = null;
             return null;
         }
-        proc.pushContext('doYield');
-        proc.pushContext();
+        library.wait(proc);
         return undefined;
     };
 

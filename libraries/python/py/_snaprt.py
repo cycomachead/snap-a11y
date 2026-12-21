@@ -115,6 +115,7 @@ def run_thread(thread_id, function, *args):
     thread = _Thread(thread_id)
     _threads[thread_id] = thread
     _current = thread
+    host.running(thread_id)       # my time slice starts now
     try:
         return _run_user(function, args)
     except StopScript:
@@ -185,6 +186,9 @@ def suspend(kind, argument=None):
             raise SnapError(_message_of(error)) from None
         finally:
             _current = thread
+            # back - a while after the scheduler asked for it: the time
+            # slice starts now (scheduler.running)
+            host.running(thread.id)
     finally:
         thread.busy -= 1
     if thread.epoch != _epoch:

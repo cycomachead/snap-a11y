@@ -1161,6 +1161,42 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
             String(ide.currentSprite.talkBubble().contents))).toBe('Slow');
     });
 
+    test('a script that waits for a Python block is stepped once a frame: the rest of the frame is Python\'s', async ({ page }) => {
+        // Snap! fills what is left of a frame with more steps of the
+        // scripts that do not animate anything ("quicksteps"). A script
+        // that polls for what Python answers would be stepped thousands
+        // of times - for all of the frame's 17 ms, which are the very
+        // milliseconds Python needs to come up with the answer.
+        await loadRuntime(page);
+        expect(await applyPython(page, [
+            '@when_flag_clicked',
+            'def go():',
+            '    total = sum(number % 7 for number in range(300000))',
+            '    say(total)',
+            ''
+        ].join('\n'))).toEqual({ ok: true, errors: [] });
+        await page.evaluate(() => {
+            const runStep = Process.prototype.runStep,
+                step = StageMorph.prototype.step;
+            window.pyTestSteps = { scripts: 0, frames: 0 };
+            Process.prototype.runStep = function () {
+                window.pyTestSteps.scripts += 1;
+                return runStep.apply(this, arguments);
+            };
+            StageMorph.prototype.step = function () {
+                window.pyTestSteps.frames += 1;
+                return step.apply(this, arguments);
+            };
+        });
+        await greenFlag(page);
+        expect(await ideEval(page, ide =>
+            String(ide.currentSprite.talkBubble().contents))).toBe('899997');
+        const steps = await page.evaluate(() => window.pyTestSteps);
+        expect(steps.frames).toBeGreaterThan(0);
+        // (a few steps to get there and to say it, one per frame to wait)
+        expect(steps.scripts).toBeLessThan(steps.frames + 20);
+    });
+
     test('an error in Python code is shown by the block, in Python\'s words', async ({ page }) => {
         // (Snap! shows errors in a bubble at the block, as a picture:
         // listen in on what it is about to show)

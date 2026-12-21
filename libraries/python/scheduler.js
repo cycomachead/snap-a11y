@@ -86,6 +86,7 @@
         deadline: Infinity, // when the running thread's slice is over
         pending: false,     // a stop is to be delivered to Python
         frameEnd: 0,
+        frameBegun: false,  // has a thread really run since the last pump?
         ranThisFrame: 0,
         frames: 0,          // number of pumps so far (for tests)
         // can Python be suspended (WebAssembly stack switching, JSPI)?
@@ -134,6 +135,24 @@
                 Math.min(this.slice, this.frameEnd - now)
             );
         }
+    };
+
+    scheduler.running = function (id) {
+        // Python says so when a thread really runs: at its start, and
+        // when it is back from a wait. That is later than start() and
+        // resume(), which only ask for it: the browser continues a
+        // suspended stack in a task of its own, and Snap!'s frame may
+        // well come first - and take all of its 17 ms when scripts of
+        // Snap!'s are busy. A slice that was counted from the pump would
+        // be over before it began. So the time Python has in a frame is
+        // counted from the moment the first thread runs in it.
+        var thread = this.threads.get(id);
+        if (!thread || this.current !== thread) {return; }
+        if (!this.frameBegun) {
+            this.frameBegun = true;
+            this.frameEnd = performance.now() + this.frameBudget;
+        }
+        this.arm(thread);
     };
 
     // events of the scheduler itself /////////////////////////////////////
@@ -398,6 +417,7 @@
         this.isPumping = false;
         this.frames += 1;
         this.frameEnd = now + this.frameBudget;
+        this.frameBegun = false; // see running()
         this.ranThisFrame = 0;
         // whose wait is over?
         this.threads.forEach(thread => {

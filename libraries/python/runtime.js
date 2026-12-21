@@ -231,6 +231,9 @@
         // answer a promise that settles when the packages the code imports
         // are loaded - from the folder Pyodide itself came from
         var found = this.packagesFor(sources),
+            pane = CodePane.pane,
+            before,
+            loading,
             names;
         if (found.missing.length) {
             names = found.missing.map(name => '"' + name + '"').join(', ');
@@ -246,12 +249,20 @@
         if (!found.wanted.length) {
             return Promise.resolve([]);
         }
-        this.status(tr('Loading') + ' ' + found.wanted.join(', ') + '…',
-            'busy');
+        loading = tr('Loading') + ' ' + found.wanted.join(', ') + '…';
+        before = [pane.statusText, pane.statusKind];
+        this.status(loading, 'busy');
         return this.pyodide.loadPackage(found.wanted, {
             messageCallback: () => null,
             errorCallback: text => window.console.error('SnapPython', text)
-        }).then(() => found.wanted);
+        }).then(() => {
+            // (a program that Python runs says "Running…" next; blocks
+            // that Snap! runs say nothing - the line is as it was)
+            if (pane.statusText === loading) {
+                this.status(before[0] || '', before[1]);
+            }
+            return found.wanted;
+        });
     };
 
     runtime.sources = function (docs) {

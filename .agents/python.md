@@ -300,6 +300,28 @@ the world right after the IDE. Only the texts are DOM, on
   project's modules (`runtime.moduleSources()`) belong to every list of
   sources, for a block, a document and the prompt alike.
 
+## Sharing the frame with Snap! (D5 as amended)
+
+* **Snap! 10.4+ "quicksteps"**: `StageMorph.scheduleFrame` keeps stepping
+  every process that is not animated until the frame's 16.7 ms are used
+  up. A primitive that waits by polling (`pushContext('doYield')`) is
+  stepped thousands of times a frame - unless it sets
+  `proc.isAnimated = true` in that step. Use `library.wait(proc)` for
+  every wait of ours; Snap!'s own *wait*, *ask* and *url* blocks do spin.
+* **A resumed green thread does not run at once.** `wait.resolve()` in
+  the pump, then the browser continues the suspended stack in a task of
+  its own: after the remaining callbacks of the frame, and when frames
+  are back to back, after those of the next one too. Never count time
+  for Python from the pump: `scheduler.running(id)` is called by Python
+  at the start of a thread and after every `run_sync`, and arms the
+  slice there.
+* How it was found, and how to look again: `plt.show()` in a block took
+  15 s. Wrap `WorldMorph.prototype.doOneCycle`, `ThreadManager.step` and
+  `scheduler.suspend` with timers; a healthy frame has a world cycle
+  well under a millisecond while only Python is busy, and slices of
+  about 12 ms. A loop of 300 000 additions takes about 30 ms in a block
+  and in a program alike.
+
 ## Separate environments (step 12, D15)
 
 * Python's variables and Snap<em>!</em>'s are two sets. Do not add

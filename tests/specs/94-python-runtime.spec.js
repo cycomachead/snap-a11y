@@ -481,6 +481,38 @@ test.describe('python runtime: scheduling', () => {
         expect(await frames(page) - before).toBeLessThan(40);
     });
 
+    test('a time slice starts when the thread really runs, however long the frame before it took', async () => {
+        const { page } = shared;
+        // The browser continues a suspended Python stack in a task of its
+        // own, after the callbacks of the frame - and those take the whole
+        // frame while Snap! is busy with scripts of its own (here: a
+        // callback that takes 25 ms). A slice counted from the moment the
+        // scheduler asks for the thread would be over before it began,
+        // and Python would crawl.
+        await page.evaluate(() => {
+            const busy = () => {
+                const end = performance.now() + 25;
+                while (performance.now() < end) { /* a busy frame */ }
+                window.pyTestBusy = window.requestAnimationFrame(busy);
+            };
+            window.pyTestBusy = window.requestAnimationFrame(busy);
+        });
+        try {
+            const result = await runPython(page, `
+import js
+left = []
+for _ in range(6):
+    wait(0.03)
+    left.append(js.SnapPython.scheduler.deadline - js.performance.now())
+print([5 < each <= 12.5 for each in left])
+`);
+            expect(result.out).toBe('[True, True, True, True, True, True]\n');
+        } finally {
+            await page.evaluate(() =>
+                window.cancelAnimationFrame(window.pyTestBusy));
+        }
+    });
+
     test('warp() switches the frame sync off', async () => {
         const { page } = shared;
         const before = await frames(page);

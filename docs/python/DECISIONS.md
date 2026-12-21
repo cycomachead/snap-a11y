@@ -178,6 +178,34 @@ those seconds at the cost of a good deal of machinery in the scheduler;
 and importing packages ahead in a thread of the runtime's own, which may
 be worth doing later.
 
+**Amended on 2026-12-21: Python shares the frame with Snap<em>!</em>'s
+"quicksteps".** A plain loop inside a Python block ran about 25 times
+slower when Snap<em>!</em> ran the blocks than when Python ran the text
+(300 000 additions: 0.81 s against 0.03 s), and `plt.show()` took 15
+seconds. Two things came together, both measured:
+
+* Since version 10.4 Snap<em>!</em> fills what is left of a frame with
+  more steps of every script that does not animate anything
+  (`StageMorph.scheduleFrame`). The script that waits for a Python block
+  polls — so it was stepped some 4 600 times a frame, and Snap<em>!</em>
+  used all of the frame's 17 ms.
+* The browser does not continue a suspended Python stack at once when
+  the scheduler asks for it: it does so in a task of its own, after the
+  frame's callbacks — after Snap<em>!</em>'s 17 ms. The time slice was
+  counted from the moment the scheduler asked, so it was over before the
+  thread ran: Python got about 0.1 ms in every second frame.
+
+So (1) a script that waits for Python counts as animated — one step per
+frame (`library.wait`: `proc.isAnimated`), which is all a poll needs —
+and (2) Python reports when a thread really runs
+(`scheduler.running`, called at the start of a thread and after every
+wait), and the slice, and the frame's budget of Python time, are counted
+from there. The second matters when scripts of Snap<em>!</em>'s own are
+busy at the same time: Python then gets its 12 ms after Snap<em>!</em>'s
+17, where it used to get next to nothing. Rejected: switching
+Snap<em>!</em>'s quicksteps off while Python runs — the setting is the
+user's.
+
 ## D6 — One Python program per project; sprite tabs share a namespace
 
 **Context.** Snap<em>!</em> has global and sprite-local variables and

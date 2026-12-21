@@ -78,10 +78,33 @@ def _run_user(function, args):
 _SENTINEL = _run_user.__code__
 
 
-def _in_user_code(frame):
+def _is_user_file(filename):
+    # a document, the code of a block, what was entered at the prompt, or
+    # one of the project's own files
+    return filename in _documents or filename.startswith(PROJECT_DIR + "/")
+
+
+def _interruptible(frame):
+    """May the thread whose innermost frame this is be suspended or stopped
+    right here? Only in the user's code (what _run_user called) - and not
+    while that code imports a library. A thread that is suspended in the
+    middle of an import leaves modules that are half there: for the other
+    threads (to Python's import lock they are all one thread), and for
+    good if it is stopped there - a package with compiled parts (pandas)
+    cannot be imported a second time. So an import runs in one go, and a
+    stop waits for it. The project's own files are the user's code like
+    any other: a loop at the top of one can be stopped."""
+    decided = importing = False
     while frame is not None:
-        if frame.f_code is _SENTINEL:
-            return True
+        code = frame.f_code
+        if code is _SENTINEL:
+            return not importing
+        if not decided:
+            name = code.co_filename
+            if name.startswith("<frozen importlib"):
+                decided = importing = True
+            elif _is_user_file(name):
+                decided = True
         frame = frame.f_back
     return False
 
@@ -229,6 +252,12 @@ def _on_jump(code, source, destination):
     thread = _current
     if thread is None or not thread.dirty or thread.busy:
         return
+    if (not _is_user_file(code.co_filename)
+            and not _interruptible(sys._getframe(1))):
+        # in a library that is being imported: no pause in the middle of
+        # that (see _interruptible) - the loop it is in does without one
+        _clear_dirty(thread)
+        return
     suspend("frame")
 
 
@@ -236,7 +265,7 @@ def _on_signal(signum, frame):
     # scheduler.js reports SIGINT through Pyodide's interrupt buffer when
     # the running thread's time slice is over, and when a stop is wanted
     thread = _current
-    if thread is None or thread.busy or not _in_user_code(frame):
+    if thread is None or thread.busy or not _interruptible(frame):
         host.rearm()              # not in the user's code: look again soon
         return
     if thread.epoch != _epoch:
@@ -436,9 +465,11 @@ def on_new_run(hook):
 
 def new_namespace():
     """A fresh global namespace for a run, with the Snap! API in it."""
-    global namespace, _prelude
+    global namespace, _prelude, _early, _preparing
     import snap
     _prelude = None
+    _early = None
+    _preparing = None
     _handlers.clear()
     _stores.clear()
     _watched.clear()
@@ -648,23 +679,81 @@ def run_code(kind, code, inputs, filename="<python>"):
 
 
 _prelude = None    # the Python of the Global document that the namespace has
+_early = None      # the imports of the other documents that it has (JSON)
+_preparing = None  # the thread that is at work on one of the two
 
 
-def ensure_namespace(prelude=None):
+def _being_prepared():
+    # by a thread other than this one, that will get on with it: one that
+    # was stopped, or dropped by the scheduler, is not waited for
+    thread = _preparing
+    return (thread is not None and thread is not _current
+            and thread.epoch == _epoch and bool(host.isAlive(thread.id)))
+
+
+def ensure_namespace(prelude=None, early=None):
     """Code may be run from a block before any program was run: then the
     namespace is made here. `prelude` is the Python code of the Global
     document that has no blocks (import, class ...): the namespace that
     blocks run their code in has run it - once, and again when it
-    changes."""
-    global _prelude
+    changes. `early` is the code of the "python" blocks that green flag
+    scripts begin with, as a JSON list (see _import_early).
+
+    One thread at a time: the blocks of several scripts get here in the
+    same frame, and the thread that runs the Global document can be
+    suspended in the middle of it. The others wait for it, rather than
+    run the document a second time."""
+    global _prelude, _early, _preparing
     if namespace is None:
         new_namespace()
-    if prelude is not None and prelude != _prelude:
-        if prelude.strip():
-            register_source("Global", prelude)
-            exec(compile(prelude, "Global", "exec"), namespace)
-        _prelude = prelude
+    thread = _current
+    while thread is not None and can_run_sync() and _being_prepared():
+        suspend("frame")
+    if ((prelude is not None and prelude != _prelude) or
+            (early is not None and early != _early)):
+        _preparing = thread
+        try:
+            if prelude is not None and prelude != _prelude:
+                if prelude.strip():
+                    register_source("Global", prelude)
+                    exec(compile(prelude, "Global", "exec"), namespace)
+                _prelude = prelude
+            if early is not None and early != _early:
+                _import_early(early)
+                _early = early
+        finally:
+            if _preparing is thread:
+                _preparing = None
     return namespace
+
+
+def _import_early(early):
+    """In Python the imports at the top of a document have happened when
+    one of its functions runs. The blocks they became are run when their
+    script gets to them - and the scripts of a green flag start together,
+    so the script that needs a module may be first. Of the pieces of code
+    that green flag scripts begin with, the ones that only import are
+    therefore run before any block's code. (An import that fails here is
+    left to its block: it runs again in its place, and says so there.)"""
+    import ast
+    import json
+    try:
+        pieces = json.loads(early)
+    except ValueError:
+        return
+    for code in pieces:
+        try:
+            tree = ast.parse(code)
+        except SyntaxError:
+            continue
+        if not tree.body or not all(
+                isinstance(node, (ast.Import, ast.ImportFrom))
+                for node in tree.body):
+            continue
+        try:
+            exec(compile(tree, "<block>", "exec"), namespace)
+        except Exception:
+            pass
 
 
 def has_run(prelude):
@@ -722,7 +811,7 @@ def _summary(error, code, filename):
     return summary
 
 
-def run_block(kind, code, pairs, state, prelude=None):
+def run_block(kind, code, pairs, state, prelude=None, early=None):
     """Run the code of a "python" block for Snap!'s evaluator. `pairs` is
     what the block was handed: a JavaScript array name, value, name, value
     ... (values already converted). The outcome goes into the JavaScript
@@ -731,7 +820,7 @@ def run_block(kind, code, pairs, state, prelude=None):
     Snap! to change its own."""
     filename = "<block>"
     try:
-        ensure_namespace(prelude)
+        ensure_namespace(prelude, early)
         items = list(pairs)
         names, values = items[0::2], items[1::2]
         before = [_snapshot(value) if isinstance(value, list) else None

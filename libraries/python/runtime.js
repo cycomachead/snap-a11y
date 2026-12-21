@@ -193,16 +193,38 @@
                     byImport.set(module, name)));
         }
         sources.forEach(source => {
-            var names = this.python.imports_of(String(source || '')),
-                list = names.toJs();
-            names.destroy();
-            list.forEach(module => {
+            this.importsOf(String(source || '')).forEach(module => {
                 if (byImport.has(module)) {
                     visit(byImport.get(module));
                 }
             });
         });
         return {wanted: Array.from(wanted), missing: Array.from(missing)};
+    };
+
+    runtime.importsOf = function (source) {
+        // the modules a piece of code imports. Python reads the code to
+        // tell; the answer is kept, for this is asked about the same
+        // texts again and again - every block that runs Python asks
+        // about its own code, the Global document and the project's
+        // modules.
+        var cache = this.importCache || (this.importCache = new Map()),
+            names,
+            list;
+        if (cache.has(source)) {return cache.get(source); }
+        names = this.python.imports_of(source);
+        list = names.toJs();
+        names.destroy();
+        if (cache.size > 500) {cache.clear(); }
+        cache.set(source, list);
+        return list;
+    };
+
+    runtime.moduleSources = function () {
+        // the Python among the project's files
+        return (CodePane.project.files || [])
+            .filter(file => /\.py$/.test(file.name))
+            .map(file => file.text);
     };
 
     runtime.ensurePackages = function (sources) {
@@ -235,11 +257,7 @@
     runtime.sources = function (docs) {
         // all the Python there is to run: the documents and the modules
         // among the project's files
-        return docs.map(doc => doc.source).concat(
-            (CodePane.project.files || [])
-                .filter(file => /\.py$/.test(file.name))
-                .map(file => file.text)
-        );
+        return docs.map(doc => doc.source).concat(this.moduleSources());
     };
 
     runtime.install = function (files) {
@@ -728,7 +746,7 @@
             return this.ensurePackages([
                 source,
                 SnapPython.library.prelude()
-            ]).then(() => {
+            ].concat(this.moduleSources())).then(() => {
                 if (!this.isActive()) {
                     // not part of a running program: a little run of its
                     // own

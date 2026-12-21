@@ -1080,6 +1080,87 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
             String(ide.currentSprite.talkBubble().contents))).toBe('314');
     });
 
+    test('the imports at the top of a sprite\'s document have happened when its scripts run', async ({ page }) => {
+        // In Python the top of a file has run before any function is
+        // called. As blocks it is a green flag script like the others,
+        // and they all start together: the script that needs a module may
+        // be running before the one that imports it. (statistics takes a
+        // moment to import: the first run is the one that used to fail.)
+        await page.evaluate(() => {
+            const handle = Process.prototype.handleError;
+            window.pyTestErrors = [];
+            Process.prototype.handleError = function (error, element) {
+                window.pyTestErrors.push(error.message);
+                return handle.call(this, error, element);
+            };
+        });
+        expect(await applyPython(page, [
+            'import json',
+            'import statistics',
+            '',
+            '',
+            '@when_flag_clicked',
+            'def go():',
+            '    numbers = json.loads("[1, 2, 3, 4]")',
+            '    say(statistics.mean(numbers))',
+            ''
+        ].join('\n'))).toEqual({ ok: true, errors: [] });
+        // two scripts for the one flag: the imports, and the function
+        expect((await scriptsXML(page)).filter(xml =>
+            xml.includes('receiveGo')).length).toBe(2);
+        expect(await page.evaluate(() => window.SnapPython.library.early()))
+            .toBe('["import json","import statistics"]');
+        const wait = () => page.waitForFunction(() => {
+            const ide = world.children.find(m => m instanceof IDE_Morph);
+            return !ide.stage.threads.processes.some(p => p.isRunning()) &&
+                !window.SnapPython.scheduler.threads.size;
+        }, null, { timeout: 30000 });
+        for (let run = 0; run < 2; run += 1) {
+            await ideEval(page, ide => ide.runScripts());
+            await wait();
+            expect(await page.evaluate(() => window.pyTestErrors)).toEqual([]);
+            expect(await ideEval(page, ide =>
+                String(ide.currentSprite.talkBubble().contents))).toBe('2.5');
+        }
+    });
+
+    test('the Python of the Global document runs once, however many scripts start together', async ({ page }) => {
+        // (the class takes its time - the script that runs the document is
+        // suspended in the middle of it, and the next one is about to
+        // start: it waits)
+        expect(await applyPython(page, [
+            'import time',
+            '',
+            '',
+            'class Slow:',
+            '    time.sleep(0.1)',
+            '    print("defined")',
+            ''
+        ].join('\n'), 'global')).toEqual({ ok: true, errors: [] });
+        expect(await applyPython(page, [
+            '@when_flag_clicked',
+            'def one():',
+            '    say(Slow.__name__)',
+            '',
+            '',
+            '@when_flag_clicked',
+            'def two():',
+            '    print(Slow.__name__)',
+            '',
+            '',
+            '@when_flag_clicked',
+            'def three():',
+            '    print(Slow.__name__)',
+            ''
+        ].join('\n'))).toEqual({ ok: true, errors: [] });
+        await greenFlag(page);
+        await greenFlag(page);
+        expect(await consoleText(page)).toBe(
+            'defined\nSlow\nSlow\nSlow\nSlow\n');
+        expect(await ideEval(page, ide =>
+            String(ide.currentSprite.talkBubble().contents))).toBe('Slow');
+    });
+
     test('an error in Python code is shown by the block, in Python\'s words', async ({ page }) => {
         // (Snap! shows errors in a bubble at the block, as a picture:
         // listen in on what it is about to show)

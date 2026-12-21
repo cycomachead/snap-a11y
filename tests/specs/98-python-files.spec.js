@@ -373,4 +373,37 @@ test.describe('python files: a project of several', () => {
         expect(await run(page)).toBe('42 [\'one\', \'two\']\n');
         expect(await runState(page)).toBe('idle');
     });
+
+    test('a block that calls one of the project\'s modules gets the packages the module imports', async ({ page }) => {
+        // (the code of the blocks names no package: what has to be loaded
+        // is named in the file)
+        await ideEval(page, () => window.CodePane.project.addFile(
+            'mystats.py',
+            'import numpy as np\n\n\ndef mean(values):\n    return float(np.mean(values))\n',
+            { activate: false }
+        ));
+        await editor(page).fill('import mystats\nsay(mystats.mean([1, 2, 6]))\n');
+        await settled(page);
+        const loaded = () => page.evaluate(() =>
+            Object.keys(window.SnapPython.runtime.pyodide.loadedPackages));
+        expect(await loaded()).not.toContain('numpy');
+        // the green flag of Snap!: the blocks run, not the text
+        await ideEval(page, ide => ide.runScripts());
+        await expect.poll(() => ideEval(page, ide => {
+            const bubble = ide.currentSprite.talkBubble();
+            return bubble ? String(bubble.contents) : null;
+        }), { timeout: 60000 }).toBe('3');
+        expect(await loaded()).toContain('numpy');
+    });
+
+    test('the prompt gets the packages of the project\'s modules too', async ({ page }) => {
+        await ideEval(page, () => window.CodePane.project.addFile(
+            'mystats.py',
+            'import numpy as np\n\n\ndef mean(values):\n    return float(np.mean(values))\n',
+            { activate: false }
+        ));
+        await page.evaluate(() => window.SnapPython.runtime.evaluate(
+            'import mystats; print(mystats.mean([2, 4]))').then(() => true));
+        expect(await consoleText(page)).toBe('3.0\n');
+    });
 });

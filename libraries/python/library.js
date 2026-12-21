@@ -584,6 +584,50 @@ localize, detect*/
         return this.preludeCache.text;
     };
 
+    library.early = function (ide) {
+        // The "python" blocks that green flag scripts begin with: in the
+        // text they are what a document begins with - its imports. Python
+        // has run those when a function of the document is called. Blocks
+        // run when their script gets to them, and the scripts of a green
+        // flag all start together: a script that uses a module may get
+        // there before the script that imports it. So Python is handed
+        // these pieces with every block it runs, and runs the ones that
+        // do nothing but import before the block's own code (_snaprt.py:
+        // ensure_namespace). Answers them as one text, cheap to compare.
+        var pieces = [];
+        ide = ide || SnapPython.ide;
+        if (!ide || !ide.stage || !ide.sprites) {return '[]'; }
+        [ide.stage].concat(ide.sprites.asArray()).forEach(target => {
+            if (!target.scripts) {return; }
+            target.scripts.children.forEach(top => {
+                var block, code;
+                if (!(top instanceof HatBlockMorph) ||
+                        top.selector !== 'receiveGo') {
+                    return;
+                }
+                block = top.nextBlock();
+                while (block && block.isCustomBlock &&
+                        this.roleOf(block.definition) === 'exec') {
+                    code = this.codeOf(block);
+                    if (code !== null && /\bimport\b/.test(code)) {
+                        pieces.push(code);
+                    }
+                    block = block.nextBlock();
+                }
+            });
+        });
+        return JSON.stringify(pieces);
+    };
+
+    library.earlyCode = function (early) {
+        // the same as text, for looking up the packages it needs
+        try {
+            return JSON.parse(early || '[]').join('\n');
+        } catch (err) {
+            return '';
+        }
+    };
+
     library.flatPairs = function (pairs) {
         // what the "with" inputs evaluate to, as name, value, name, value
         // ... Snap! hands a grouped variadic input over as a list of
@@ -622,6 +666,7 @@ localize, detect*/
                 });
                 state.changed = null;
             },
+            early = this.early(),
             begin = () => {
                 var python = scheduler.python,
                     made = [],
@@ -644,7 +689,8 @@ localize, detect*/
                         handed.map(each => (bridge.isPyProxy(each) ?
                             each.copy() : each)),
                         state,
-                        library.prelude()
+                        library.prelude(),
+                        early
                     ],
                     receiver,
                     {onEnd: () => {
@@ -660,8 +706,11 @@ localize, detect*/
         SnapPython.runtime.load().then(() =>
             SnapPython.runtime.ensurePackages([
                 String(code),
-                library.prelude()
-            ])
+                library.prelude(),
+                library.earlyCode(early)
+                // (and what the project's own modules import: the code
+                // may well be a call of one of their functions)
+            ].concat(SnapPython.runtime.moduleSources()))
         ).then(begin, err => {
             state.error = String(err && err.message || err);
             state.done = true;
@@ -812,7 +861,7 @@ localize, detect*/
     SnapExtensions.primitives.set('py_print(values)', function (values, proc) {
         var parts = values instanceof List ? values.itemsArray() : [values],
             text = parts.map(each => library.printable(each)).join(' ');
-        if (CodePane.pane.element) {
+        if (CodePane.pane.built) {
             SnapPython.runtime.flush();
             CodePane.pane.print(text + '\n', 'out');
         }

@@ -262,6 +262,31 @@
 * tests: 96 (rewritten input group), 93 / 95 (the mapping), 97 (turtle's
   textinput / numinput)
 
+### 2026-12-21 — Snap! + Python: imports are not interrupted, and come first
+* found while trying the examples of step 15, older than this round:
+  (1) a green thread could be suspended, or stopped, in the middle of an
+  import. Two scripts that imported the same module at the same time
+  failed with "partially initialized module" every other run; Stop or a
+  second Run during "import pandas" broke pandas until the page was
+  reloaded. py/_snaprt.py: no time slice, frame sync or stop while a
+  library is imported (_interruptible) - the project's own files stay
+  interruptible. (2) under Snap!'s engine the imports at the top of a
+  sprite's document raced with the scripts that use them (NameError):
+  library.js collects the Python blocks that green flag scripts begin
+  with, and the ones that only import run before any block's code.
+  (3) the Global document's Python ran once per script that started in
+  the same frame; one thread prepares the namespace now. (4) a Python
+  block, and the prompt, only loaded the packages their own code named:
+  one that called a module of the project which imports numpy failed
+  with ModuleNotFoundError. runtime.moduleSources(): the project's .py
+  files are read for imports wherever code is about to run (and what
+  Python says about a text is kept: runtime.importsOf)
+* D5 and D9 amended; manual: limits; tests in 94 (a stop waits for an
+  import; a loop at the top of a project file can be stopped), 95
+  (imports first; the Global document runs once) and 98 (a block, and
+  the prompt, get the packages of the project's modules) - each fails
+  without its fix
+
 ### 2026-12-21 — Snap! + Python, step 14: the pane is drawn by Morphic
 * the code pane is a morph in Snap!'s world, docked beside (or below) the
   IDE (D17, supersedes D2): new libraries/codepane/morphs.js -

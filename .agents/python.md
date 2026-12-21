@@ -268,6 +268,38 @@ the world right after the IDE. Only the texts are DOM, on
   (`--repeat-each=25`) before calling it a flake, and trace `focusin`
   with a stack — that is how the line above was found.
 
+## Green threads and `import` (D5 and D9 as amended)
+
+* **To Python all green threads are one thread**: its import lock does
+  not keep a second script out of a module that the first is half way
+  through importing. `_snaprt._interruptible(frame)` therefore answers
+  false while a library is being imported (an `importlib` frame is nearer
+  to the running frame than any of the user's): no time slice, no frame
+  sync, no stop. Do not add another way to suspend a thread that skips
+  this check.
+* **A thread the scheduler drops (`kill`, `reset`) never runs its
+  `finally`.** Anything a thread holds while it can be suspended needs a
+  way out: `_preparing` (who is running the Global document's Python) is
+  only waited for while `host.isAlive` says so and the epoch is the same.
+* **A stop inside the import of a compiled package is fatal for the
+  session** (the extension modules are initialised once per process;
+  the Python package around them is not). Reproduce with a program that
+  imports pandas and a second **Run** 1.2 s after the first.
+* **Blocks: the scripts of a green flag start in the same frame**, each
+  Python block as its own thread. `library.early()` collects the code of
+  the Python blocks that such scripts begin with; the ones that only
+  import run first (`_import_early`). Everything else at the top of a
+  sprite's document races with its handlers under the blocks engine - do
+  not write examples or tests that rely on it.
+* Each Python block costs at least a frame under the blocks engine (the
+  primitive yields until the thread has ended): no Python blocks inside
+  loops that should be fast.
+* **Packages are loaded before code runs, from what the code says it
+  imports** (`runtime.ensurePackages(sources)`) - and the code that runs
+  is more than the text at hand: the Global document's Python and the
+  project's modules (`runtime.moduleSources()`) belong to every list of
+  sources, for a block, a document and the prompt alike.
+
 ## Separate environments (step 12, D15)
 
 * Python's variables and Snap<em>!</em>'s are two sets. Do not add

@@ -609,6 +609,65 @@ def ticker():
         expect(result.out).toBe('second\n');
         expect(result.threads).toBe(0);
     });
+
+    test('a library is imported in one go: Stop waits for the import to end', async () => {
+        const { page } = shared;
+        // A script that is stopped half way through an import leaves a
+        // module that is half there - and a package with compiled parts
+        // (pandas) cannot be imported a second time. The test brings a
+        // library of its own that presses Stop while it is imported.
+        await runPython(page, [
+            'import os, sys, _snaprt',
+            'os.makedirs("/tmp/lib", exist_ok=True)',
+            'with open("/tmp/lib/slowlib.py", "w") as file:',
+            '    file.write("""',
+            'import sys, js, _snaprt',
+            'INSIDE = _snaprt._interruptible(sys._getframe())',
+            'js.SnapPython.runtime.stop()',
+            'for _ in range(300000):',
+            '    pass',
+            'DONE = True',
+            '""")',
+            'sys.path.append("/tmp/lib")',
+            'print(_snaprt._interruptible(sys._getframe()))',
+            'import slowlib',
+            'while True:',
+            '    pass',
+            ''
+        ].join('\n'), { wait: false });
+        await expect.poll(async () => (await programState(page)).out)
+            .toBe('True\n'); // the user's own code can be interrupted
+        await expect.poll(() => runState(page)).toBe('idle');
+        const stopped = await programState(page);
+        expect(stopped.status).toBe('Stopped');
+        expect(stopped.threads).toBe(0);
+        expect(stopped.out).toBe('True\n'); // the stop came: no error
+        // the library is whole: it was not to be interrupted, and was not
+        const again = await runPython(page,
+            'import slowlib\nprint(slowlib.INSIDE, slowlib.DONE)\n');
+        expect(again.out).toBe('False True\n');
+        expect(again.status).toBe('Finished');
+    });
+
+    test('the project\'s own files are the user\'s code: a loop at the top of one can be stopped', async () => {
+        const { page } = shared;
+        await page.evaluate(() => window.CodePane.project.addFile(
+            'forever.py', 'n = 0\nwhile True:\n    n += 1\n'));
+        try {
+            await runPython(page, 'import forever\n', { wait: false });
+            await expect.poll(() => runState(page)).toBe('running');
+            await page.evaluate(() =>
+                window.SnapPython.runtime.stop().then(() => true));
+            const state = await programState(page);
+            expect(state.state).toBe('idle');
+            expect(state.threads).toBe(0);
+            expect(state.status).toBe('Stopped');
+            expect(state.out).toBe('');
+        } finally {
+            await page.evaluate(() =>
+                window.CodePane.project.removeFile('forever.py'));
+        }
+    });
 });
 
 test.describe('python runtime: the stage', () => {

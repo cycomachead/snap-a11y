@@ -148,6 +148,36 @@ tight loop, hence the split between 1 and 2.
 to completion one after another; `wait()` blocks; a watchdog offers to
 interrupt after a few seconds. The pane says so.
 
+**Amended on 2026-12-21: a library is imported in one go.** The handler
+acted wherever the user's code was on the stack — also in the middle of
+an `import`. Two things were wrong with that, both found while the
+examples of step 15 were tried:
+
+* A script that is suspended half way through an import leaves modules
+  that are half there, and the next script sees them: to Python's import
+  lock all green threads are one thread. Two scripts that started
+  together and both needed `statistics` ended in `ImportError: cannot
+  import name 'Decimal' from partially initialized module 'decimal'`,
+  every other time.
+* A script that is *stopped* half way through an import of a package
+  with compiled parts cannot import it again. Stop, or the green flag a
+  second time, during the three seconds that `import pandas` takes, and
+  pandas was broken until the page was reloaded (`partially initialized
+  module 'pandas' has no attribute '_pandas_parser_CAPI'`).
+
+So the handler (and the frame sync) now leave a thread alone while it is
+importing a library: neither a time slice nor a stop gets in. "Library"
+is anything that is not the user's own — the documents, the code of
+blocks, the prompt and the project's files are, and a loop at the top of
+one of the project's files can still be stopped
+(`_snaprt._interruptible`). The price: the page stands still while a
+large package is imported for the first time, and Stop waits for the
+import to end. Rejected: an import lock for green threads plus stops and
+dropped threads that wait for imports — it keeps the page alive for
+those seconds at the cost of a good deal of machinery in the scheduler;
+and importing packages ahead in a thread of the runtime's own, which may
+be worth doing later.
+
 ## D6 — One Python program per project; sprite tabs share a namespace
 
 **Context.** Snap<em>!</em> has global and sprite-local variables and
@@ -291,6 +321,22 @@ Snap<em>!</em>'s. The blocks are `python ⟨code⟩ with ⟨name⟩ = ⟨value�
 and `python value ⟨code⟩ with …` (primitives `py_exec(code, with)`,
 `py_eval(code, with)`): what the code is to know is handed to it, and what
 it leaves is read back with a block. D15 has the rules.
+
+**Amended on 2026-12-21: the imports of a document come first.** In
+Python the top of a file has run before any of its functions is called.
+As blocks, the top of a sprite's document is a green flag script like
+the others (D7), and Snap<em>!</em> starts the scripts of a green flag
+together: the script that uses a module could be running before the one
+that imports it — `NameError: name 'csv' is not defined`, depending on
+which block got to Python first. Before any Python block runs its code,
+the pieces of code that green flag scripts *begin with* and that only
+import are now run (`library.early`, `_snaprt._import_early`); the import
+blocks then find their modules imported. And one thread at a time
+prepares the namespace: the Global document's Python used to run once
+for every script that started in the same frame. What a document sets up
+at its top *other* than imports is still a script among scripts under
+Snap<em>!</em>'s engine: constants belong in the Global document (they
+become global variables) or in the function that needs them.
 
 **Amended in step 13 (D16).** The `input ⟨prompt⟩` block is no longer made
 of *ask* and *answer*; it calls the primitive `py_input(prompt)`, which

@@ -48,6 +48,16 @@ be found.
     also inside a custom block, where the text has a local variable.
   * What a block hands over is a number if it reads like one: `007`
     arrives as `7`.
+* **The scripts of a green flag start together** when Snap<em>!</em>
+  runs the blocks, and the top of a sprite's document is one of them.
+  Its `import`s have happened before any script needs them; whatever
+  else it sets up may not have. Put a value that other scripts use into
+  the Global document (there `name = value` makes a variable before
+  anything runs), or into the function that needs it. (Run by Python,
+  the documents run from top to bottom first, as files do.)
+* **While a library is imported, the page waits** — for pandas a few
+  seconds, the first time. Nothing can interrupt an import: **Stop**
+  takes effect when it is done.
 * A Python function that Snap<em>!</em> calls as a ring runs to its end;
   it cannot `wait`.
 * Browsers without WebAssembly stack switching (JSPI) run a Python

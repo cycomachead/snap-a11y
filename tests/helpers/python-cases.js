@@ -454,9 +454,18 @@ const NORMALIZED = [
 const TEXT = value => String(value)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/'/g, '&apos;').replace(/\n/g, '&#xD;').replace(/~/g, '&#126;');
-// the blocks of the Python library: code that has no block of its own
-const PY = code => `<custom-block s="python %code"><l>${TEXT(code)}</l></custom-block>`;
-const PYV = code => `<custom-block s="python value %code"><l>${TEXT(code)}</l></custom-block>`;
+// The blocks of the Python library: code that has no block of its own.
+// Python has its own variables: what the code uses of Snap!'s is handed to
+// it by the block - "with name = value". A pair is a variable under its
+// own name ('n') or [name, the block in the value slot].
+const WITH = pairs => LIST(...pairs.map(pair =>
+    (typeof pair === 'string' ? L(pair) + V(pair) : L(pair[0]) + pair[1])));
+const PY = (code, ...pairs) =>
+    `<custom-block s="python %code %group%s%s"><l>${TEXT(code)}</l>${WITH(pairs)}</custom-block>`;
+const PYV = (code, ...pairs) =>
+    `<custom-block s="python value %code %group%s%s"><l>${TEXT(code)}</l>${WITH(pairs)}</custom-block>`;
+// ... and what it assigns is read back: set n to (python value <n>)
+const BACK = (name, id) => B('doSetVar', L(name), PYV(id || name));
 const PRINT = (...kids) => `<custom-block s="print %mult%s">${LIST(...kids)}</custom-block>`;
 const INPUT = kid => `<custom-block s="input %s">${kid}</custom-block>`;
 const declare = (...names) => B('doDeclareVariables', LIST(...names.map(L)));
@@ -576,46 +585,92 @@ const PYTHON = [
 // Python that has no blocks stays Python, inside a block:
 // [name, statements, the script's blocks]. The blocks always generate
 // the very same text again.
+//
+// The code runs in Python, which has its own variables. So the blocks
+// say what crosses: what the code uses of Snap!'s is handed to it (the
+// pairs after the code), what it assigns is read back (BACK). The text
+// shows neither - it is just the code.
 const RAW = [
     ['import', 'import math\nsay(math.pi)',
         PY('import math') + say(PYV('math.pi'))],
     ['a dictionary', 'd = {"a": 1}\nd["b"] = 2\nsay(d["a"])',
-        declare('d') + setVar('d', PYV('{"a": 1}')) + PY('d["b"] = 2') +
-            say(PYV('d["a"]'))],
+        declare('d') + setVar('d', PYV('{"a": 1}')) + PY('d["b"] = 2', 'd') +
+            say(PYV('d["a"]', 'd'))],
     ['try and except, as a whole',
         'try:\n    move(1 / 0)\nexcept ZeroDivisionError as e:\n    print("oops", e)\nmove(1)',
         PY('try:\n    move(1 / 0)\nexcept ZeroDivisionError as e:\n    print("oops", e)') +
             move(1)],
     ['a loop that is left early stays Python as a whole',
         'for n in names:\n    if n == "x":\n        break\n    say(n)\nsay("done")',
-        declare('n') + PY('for n in names:\n    if n == "x":\n        break\n    say(n)') +
-            say(L('done'))],
+        declare('n') +
+            PY('for n in names:\n    if n == "x":\n        break\n    say(n)', 'n', 'names') +
+            BACK('n') + say(L('done'))],
     ['a call with keyword arguments', 'say(sorted(names, key=len))',
-        say(PYV('sorted(names, key=len)'))],
+        say(PYV('sorted(names, key=len)', 'names'))],
     ['a method of some object', 'say(", ".join(names))\nnames.sort()',
-        say(PYV('", ".join(names)')) + PY('names.sort()')],
+        say(PYV('", ".join(names)', 'names')) + PY('names.sort()', 'names')],
     ['a function nobody knows', 'frobnicate(3)\nsay(frobnicate(4) + 1)',
         PY('frobnicate(3)') + say(sum(PYV('frobnicate(4)'), L(1)))],
     ['slices, sets, tuples', 'say(names[1:3])\nsay({1, 2})\nsay((1, 2))',
-        say(PYV('names[1:3]')) + say(PYV('{1, 2}')) + say(PYV('(1, 2)'))],
+        say(PYV('names[1:3]', 'names')) + say(PYV('{1, 2}')) + say(PYV('(1, 2)'))],
     ['a class, used', 'class Dog:\n    def speak(self):\n        return "woof"\nsay(Dog().speak())',
-        declare('Dog') + PY('class Dog:\n    def speak(self):\n        return "woof"') +
-            say(PYV('Dog().speak()'))],
+        declare('Dog') + PY('class Dog:\n    def speak(self):\n        return "woof"', 'Dog') +
+            BACK('Dog') + say(PYV('Dog().speak()', 'Dog'))],
     ['with, assert, raise',
         'with open("f.txt") as f:\n    say(f.read())\nassert score > 0, "no score"\nraise ValueError("bad")',
-        declare('f') + PY('with open("f.txt") as f:\n    say(f.read())') +
-            PY('assert score > 0, "no score"') + PY('raise ValueError("bad")')],
+        declare('f') + PY('with open("f.txt") as f:\n    say(f.read())', 'f') + BACK('f') +
+            PY('assert score > 0, "no score"', 'score') + PY('raise ValueError("bad")')],
     ['formats and conversions in an f-string', 'say(f"{score:.2f} of {names!r}")',
-        say(PYV('f"{score:.2f} of {names!r}"'))],
+        say(PYV('f"{score:.2f} of {names!r}"', 'score', 'names'))],
     ['a multi-line expression is put on one line',
         'say(sorted(\n    names,\n    reverse=True\n))',
-        say(PYV('sorted(names, reverse=True)')),
-        'say(sorted(names, reverse=True))']
+        say(PYV('sorted(names, reverse=True)', 'names')),
+        'say(sorted(names, reverse=True))'],
+
+    // what crosses
+    ['a variable the code assigns is handed over, and read back',
+        'global score\ntry:\n    score = int("x")\nexcept ValueError:\n    score = -1\nsay(score)',
+        PY('try:\n    score = int("x")\nexcept ValueError:\n    score = -1', 'score') +
+            BACK('score') + say(V('score'))],
+    ['the sprite\'s own variables are my.<name> on both sides',
+        'try:\n    my.lives = int("3")\nexcept ValueError:\n    pass\nsay(my.lives)',
+        PY('try:\n    my.lives = int("3")\nexcept ValueError:\n    pass', ['my.lives', V('lives')]) +
+            BACK('lives', 'my.lives') + say(V('lives'))],
+    ['a function of the document is handed over as a ring',
+        'say(sorted(names, key=double))',
+        say(PYV('sorted(names, key=double)', 'names',
+            ['double', RING(CUSTOM('double %n', E))]))],
+    ['the parameter of a ring is handed over like a variable',
+        'say([x for x in names if isinstance(x, str)])',
+        say(B('reportKeep', PRED(PYV('isinstance(x, str)', 'x'), 'x'), V('names')))],
+    ['the unnamed input of a ring is the empty slot it always is',
+        'say([{"n": _} for _ in names])',
+        say(B('reportMap', RING(PYV('{"n": _}', ['_', E])), V('names')))],
+    ['a name that only a function\'s body uses is looked up by Python, later',
+        'def later(k=1):\n    return score + k\nsay(later())',
+        declare('later') + PY('def later(k=1):\n    return score + k', 'later') +
+            BACK('later') + say(B('evaluate', V('later'), LIST()))],
+    ['what is deleted is what it was, for Snap!',
+        'x = 1\ndel x',
+        declare('x') + setVar('x', L(1)) + PY('del x', 'x') + BACK('x')],
+
+    // handing over something else than the variable of the same name is
+    // not what the text of the code says: such a block is written as the
+    // call it is
+    ['a value under another name', 'python("n = n + 1", n=score * 2)',
+        PY('n = n + 1', ['n', product(V('score'), L(2))])],
+    ['... also for an expression', 'say(python_value("n * 2", n=score + 1))',
+        say(PYV('n * 2', ['n', sum(V('score'), L(1))]))],
+    ['a name that is no identifier', 'python("x = 1", **{"a b": score})',
+        PY('x = 1', ['a b', V('score')])],
+    ['Python\'s own variable of a name that Snap! has, too',
+        'say(python_value("score"))',
+        say(PYV('score'))]
 ];
 
 module.exports = {
     B, L, E, O, BOOL, V, LIST, S, COLOR, RING, PRED, CMD, CUSTOM, COMMENT,
-    TEXT, PY, PYV, PRINT, INPUT,
+    TEXT, PY, PYV, BACK, PRINT, INPUT,
     VARIABLES, CUSTOM_BLOCKS, CUSTOM_BLOCKS_PYTHON,
     STATEMENTS, EXPRESSIONS, SCRIPTS, NORMALIZED, PYTHON, RAW
 };

@@ -131,8 +131,8 @@ test.describe('python to blocks: the mapping', () => {
             category: SpriteMorph.prototype.customCategories.has('Python'),
             inGlobal: window.SnapPython.generate(null, ide).text
         }));
-        expect(library.blocks).toEqual(['python %code', 'python value %code',
-            'print %mult%s', 'input %s']);
+        expect(library.blocks).toEqual(['python %code %group%s%s',
+            'python value %code %group%s%s', 'print %mult%s', 'input %s']);
         expect(library.category).toBe(true);
         // ... which is not the user's code
         expect(library.inGlobal).not.toContain('def python');
@@ -637,12 +637,21 @@ test.describe('python to blocks: functions are custom blocks', () => {
                 .map(morph => morph.constructor.name)
         }));
         expect(state.type).toBe('reporter');
-        // (a reporter called as a statement has no block: it is Python)
+        // (a reporter called as a statement has no block: it is Python -
+        // which is handed the function it calls, as a ring)
         expect(state.kinds).toEqual(['CustomCommandBlockMorph',
-            'CustomReporterBlockMorph']);
+            'CustomReporterBlockMorph', 'CustomReporterBlockMorph']);
         expect((await scriptsXML(page))[0]).toBe('<script><block s="receiveGo"></block>' +
-            cases.PY('measure(3)') + '<block s="bubble">' +
+            cases.PY('measure(3)', ['measure', cases.RING(
+                '<custom-block s="measure %s" scope="local"><l></l></custom-block>'
+            )]) + '<block s="bubble">' +
             '<custom-block s="measure %s" scope="local"><l>4</l></custom-block></block></script>');
+        // and so the statement does what it says when Snap! runs it
+        await ideEval(page, ide => ide.runScripts());
+        await expect.poll(() => ideEval(page, ide =>
+            (ide.currentSprite.talkBubble() ?
+                String(ide.currentSprite.talkBubble().contents) : null)),
+        { timeout: 15000 }).toBe('8');
     });
 
     test('functions that cannot be blocks stay Python, and so do their calls', async ({ page }) => {
@@ -902,7 +911,8 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
             names: ide.globalVariables.vars.names.value.itemsArray()
         }));
         expect(await state()).toEqual({ x: 10, total: 10, names: ['A', 'B'] });
-        // the same text, run by Python itself (the Run button), does the same
+        // the same text, run by Python itself (the Run button), does the
+        // same - with variables of its own: Snap!'s are not touched
         await ideEval(page, ide => {
             ide.currentSprite.gotoXY(0, 0);
             ide.globalVariables.vars.total.value = 0;
@@ -911,10 +921,10 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
         await page.getByRole('toolbar', { name: 'Code pane' })
             .getByRole('button', { name: 'Run' }).click();
         await expect.poll(() => consoleText(page), { timeout: 15000 }).toBe(output);
-        await expect.poll(state).toEqual({ x: 10, total: 10, names: ['A', 'B'] });
+        await expect.poll(state).toEqual({ x: 10, total: 0, names: ['A', 'B'] });
     });
 
-    test('Python code in a block sees the variables of its script, and sets them', async ({ page }) => {
+    test('Python code in a block is handed the variables it names; what it assigns is read back', async ({ page }) => {
         expect(await applyPython(page, [
             'best = 0',
             '',
@@ -941,11 +951,14 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
             '    names = words',
             ''
         ].join('\n'))).toEqual({ ok: true, errors: [] });
-        // a dictionary is not a list: what is done to it stays Python
+        // a dictionary is not a list: what is done to it stays Python -
+        // which gets the dictionary and the word from the script
         const script = (await scriptsXML(page))[1];
-        expect(script).toContain(cases.PY('counts[word] = len(word)'));
+        expect(script).toContain(cases.PY('counts[word] = len(word)',
+            'counts', 'word'));
         expect(script).toContain('<block s="doSetVar"><l>best</l>' +
-            cases.PYV('lengths[-1]') + '</block>');
+            cases.PYV('lengths[-1]', 'lengths') + '</block>');
+        expect(script).toContain(cases.PY('words.sort(key=len)', 'words'));
         await greenFlag(page);
         const state = await ideEval(page, ide => ({
             best: ide.globalVariables.vars.best.value,
@@ -953,12 +966,118 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
             said: ide.currentSprite.talkBubble() ?
                 ide.currentSprite.talkBubble().contents : null
         }));
-        // the dictionary lived in a script variable, sorted() read it, and
-        // "best = ..." set Snap!'s global variable
+        // the dictionary lived in a script variable, sorted() was handed
+        // it, and "best = ..." set Snap!'s global variable
         expect(state.best).toBe(6);
         expect(String(state.said)).toBe('banana');
-        // words.sort() sorted the Snap! list itself
+        // words.sort() sorted the list it was handed: the Snap! list
         expect(state.names).toEqual(['fig', 'kiwi', 'banana']);
+    });
+
+    test('Python\'s variables and Snap!\'s are two sets', async ({ page }) => {
+        expect(await applyPython(page, [
+            'count = 1',
+            'try:',
+            '    count = count + 41',
+            '    secret = 7',
+            'except ValueError:',
+            '    pass',
+            'say(count)',
+            ''
+        ].join('\n'))).toEqual({ ok: true, errors: [] });
+        // count is Snap!'s (a block assigns it): the code is handed it and
+        // it is read back. secret is nobody's but Python's
+        expect((await scriptsXML(page))[0]).toBe('<script><block s="receiveGo"></block>' +
+            '<block s="doSetVar"><l>count</l><l>1</l></block>' +
+            cases.PY('try:\n    count = count + 41\n    secret = 7\nexcept ValueError:\n    pass',
+                'count') + cases.BACK('count') +
+            '<block s="bubble"><block var="count"/></block></script>');
+        await greenFlag(page);
+        const both = () => page.evaluate(() => {
+            const ide = world.children.find(m => m instanceof IDE_Morph),
+                vars = ide.globalVariables.vars,
+                python = window.SnapPython.scheduler.python,
+                read = name => {
+                    const state = {};
+                    python.read_name(name, window.SnapPython.library.prelude(), state);
+                    return state.error ? 'error' : state.value;
+                };
+            return {
+                snap: Object.keys(vars).filter(name => !vars[name].isHidden)
+                    .map(name => name + ' = ' + vars[name].value),
+                python: ['count', 'secret'].map(name => name + ' = ' + read(name))
+            };
+        });
+        // (what was typed into the slot is the number 1 for Python)
+        expect(await both()).toEqual({
+            snap: ['count = 42'],
+            python: ['count = 42', 'secret = 7']
+        });
+        // a block that is handed nothing and read back by nothing changes
+        // Python's variable only - and "python value" reports that one
+        await setScripts(page, [
+            cases.PY('count = 100') + '<block s="bubble">' +
+                '<block s="reportJoinWords"><list><block var="count"/><l>/</l>' +
+                cases.PYV('count') + '</list></block></block>'
+        ]);
+        await ideEval(page, ide => ide.stage.threads.startProcess(
+            ide.currentSprite.scripts.children.find(morph =>
+                morph instanceof BlockMorph),
+            ide.currentSprite
+        ));
+        await expect.poll(() => ideEval(page, ide =>
+            (ide.currentSprite.talkBubble() ?
+                String(ide.currentSprite.talkBubble().contents) : null)),
+        { timeout: 15000 }).toBe('42/100');
+        expect(await both()).toEqual({
+            snap: ['count = 42'],
+            python: ['count = 100', 'secret = 7']
+        });
+        // in the text that block and that reporter say so
+        expect(await generated(page)).toBe('@script\ndef script_1():\n' +
+            '    count = 100\n    say(join(count, "/", python_value("count")))\n');
+    });
+
+    test('numbers typed into slots are numbers for Python; lists are handed over whole', async ({ page }) => {
+        expect(await applyPython(page, [
+            'n = 3',
+            'sizes = [10, 9, 100]',
+            'table = {"next": n + 1, "largest": max(sizes), "order": sorted(sizes)}',
+            'say(table["next"])',
+            'order = table["order"]',
+            'largest = table["largest"]',
+            ''
+        ].join('\n'))).toEqual({ ok: true, errors: [] });
+        await greenFlag(page);
+        expect(await ideEval(page, ide => ({
+            said: String(ide.currentSprite.talkBubble().contents),
+            order: ide.globalVariables.vars.order.value.itemsArray(),
+            largest: ide.globalVariables.vars.largest.value
+        }))).toEqual({ said: '4', order: [9, 10, 100], largest: 100 });
+    });
+
+    test('the Python of the Global document is there for every script that Snap! runs', async ({ page }) => {
+        expect(await applyPython(page, [
+            'import math',
+            '',
+            '',
+            'class Circle:',
+            '    def __init__(self, r):',
+            '        self.r = r',
+            '',
+            '',
+            'def area(r):',
+            '    return math.pi * Circle(r).r ** 2',
+            ''
+        ].join('\n'), 'global')).toEqual({ ok: true, errors: [] });
+        expect(await applyPython(page, 'say(round(area(1) * 100))\n'))
+            .toEqual({ ok: true, errors: [] });
+        // nothing has run Python yet: the block that needs math and
+        // Circle finds them, because the Global document's Python is run
+        // first
+        await greenFlag(page);
+        expect(await ideEval(page, ide =>
+            String(ide.currentSprite.talkBubble().contents))).toBe('314');
     });
 
     test('an error in Python code is shown by the block, in Python\'s words', async ({ page }) => {
@@ -997,6 +1116,12 @@ test.describe('python to blocks: Snap! runs the blocks that came from Python', (
         expect(await shown('say(undefined_thing)\nmove(100)\n'))
             .toEqual(['NameError: name \'undefined_thing\' is not defined']);
         expect(await ideEval(page, ide => ide.currentSprite.xPosition())).toBe(0);
+        // a name that Snap! has and Python does not - code that was handed
+        // nothing: the error says what the matter is
+        expect(await shown('score = 5\nsay(python_value("score + 1"))\n'))
+            .toEqual(['NameError: name \'score\' is not defined - Snap! has a ' +
+                'variable score, Python does not: each keeps its own. Hand it ' +
+                'over (with score = ...), or pass it to the function']);
     });
 
     test('print writes to the console, input asks', async ({ page }) => {

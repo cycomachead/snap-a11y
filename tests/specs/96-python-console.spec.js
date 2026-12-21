@@ -234,6 +234,7 @@ test.describe('python console: the project', () => {
         await enter(page, 'direction()');
         expect(await spriteState(page)).toEqual({ x: 40, y: 0, direction: 180 });
         expect(await consoleText(page)).toContain('>>> direction()\n180\n');
+        await enter(page, 'my.kind = "first"');
         // another sprite, another document: that one moves
         await ideEval(page, ide => {
             ide.addNewSprite();
@@ -249,39 +250,74 @@ test.describe('python console: the project', () => {
             .map(sprite => [sprite.name, Math.round(sprite.xPosition())]));
         expect(positions).toEqual([['Sprite', 40], ['Other', 7]]);
         expect(await consoleText(page)).toContain('>>> my_attribute("name")\n\'Other\'\n');
+        // ... and my.<name> is that sprite's
+        await enter(page, 'my.kind = "second"');
+        await enter(page, 'my.kind, ask_for("Sprite", lambda: my.kind)');
+        expect(await consoleText(page)).toContain("\n('second', 'first')\n");
         await ideEval(page, ide => {
             ide.removeSprite(ide.currentSprite);
         });
     });
 
-    test('the project\'s variables are there before anything was run, and what is assigned goes back', async () => {
+    test('the console has Python\'s variables; Snap!\'s are reached through snap_variables', async () => {
         const page = shared.page;
         await ideEval(page, ide => {
             ide.globalVariables.addVar('score', 7);
             ide.globalVariables.addVar('high scores', new List([3, 9]));
         });
-        await enter(page, 'score + 1');
-        await enter(page, 'high_scores');
+        await enter(page, 'score');
         await enter(page, 'score = 20');
-        await enter(page, 'high_scores.append(score)');
-        expect(await consoleText(page)).toBe([
-            '>>> score + 1', '8',
-            '>>> high_scores', '[3, 9]',
+        await enter(page, 'score + snap_variables["score"]');
+        await enter(page, 'snap_variables["high scores"]');
+        await enter(page, 'snap_variables["score"] = score * 2');
+        const text = await consoleText(page);
+        // Snap!'s score is not Python's: the name is not defined at first
+        expect(text).toContain('>>> score\nTraceback (most recent call last):\n');
+        expect(text).toContain('NameError: name \'score\' is not defined\n');
+        expect(text.slice(text.indexOf('>>> score = 20'))).toBe([
             '>>> score = 20',
-            '>>> high_scores.append(score)',
+            '>>> score + snap_variables["score"]', '27',
+            '>>> snap_variables["high scores"]', '[3, 9]',
+            '>>> snap_variables["score"] = score * 2',
             ''
         ].join('\n'));
-        const values = await ideEval(page, ide => ({
+        // assigning at the prompt left Snap!'s variable alone; the last
+        // line set it
+        expect(await ideEval(page, ide => ({
             score: ide.globalVariables.vars.score.value,
             high: ide.globalVariables.vars['high scores'].value.itemsArray()
-        }));
-        expect(values).toEqual({ score: 20, high: [3, 9, 20] });
-        // and a change made in Snap! is seen by the next input
+        }))).toEqual({ score: 40, high: [3, 9] });
         await ideEval(page, ide => {
-            ide.globalVariables.vars.score.value = 99;
+            ide.globalVariables.deleteVar('score');
+            ide.globalVariables.deleteVar('high scores');
         });
-        await enter(page, 'score');
-        expect(await consoleText(page)).toContain('>>> score\n99\n');
+        await page.evaluate(() => window.CodePane.pane.clearConsole());
+    });
+
+    test('the Python of the Global document is there at the prompt', async () => {
+        const page = shared.page;
+        await page.evaluate(() => {
+            window.SnapPython.runtime.stop();
+            window.SnapPython.scheduler.python.new_namespace();
+        });
+        expect(await page.evaluate(async () => {
+            const result = await window.SnapPython.parse(
+                'import math\n\n\nclass Dog:\n    sound = "woof"\n',
+                null,
+                window.SnapPython.ide
+            );
+            if (result.ok) { result.apply(); }
+            return result.ok;
+        })).toBe(true);
+        await enter(page, 'round(math.pi, 2), Dog.sound');
+        expect(await consoleText(page))
+            .toBe('>>> round(math.pi, 2), Dog.sound\n(3.14, \'woof\')\n');
+        await page.evaluate(async () => {
+            const result = await window.SnapPython.parse('', null,
+                window.SnapPython.ide);
+            if (result.ok) { result.apply(); }
+            window.CodePane.pane.clearConsole();
+        });
     });
 
     test('after a run, what the program defined can be looked at and called', async () => {

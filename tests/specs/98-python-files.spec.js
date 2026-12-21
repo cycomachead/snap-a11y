@@ -315,8 +315,7 @@ test.describe('python files: a project of several', () => {
             project.addFile('helpers.py', 'def twice(n):\n    return 2 * n\n');
             project.addFile('words.txt', 'one two\n');
         });
-        const xml = await ideEval(page, ide =>
-            ide.serializer.serialize(new Project(ide.scenes, ide.scene)));
+        const xml = await ideEval(page, ide => ide.getProjectXML());
         // a standard project file; the files are in a hidden variable
         expect(xml.startsWith('<project')).toBe(true);
         expect(xml).toContain('<variable name="__python__" hidden="true">');

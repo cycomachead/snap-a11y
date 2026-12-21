@@ -763,36 +763,208 @@ print(sqrt(16), round(sin(90), 6), round(atan(1), 6), ln(1), sign(-3), ceiling(1
         ].join('\n'));
     });
 
-    test('a sprite\'s own variables are my.<name>; global ones are shared with Snap!', async () => {
+    test('Python has its own variables: a run sees none of Snap!\'s, and changes none', async () => {
         const { page } = shared;
+        const names = () => ideEval(page, ide => ({
+            globals: Object.keys(ide.globalVariables.vars).sort(),
+            own: Object.keys(ide.currentSprite.variables.vars).sort()
+        }));
         await ideEval(page, ide => {
             ide.currentSprite.variables.addVar('lives', 3);
             ide.globalVariables.addVar('score', 1);
             ide.globalVariables.addVar('high score', 10);
         });
+        const before = await names();
         const result = await runPython(page, `
-my.lives -= 1
+score = 100
+my.lives = 9
 my.energy = 5            # a new one
-print(my.lives, my.energy)
+try:
+    print(high_score)
+except NameError as error:
+    print(error)
+print(score, my.lives, my.energy)
+`);
+        expect(result.out).toBe("name 'high_score' is not defined\n100 9 5\n");
+        // Snap!'s variables have the values they had, and there are no
+        // new ones
+        expect(await ideEval(page, ide => ({
+            score: ide.globalVariables.getVar('score'),
+            high: ide.globalVariables.getVar('high score'),
+            lives: ide.currentSprite.variables.getVar('lives')
+        }))).toEqual({ score: 1, high: 10, lives: 3 });
+        expect(await names()).toEqual(before);
+        expect(before.own).toEqual(['lives']);
+    });
+
+    test('snap_variables is the way across, in both directions', async () => {
+        const { page } = shared;
+        const result = await runPython(page, `
+print(snap_variables["score"], snap_variables["high score"], snap_variables["lives"])
+print("lives" in snap_variables, "nope" in snap_variables,
+      [name for name in sorted(snap_variables)       # they can be listed
+       if name in ("high score", "lives", "score", "nope")])
+snap_variables["score"] += 41
+snap_variables["lives"] = 2          # the sprite's own: it is found first
+snap_variables["brand new"] = [1, "two"]
+try:
+    snap_variables["nope"]
+except KeyError as error:
+    print("KeyError", error)
+copy = snap_variables["brand new"]
+copy.append(3)                       # a list comes as a copy
+print(copy, snap_variables["brand new"], snap_variables.get("nope", "-"))
+`);
+        expect(result.out).toBe([
+            '1 10 3',
+            "True False ['high score', 'lives', 'score']",
+            "KeyError 'nope'",
+            "[1, 'two', 3] [1, 'two'] -",
+            ''
+        ].join('\n'));
+        expect(await ideEval(page, ide => ({
+            score: ide.globalVariables.getVar('score'),
+            lives: ide.currentSprite.variables.getVar('lives'),
+            fresh: ide.globalVariables.getVar('brand new').itemsArray(),
+            own: Object.keys(ide.currentSprite.variables.vars)
+        }))).toEqual({ score: 42, lives: 2, fresh: [1, 'two'], own: ['lives'] });
+        await ideEval(page, ide => {
+            ide.globalVariables.deleteVar('brand new');
+            ide.globalVariables.deleteVar('score');
+            ide.globalVariables.deleteVar('high score');
+            ide.currentSprite.variables.deleteVar('lives');
+            ide.flushBlocksCache('variables');
+            ide.refreshPalette();
+        });
+    });
+
+    test('my.<name> is the sprite\'s, in Python; a clone starts with a copy', async () => {
+        const result = await runPython(shared.page, `
+my.kind = "original"
+my.count = 1
+
+@when_i_start_as_a_clone
+def born():
+    my.count += 1
+    my.kind = "clone"
+    print("clone:", my.kind, my.count)
+    delete_this_clone()
 
 @when_flag_clicked
-def play():
-    global score, high_score
-    score += 41           # from Python to Snap!
+def go():
+    create_clone("myself")
     wait(0.2)
-    print(score, high_score)
-`, { global: 'score = 1\nhigh_score = 10\n', wait: false });
-        // Python changed score; Snap! sees it a frame later
-        await expect.poll(() => ideEval(page, ide =>
-            ide.globalVariables.getVar('score'))).toBe(42);
-        // ... and a change made in Snap! reaches Python
-        await ideEval(page, ide => ide.globalVariables.setVar('high score', 99));
-        await expect.poll(() => runState(page)).toBe('idle');
-        expect((await programState(page)).out).toBe('2 5\n42 99\n');
-        expect(await ideEval(page, ide => [
-            ide.currentSprite.variables.getVar('lives'),
-            ide.currentSprite.variables.getVar('energy')
-        ])).toEqual([2, 5]);
+    print("me:", my.kind, my.count, dir(my))
+    try:
+        my.nothing
+    except AttributeError as error:
+        print(error)
+`, { stage: 'my.kind = "stage"\nprint("stage:", my.kind)\n' });
+        expect(result.out).toBe([
+            'stage: stage',
+            'clone: clone 2',
+            "me: original 1 ['count', 'kind']",
+            "this sprite has no variable named 'nothing' yet (my.nothing = ... makes it)",
+            ''
+        ].join('\n'));
+    });
+
+    test('the variable blocks are about Python\'s variables; show_variable puts a watcher on the stage', async () => {
+        const { page } = shared;
+        const watchers = () => ideEval(page, ide => ide.stage.children
+            .filter(morph => morph instanceof WatcherMorph && morph.isVisible)
+            .map(morph => {
+                const value = morph.currentValue;
+                return morph.labelText + ': ' + (value instanceof List ?
+                    '[' + value.itemsArray().join(', ') + ']' : value);
+            }).sort());
+        const name = await ideEval(page, ide => ide.currentSprite.name);
+        const snapNames = () => ideEval(page, ide => ({
+            globals: Object.keys(ide.globalVariables.vars).sort(),
+            own: Object.keys(ide.currentSprite.variables.vars).sort()
+        }));
+        const before = await snapNames();
+        await runPython(page, `
+score = 1
+items = [1]
+my.lives = 3
+set_variable("score", 5)
+change_variable("score", 2)
+change_variable("lives", -1)         # the sprite's own, as it has one
+set_variable("brand new", "x")       # a new global of the program
+show_variable("score")
+show_variable("lives")
+show_variable("items")
+print(score, my.lives, brand_new)
+
+@when_i_receive("more")
+def more():
+    global score
+    score += 1
+    items.append(score)
+    show_variable("brand new")
+    hide_variable("lives")
+`, { wait: false });
+        await expect.poll(() => runState(page)).toBe('listening');
+        expect((await programState(page)).out).toBe('7 2 x\n');
+        // the watchers show Python's variables ...
+        await expect.poll(watchers).toEqual(
+            [name + ' lives: 2', 'items: [1]', 'score: 7']
+        );
+        // ... and follow them, a list that is changed in place included
+        await ideEval(page, ide => ide.broadcast('more'));
+        await expect.poll(watchers).toEqual(
+            ['brand new: x', 'items: [1, 8]', 'score: 8']
+        );
+        // Snap! has no such variables: nothing was made, and the watchers
+        // are no part of the project
+        expect(await snapNames()).toEqual(before);
+        expect(before.globals).not.toContain('score');
+        expect(before.own).toEqual([]);
+        expect(await ideEval(page, ide => /<watcher/.test(ide.getProjectXML())))
+            .toBe(false);
+        // a new run starts without them
+        await runPython(page, 'print("again")\n');
+        expect(await watchers()).toEqual([]);
+    });
+
+    test('python(code, name=value) and python_value: a python block with inputs, as text', async () => {
+        const result = await runPython(shared.page, `
+total = 10
+python("total += n", n=5)                    # what the code assigns is Python's
+print(total, python_value("n * 2", n=total))
+names = ["kiwi", "fig"]
+python("these.sort(key=len)", these=names)   # an object is handed over as it is
+print(names, python_value("len(word)", word="banana"))
+python("x = 1", **{"my.lives": 3})           # a name that is no identifier
+print(my.lives, x)
+
+def scale(n):
+    factor = 3
+    return python_value("n * factor", n=n, factor=factor)
+
+print(scale(2))
+python("def later(): return n", n=7)         # a function keeps what was handed
+print(later())
+try:
+    python_value("n")                        # ... and nobody else has it
+except NameError as error:
+    print(error)
+try:
+    python("pass", **{"not a name": 1})
+except SnapError as error:
+    print(error)
+`);
+        expect(result.out).toBe([
+            '15 30',
+            "['fig', 'kiwi'] 6",
+            '3 1',
+            '6',
+            '7',
+            "name 'n' is not defined",
+            "'not a name' is not a name that Python can use",
+            ''
+        ].join('\n'));
     });
 
     test('sprites are objects; tell and ask_for talk to another sprite', async () => {

@@ -5,7 +5,7 @@
 const { test, expect } = require('@playwright/test');
 const {
     loadPython, configurePython, waitForPane, loadRuntime, ideEval,
-    runState, consoleText, scriptsXML, applyPython, generated
+    runState, consoleText, scriptsXML, applyPython, generated, setScripts
 } = require('../helpers/python');
 const { loadSnap } = require('../helpers/snap');
 
@@ -34,6 +34,22 @@ const PROGRAM = [
     'print("ready", random.randint(1, 1))',
     ''
 ].join('\n');
+
+// the two python blocks as the first version of libraries/python.xml
+// defined them (and as projects saved with it have them): no inputs
+const FIRST_VERSION_BLOCKS = '<blocks app="Snap! 12.3.6, https://snap.berkeley.edu" version="2">' +
+    '<palette><category name="Python" color="55,118,171,1"/></palette>' +
+    '<block-definition s="python %&apos;code&apos;" type="command" category="Python">' +
+    '<header></header><code></code><translations></translations>' +
+    '<inputs><input type="%code"></input></inputs>' +
+    '<script><block s="doApplyExtension"><l>py_exec(code)</l>' +
+    '<list><block var="code"/></list></block></script></block-definition>' +
+    '<block-definition s="python value %&apos;code&apos;" type="reporter" category="Python">' +
+    '<header></header><code></code><translations></translations>' +
+    '<inputs><input type="%code"></input></inputs>' +
+    '<script><block s="doReport"><block s="reportApplyExtension"><l>py_eval(code)</l>' +
+    '<list><block var="code"/></list></block></block></script></block-definition>' +
+    '</blocks>';
 
 function settled(page) {
     return page.waitForFunction(() => {
@@ -206,6 +222,75 @@ test.describe('python project: saved with the project', () => {
         expect(await ideEval(page, ide => ide.getProjectName())).toBe('python in the cloud');
         await adopted(page);
         expect(await generated(page)).toBe(PROGRAM);
+    });
+});
+
+test.describe('python project: saved by the first version', () => {
+    test('its python blocks get their inputs when the project is opened, and run as before', async ({ page }) => {
+        await loadPython(page, TEXTAREA);
+        await loadRuntime(page);
+        const result = () => ideEval(page, ide =>
+            String(ide.globalVariables.getVar('result')));
+        const pythonBlocks = () => ideEval(page, ide =>
+            ide.stage.globalBlocks.map(each => each.blockSpec())
+                .filter(spec => /^python/.test(spec)).sort());
+        // such a project: the old definitions, a script that uses them
+        const xml = await ideEval(page, (ide, arg) => {
+            ide.rawOpenBlocksString(arg.blocks, '', true);
+            ide.globalVariables.addVar('result', 0);
+            ide.serializer.scene = new Scene(ide.stage);
+            try {
+                ide.currentSprite.synchScriptsFrom(arg.scripts);
+            } finally {
+                ide.serializer.scene = new Scene();
+            }
+            return ide.getProjectXML();
+        }, {
+            blocks: FIRST_VERSION_BLOCKS,
+            scripts: '<scriptsonly app="Snap! tests" version="2"><script x="20" y="20">' +
+                '<block s="receiveGo"></block>' +
+                '<custom-block s="python %code"><l>import math&#xD;whole = math.floor(2.5)</l></custom-block>' +
+                '<block s="doSetVar"><l>result</l>' +
+                '<custom-block s="python value %code"><l>whole + 1</l></custom-block></block>' +
+                '</script></scriptsonly>'
+        });
+        expect(xml).toContain('<block-definition s="python %&apos;code&apos;" type="command"');
+        expect(xml).toContain('<custom-block s="python %code"><l>import math');
+
+        await ideEval(page, (ide, project) => ide.rawOpenProjectString(project), xml);
+        await expect.poll(pythonBlocks)
+            .toEqual(['python %code %group%s%s', 'python value %code %group%s%s']);
+        // the blocks in the scripts followed, their code is what it was
+        expect((await scriptsXML(page)).join('')).toBe('<script><block s="receiveGo"></block>' +
+            '<custom-block s="python %code %group%s%s"><l>import math&#xD;whole = math.floor(2.5)</l><list></list></custom-block>' +
+            '<block s="doSetVar"><l>result</l>' +
+            '<custom-block s="python value %code %group%s%s"><l>whole + 1</l><list></list></custom-block></block></script>');
+        // the text shows their code, not a call of a block named python
+        await expect(editor(page)).toHaveValue([
+            '@when_flag_clicked',
+            'def on_flag():',
+            '    global result',
+            '    import math',
+            '    whole = math.floor(2.5)',
+            '    result = whole + 1',
+            ''
+        ].join('\n'));
+        // and they run
+        await ideEval(page, ide => ide.runScripts());
+        await expect.poll(result).toBe('3');
+    });
+
+    test('a script that calls the old primitives by name still works', async ({ page }) => {
+        await loadPython(page, TEXTAREA);
+        await loadRuntime(page);
+        await ideEval(page, ide => ide.globalVariables.addVar('result', 0));
+        await setScripts(page, '<block s="receiveGo"></block>' +
+            '<block s="doApplyExtension"><l>py_exec(code)</l><list><l>marker = 41 + 1</l></list></block>' +
+            '<block s="doSetVar"><l>result</l>' +
+            '<block s="reportApplyExtension"><l>py_eval(code)</l><list><l>marker * 2</l></list></block></block>');
+        await ideEval(page, ide => ide.runScripts());
+        await expect.poll(() => ideEval(page, ide =>
+            String(ide.globalVariables.getVar('result')))).toBe('84');
     });
 });
 

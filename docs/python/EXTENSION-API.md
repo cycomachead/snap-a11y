@@ -42,11 +42,14 @@ official hook would be better than a wrapper.
 
 | Need | What the plug-in does today | An API that would replace it |
 | --- | --- | --- |
-| Screen space next to the canvas for an HTML panel | wraps `WorldMorph.prototype.fillPage` (`codepane/dock.js`) | `world.setInsets({right, bottom})`, or a "docked panel" registry |
-| Keys typed in an HTML panel must not be taken by the morph that has the accessibility focus | wraps `handleA11yKeydown`, releases the world's focus on `focusin` (`dock.js`) | a notion of "foreign focus" in `src/accessibility.js` |
+| Room in the world for a morph beside the IDE (D17) | wraps `IDE_Morph.prototype.setExtent` — an IDE told to take the whole world takes what the docked morph leaves — and `fixLayout`, to keep the zoom buttons the IDE puts in front of everything clear of it (`codepane/dock.js`) | `ide.dock(morph, side, size)`: docked morphs the IDE lays out itself |
+| Staying in the world when the scene is switched | `IDE_Morph.prototype.switchToScene` destroys every sibling of the IDE that is not a "nag": the pane's `destroy` does nothing while it is docked (`codepane/morphs.js`) | the same registry; or a flag like `nag` that means "keep me" |
+| A native text element as part of a morph (the editor, the console) | `CodePaneHoleMorph` overrides `createAccessibleElement` / `destroyAccessibleElement` to make a real, visible element its parallel element, and cuts it out under whatever Morphic draws in front (`codepane/morphs.js`) | `morph.a11yNativeElement` in `src/accessibility.js`: an element that is shown, positioned by the layer, clipped under other morphs |
+| Keys typed in such an element must not be taken by the layer, and **Tab** only where the text does not want it | wraps `WorldMorph.prototype.handleA11yKeydown` (`dock.js`) | part of the same: a native element is a stop of the Tab ring that handles its own keys |
+| **Enter** that closes a dialog must not press the button that gets the focus back | a `<button>` of the parallel tree that is focused during a keydown is "clicked" by the browser on the keypress that follows; the pane cancels that for its own buttons (`pane.keyUsedUp`) | `preventDefault` in the layer's own key handling when a key closed a dialog or a menu |
 | "The user changed the project" | wraps `IDE_Morph.prototype.recordUnsavedChanges` (`project.js`) | `ide.onEdit(callback)` |
 | "Another sprite is being edited" | wraps `IDE_Morph.prototype.selectSprite` | an event |
-| "Another project was opened" | compares the identity of `ide.globalVariables`; `autoLoadExtensions` | `SnapExtensions.onProjectOpened` |
+| "Another project was opened" | wraps `IDE_Morph.prototype.switchToScene` and compares the identity of `ide.globalVariables` (`project.js`); `autoLoadExtensions` | `SnapExtensions.onProjectOpened` |
 | A file of a kind Snap<em>!</em> does not know was dropped | wraps `IDE_Morph.prototype.droppedText` | `SnapExtensions.fileHandlers` keyed by extension |
 | An entry in the settings menu | wraps `IDE_Morph.prototype.projectSettingsMenu` (`python.js`) | `SnapExtensions.menus` covers slot menus only; a hook for IDE menus |
 | The green flag and the stop sign | wraps `IDE_Morph.prototype.runScripts` and `stopAllScripts` (`python.js`, `bridge.js`) | `ide.onGreenFlag(handler)` where a handler may take the event over; `ide.onStop` |
@@ -66,10 +69,23 @@ official hook would be better than a wrapper.
 another. The files, in load order:
 
 `dock.js` — `CodePane.dock`
-: Puts an HTML panel next to (or below) the Morphic canvas and keeps the
-  two apart: `open(panel, {world, side, size})`, `close()`, `resize()`,
-  `setSide('right' | 'bottom')`, `maximize(bool)`, a keyboard-operable
-  splitter.
+: Docks a morph beside (or below) the IDE inside Snap<em>!</em>'s world
+  and gives the IDE the rest: `open(morph, {world, ide, side, size})`,
+  `close()`, `resize(size)`, `setSide('right' | 'bottom')`,
+  `maximize(bool)`, `rects()` (where the IDE and the pane are),
+  `layout()`. Knows which elements of the page belong to the docked morph
+  (`contains(node)`, `holeOf(node)`) and where **Tab** goes from them
+  (`tabFrom(morph, backwards)`).
+
+`morphs.js` — `CodePane.morphs`
+: What the pane is made of, all of it Snap<em>!</em>'s widgets or
+  subclasses of them (D17): `CodePaneMorph` (the pane), `CodePaneBarMorph`
+  and `CodePaneButtonMorph` (the toolbar; a button can be a toggle or open
+  a `MenuMorph`), `CodePaneTabsMorph` / `CodePaneTabMorph` (`TabMorph`s),
+  `CodePaneHandleMorph` (a separator that is dragged or moved with the
+  arrow keys), `CodePaneStatusMorph`, and `CodePaneHoleMorph` — the place
+  of a native text element. `CodePane.theme()` answers the colours, taken
+  from the IDE's theme.
 
 `languages.js` — `CodePane.languages`
 : The registry: `register(language)`, `get(id)`, `list()`, `current()`,
@@ -84,14 +100,27 @@ another. The files, in load order:
   URL) and a plain text area; `CodePane.editor.register` takes more.
 
 `pane.js` — `CodePane.pane`
-: The panel itself: toolbar (`addButton`, `addMenu`, `setButtonEnabled /
+: The pane's state and its interface; it builds the native texts and the
+  morph that shows them (`pane.morph`; `pane.built` says whether that has
+  happened, `pane.element` is the pane's element in the page while it is
+  open). Toolbar (`addButton(spec)`, `addMenu(spec)`, `setButtonEnabled /
   Visible / Pressed / Label`), document tabs (`setDocuments`, `activate`,
-  `setText`, `setMarkers`), status line (`setStatus`, `announce`), console
-  (`print`, `println`, `echo`, `clearConsole`, `setPrompt`, `ask`,
-  `answer`, `cancelQuestions`), files (`chooseFiles`, `download`), views
-  (`open`, `close`, `setView('split' | 'code')`, `setSide`). Events with
+  `setText`, `setMarkers`), status line (`setStatus`, `statusText`,
+  `announce`), console (`print`, `println`, `echo`, `clearConsole`,
+  `setPrompt`, `setPromptLabel`), questions to the user in Snap<em>!</em>'s
+  own dialogs (`askText(title, value)` answers a promise; `showHelp()`),
+  files (`chooseFiles`, `download`), views (`open`, `close`,
+  `setView('split' | 'code')`, `setSide`). Events with
   `pane.on(name, callback)`: `open`, `close`, `view`, `side`, `activate`,
   `edit`, `cursor`, `run`, `stop`, `input`, `drop`, `built`, `runstate`.
+
+  A button is described, not built: `{id, label, icon, hint, action,
+  toggle, primary, end, before}`; a menu button adds `items`, a function
+  that answers `[{id, label, action, checked, disabled}]` (`null` for a
+  line) each time the menu is opened. The pane draws the button, gives it
+  its place in the Tab ring and its element (`#cp-<id>`, a menu item
+  `#cp-menu-<id>-<item>`), and leaves an item that is `disabled` out of
+  the menu, as Snap<em>!</em>'s own menus do.
 
 `project.js` — `CodePane.project`
 : Keeps the documents and the Snap<em>!</em> project in step: one document

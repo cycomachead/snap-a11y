@@ -79,3 +79,22 @@ be found.
 ## The console
 
 * No completion, no `help()` paging.
+
+## The pane
+
+* A menu, a dialog or a block being dragged that is in front of the
+  editor or the console covers a rectangle of the text — also where its
+  own corners are round.
+* A press with the mouse on a button of the pane takes the keyboard out
+  of the text, as every press on Snap<em>!</em> does. **F6**, or a click
+  into the text, brings it back.
+* Dialogs open in the middle of the window, which may be over the pane.
+* In a window too narrow for Snap<em>!</em> and the pane the pane becomes
+  narrower, down to 240 pixels; in a narrower window still, and at the
+  highest magnifications, Snap<em>!</em> reaches under the pane. *Dock
+  below* or *Code only* make room.
+* Docked below in a small window at a high magnification, the pane may
+  be too low for its console: it then shows the editor and the status
+  line only. At the side there is room for both.
+* The automated checks know the names, roles and states the pane
+  announces. It has not been tried with a screen reader by a person.

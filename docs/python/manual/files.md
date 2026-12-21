@@ -5,7 +5,7 @@ title: Files and projects
 ## The File menu
 
 :::{figure} images/files.png
-:alt: The code pane with its File menu open, offering Open into this document, Add files, New file, Save as Sprite.py and Remove this file. Behind it the tabs show two files of the project, helpers.py and words.txt, next to Global, Stage and Sprite.
+:alt: The code pane with its File menu open, one of Snap!'s menus, offering Open into this document, Add files, New file and Save as Sprite.py. Behind it the tabs show two files of the project, helpers.py and words.txt, next to Global, Stage and Sprite.
 :label: fig-files
 
 The File menu, and two files of the project among the tabs.
@@ -20,14 +20,15 @@ Add files…
 : Adds one or more files to the project, each with a tab of its own.
 
 New file…
-: An empty file of the project.
+: An empty file of the project. Snap<em>!</em> asks for its name.
 
 Save as …
 : Downloads the tab that is showing: `Sprite.py`, or a file under its own
   name.
 
 Remove this file
-: Takes a file out of the project.
+: Takes a file out of the project. (The menu has this item while a file
+  is showing.)
 
 Files can also be **dropped** onto the pane: one file onto an empty
 document is opened into it, anything else is added to the project. A

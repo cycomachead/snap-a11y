@@ -51,19 +51,24 @@ From the review of the first round (steps 11–15, see section 8):
 | R18 | Everything is installed / compiled locally | 11 | `90-python-pane` (no request leaves the origin), `94-python-runtime` |
 | R19 | Snap<em>!</em> and Python have separate environments | 12 | `94-python-runtime`, `95-python-parse`, `96-python-console`, `99-python-project` |
 | R20 | *ask* is like `input`; interactive mode is told apart from a call of `input()` | 13 | `96-python-console`, `93-python-generate`, `95-python-parse` |
-| R21 | The chrome around the editor is rendered with Morphic | 14 | `90-python-pane`, `91-python-a11y` |
+| R21 | The chrome around the editor is rendered with Morphic | 14 | `86-codepane-morphic`, `90-python-pane`, `91-python-a11y` |
 | R22 | Examples of the URL block and of data-science projects | 15 | the new spec 87 (python examples), the manual |
 
 ## 3. Architecture at a glance
 
 ```
-┌──────────────────────── browser window ────────────────────────────────────┐
-│ <canvas id="world">  Snap! IDE (morphic)   ║  <section> Code pane (DOM)     │
-│  palette │ scripts │ stage / corral        ║   toolbar: view ▸ run ▸ stop    │
-│  + parallel a11y DOM (existing)            ║   tabs: Global │ Stage │ Sprite │
-│                                            ║   editor (Monaco / textarea)    │
-│      ▲ blocks ⇄ text sync ▲                ║   status line (live region)     │
-│                                            ║   console + REPL input          │
+┌───────────── browser window = <canvas id="world">, the Morphic world ──────┐
+│  IDE_Morph  (Snap! as it is)               ║  CodePaneMorph (a morph, too)  │
+│  palette │ scripts │ stage / corral        ║   toolbar: run ▸ stop ▸ file …  │
+│                                            ║   tabs: Global │ Stage │ Sprite │
+│      ▲ blocks ⇄ text sync ▲                ║   ┌ editor ─ HTML in a hole ──┐ │
+│                                            ║   │ Monaco / textarea         │ │
+│                                            ║   └───────────────────────────┘ │
+│                                            ║   status line                   │
+│                                            ║   ┌ console ─ HTML in a hole ─┐ │
+│                                            ║   │ log, >>> prompt           │ │
+│                                            ║   └───────────────────────────┘ │
+│  + one parallel accessibility DOM for both (src/accessibility.js)           │
 └────────────────────────────────────────────╨────────────────────────────────┘
         │ SnapSerializer / morphs                     │
         ▼                                             ▼
@@ -78,9 +83,11 @@ From the review of the first round (steps 11–15, see section 8):
 
 Two layers, so that other languages can be added later (R11):
 
-* **`libraries/codepane/`** – language-neutral: the DOM dock next to the
-  canvas, the pane (toolbar, tabs, editor host, console), the language
-  registry, project persistence.
+* **`libraries/codepane/`** – language-neutral: the dock that puts a morph
+  beside the IDE, the pane and its morphs (toolbar, tabs, handles, the
+  holes for editor and console), the language registry, project
+  persistence. (Until step 14 the pane was an HTML panel next to a
+  narrower canvas; see D2 and D17.)
 * **`libraries/python/`** – the Python plug-in: block map, generator, parser,
   Pyodide runtime, `snap` / `turtle` Python modules. `init.js` is the file a
   project or library points at with a `__module__python__` variable, i.e. the
@@ -118,7 +125,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 11 | `11-local-install.md` | Pyodide, Monaco and the data packages installed into the site by one command; no CDN at run time | done |
 | 12 | `12-environments.md` | Python's variables and Snap<em>!</em>'s are two sets; values cross only where the program says so | done |
 | 13 | `13-ask-input.md` | the *ask* block is `input()`, asked on the stage; the console is interactive mode only | done |
-| 14 | `14-morphic-chrome.md` | toolbar, tabs, handles, status and console frame as morphs; native text in Morphic holes | planned |
+| 14 | `14-morphic-chrome.md` | toolbar, tabs, handles, status and console frame as morphs; native text in Morphic holes | done |
 | 15 | `15-examples.md` | example projects: the URL block, data with the standard library, pandas and Matplotlib on the stage | planned |
 
 Order rationale: steps 1–2 give an accessible, testable shell before any
@@ -218,8 +225,9 @@ is a step with its own plan (11–15 in the table above), in this order:
 5. *"show some examples of the URL block and data scienc-y projects"* —
    step 15, last, on top of the new semantics and the new pane.
 
-Sections 3 and 5 above describe the first round: the "DOM dock" of the
-architecture sketch and the "production loads from a CDN" agreement are
-what steps 14 and 11 replace. The decisions these steps supersede (D2,
+Section 5 above describes the first round: its "production loads from a
+CDN" agreement is what step 11 replaced. The sketch in section 3 shows
+the architecture as it is after step 14 (before it, the pane was an HTML
+dock beside a narrower canvas). The decisions these steps supersede (D2,
 D3 / D4 in part, D6, D9, D11 in part) are amended in `DECISIONS.md` as
 each step lands.

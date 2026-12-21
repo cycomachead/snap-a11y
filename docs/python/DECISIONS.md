@@ -35,6 +35,10 @@ highlighting by block, or direct access to sprites for a Python runtime.
 
 ## D2 — The pane is real DOM docked next to the canvas
 
+*Superseded by D17: the pane is a morph in Snap<em>!</em>'s world, and
+only its texts are DOM. What follows is the first version, kept for the
+reasoning about text — which still holds.*
+
 **Context.** Morphic paints everything on one canvas; this fork mirrors
 selected morphs into a parallel DOM for assistive technology. A text editor
 needs IME, selection, clipboard, screen-reader text navigation.
@@ -625,3 +629,105 @@ mechanism; modal; hides the stage the question is about).
   that moment. It comes back afterwards, but what was typed in between
   went into the answer.
 
+## D17 — The pane is drawn by Morphic; only its texts are HTML (supersedes D2)
+
+**Context.** The review: "Render the 'chrome' around the Python editor w/
+Morphic." In the first version (D2) the pane was an HTML panel beside a
+canvas that had been made narrower for it: toolbar, tabs, menus,
+splitter, status line and console frame were DOM elements with a style
+sheet that imitated Snap<em>!</em>. It sat next to Snap<em>!</em> without
+being part of it: its own menus and dialogs, its own focus handling, its
+own idea of a theme and of zoom; a block or a dialog dragged towards it
+went under it.
+
+**Decision.**
+
+1. **The world fills the page again, and the pane is a morph in it.**
+   `CodePaneMorph` is a child of the world, right after the IDE in its
+   list of children. `dock.js` no longer wraps `WorldMorph.fillPage`; it
+   wraps `IDE_Morph.prototype.setExtent` so that the IDE, whenever it is
+   told to take the whole world (Snap<em>!</em> does that itself in many
+   places), takes what the pane leaves.
+2. **Everything that is not text is Snap<em>!</em>'s own widgets.** The
+   toolbar's buttons are `ToggleButtonMorph`s, the documents are
+   `TabMorph`s like the ones above the scripting area, *File* and the
+   language button open `MenuMorph`s, the keyboard help and the name of a
+   new file are `DialogBoxMorph`s, a button's hint is a help bubble. The
+   colours are the IDE theme's, in both themes; the magnification is the
+   world's.
+3. **The texts stay HTML, in holes.** The editor (Monaco or the text
+   area), the console's log and its `>>>` line are real elements: text
+   needs an IME, a selection, the clipboard and a screen reader's text
+   model (the reason for D2 and D3, unchanged). Each sits on a
+   `CodePaneHoleMorph`, a rectangle of the pane whose element in the
+   fork's parallel tree *is* the visible element — so the layer's own
+   geometry sync keeps it on its morph through moves, resizes and zoom.
+4. **Morphic stays in front.** Each frame a hole cuts itself out
+   (`clip-path`) where another morph of the world is in front of it — a
+   menu, a dialog, a help bubble, a block on the hand — so that what
+   Snap<em>!</em> draws there shows and gets the mouse. While a mouse
+   button is down on the canvas, or the hand carries something, the
+   texts take no mouse events at all: a drag that crosses them goes on
+   being Snap<em>!</em>'s.
+5. **One accessibility layer.** The pane's morphs opt into
+   `src/accessibility.js` as Snap<em>!</em>'s own do. They are stops of
+   the world's Tab ring, get its focus ring, and speak through its live
+   region. Roles, names and ids are the ones the HTML pane had (a region
+   *Code*; a toolbar; a tab list; separators with a value; a status; a
+   region *Console* with a log) — the specs of step 1 needed their clicks
+   changed, not their expectations.
+
+**Why.** One toolkit instead of two. The pane now *is* Snap<em>!</em>:
+it changes with the theme without a second colour table, is magnified
+with everything else, its menus and dialogs behave like every other menu
+and dialog (keyboard, focus return, `aria-activedescendant`), and
+something dragged across it stays visible. And there is one place where
+the question "what does assistive technology get?" is answered.
+
+**How it is done without touching `src/`.** Three wraps, each calling
+the original and inert without a docked pane: `IDE_Morph.setExtent`
+(room for the pane), `IDE_Morph.fixLayout` (the fork's zoom buttons,
+which the IDE keeps at its lower right in front of everything, stay
+clear of the pane), `WorldMorph.handleA11yKeydown` (keys typed into a
+text are the text's; **Tab** is the ring's only where the text does not
+want it). Snap<em>!</em> destroys every sibling of the IDE when it
+switches scenes: the pane's `destroy` does nothing while it is docked.
+
+**Rejected.**
+
+* *Drawing the text with Morphic too.* No IME, no native selection or
+  clipboard, no text model for a screen reader.
+* *Keeping the HTML panel and styling it to look like Snap<em>!</em>.* It
+  would still be a second toolkit, with its own menus, focus and zoom.
+* *The canvas over the editor, with a transparent hole in it.* Every
+  pointer and keyboard event would have to be forwarded by hand.
+
+**Known costs.**
+
+* What is in front of a text is cut out by its bounding rectangle: the
+  rounded corners of a dialog over the editor show the editor's
+  background, not its text, and a shadow is not drawn on text.
+* Snap<em>!</em>'s menus have no disabled items; what cannot be done is
+  left out (*Remove this file* is in the menu only when a file is
+  showing).
+* A press on a button is a press on the canvas, and takes the keyboard
+  out of the text, as every press on Snap<em>!</em> does. **Tab** then
+  goes on from that button.
+* Dialogs are centred in the window, not in the pane.
+* The IDE has a smallest size. Where the window is too narrow for both,
+  the pane gives way, down to 240 pixels; narrower still and the IDE
+  reaches under the pane. `IDE_Morph.maxZoom` does not know about the
+  pane either: at the highest magnifications the same happens.
+* A pane docked below that is lower than about 190 pixels (a small
+  window at twice the size) has no room for a console and shows none.
+* Being a morph among Snap<em>!</em>'s means following what Snap<em>!</em>
+  does to its world: the dock lays out again when the IDE changes
+  between editing and presenting or changes its magnification, and tells
+  the hand to let go of the pane before it leaves the world. (Both were
+  missing at first; a review found them — see the plan of step 14.)
+* Monaco keeps its own two themes; its background is close to, not the
+  same as, the colour of the IDE's panes.
+* Without the accessibility layer (`accessibilityEnabled = false`) there
+  is no parallel tree: the pane then places its texts itself and works
+  with mouse and keyboard, with nothing said to assistive technology
+  about its buttons — like the rest of Snap<em>!</em> in that mode.

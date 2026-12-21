@@ -17,19 +17,90 @@ only the hard-won, non-obvious part.
   precache list in `sw.js` (a test checks the latter; a missing file makes
   the whole service-worker install fail).
 
-## Living next to Morphic
+## Living in Morphic (step 14, D17)
 
-- Morphic's world wants the whole window. `dock.js` wraps
-  `WorldMorph.prototype.fillPage`; with a panel docked it sizes canvas and
-  world itself. Anything that needs the window size must go through
-  `CodePane.dock`.
+The pane is a morph (`CodePaneMorph`, `codepane/morphs.js`), a child of
+the world right after the IDE. Only the texts are DOM, on
+`CodePaneHoleMorph`s.
+
+- **Snap<em>!</em> tells the IDE to take the whole world in many places**
+  (`toggleAppMode`, `setZoom`, `reactToWorldResize`, …). `dock.js` wraps
+  `IDE_Morph.prototype.setExtent` and clamps to what the pane leaves;
+  never size the IDE from the pane yourself, call `dock.layout()`.
+- **The IDE has a smallest extent** (`minWidth()` ≈ 583, not a whole
+  number) and ignores a smaller one. `dock.layout` measures what the IDE
+  really took and lets the pane give way (`dock.squeeze`); below the
+  pane's own minimum the IDE reaches under the pane.
+- **`switchToScene` destroys every sibling of the IDE** without a `nag`
+  flag (new project, open, `refreshIDE`). `CodePaneMorph.destroy` does
+  nothing while docked; `dock.close()` clears `isOpen` first.
+- **`IDE_Morph.fixLayout` re-adds the zoom bar** (a child of the *world*)
+  in front of everything at the IDE's lower right: `dock.tidy()` after
+  it, or it sits on the pane and counts as an obstacle of the texts.
+- **`Morph.prototype.init` sets `this.holes = []`** (Morphic's untouchable
+  regions): a method called `holes` is shadowed. The pane's is
+  `textHoles()`.
+- **`new TabMorph()` without a label throws** (`createIcon`): subclass
+  with `Object.create(TabMorph.prototype)`.
+- **Parallel elements are created in `children` order** when a morph
+  enters the world. Keep `children` in reading order (the toolbar does:
+  `this.children = this.buttons.slice()`), or the accessibility tree
+  reads in the order things were added.
+- **A hole's parallel element *is* the visible element**
+  (`createAccessibleElement` adopts `pane.panel` / `pane.consoleSurface`,
+  `opacity: 1`, pointer events on). The layer positions it. Each frame
+  (`CodePaneMorph.step`) it is clipped around the other children of the
+  world and of the hand (`obstacles`, `fullBoundsNoShadow`), and made
+  `pointer-events: none` while a mouse button is down or the hand carries
+  something — otherwise a drag that crosses the text stops being
+  Morphic's.
+- **A press on the canvas blurs whatever has the keyboard** and focuses
+  Morphic's hidden input on the next cycle. A button pressed with the
+  mouse therefore cannot keep the editor focused; `claimFocus()` makes it
+  the morph **Tab** goes on from (`world.focusedMorph`) without moving
+  native focus.
+- **Enter on a dialog's button is handled on keydown; the keypress that
+  follows goes to whatever has focus by then** — the `<button>` of the
+  parallel tree that focus returned to, which Chrome then clicks.
+  `pane.keyUsedUp` (bubble phase) prevents that for the pane's buttons.
+- **Menus**: a `MenuMorph` gets focus itself and names its current item
+  with `aria-activedescendant`; items are not focused. Name the menu
+  (`menu.ariaLabel`) or it is called "menu". No disabled items: leave
+  them out. Up and Down wrap; Home and End do nothing.
+- **Without the layer** (`WorldMorph.prototype.accessibilityEnabled =
+  false`) there is no `world.a11yRoot`, but `focusableMorphs` still
+  exists: test `dock.hasRing()`, not the function. The pane then puts its
+  texts into an element of its own (`useFallbackRoot`).
 - Morphic listens for `drop` on `window` and imports whatever is dropped.
-  The pane stops propagation of its own `drop` events.
-- A click on the canvas takes keyboard focus back, but only on the *next
-  world cycle* (`onNextStep`). Tests must poll.
+  `pane.dropped` is a capture-phase listener on `window`: a file dropped
+  on the pane's elements *or inside its bounds on the canvas* is the
+  pane's, and stops there.
 - `accessibility.js` handles every `keydown` in the document. `dock.js`
-  wraps `handleA11yKeydown` so keys typed in foreign DOM are ignored — if
-  you add focusable DOM outside the pane, check `dock.isForeign`.
+  wraps `handleA11yKeydown`: keys in a hole are the text's (except a Tab
+  the text does not want, see `editor.wantsTab`); foreign DOM is ignored
+  — if you add focusable DOM outside the pane, check `dock.isForeign`.
+- **Snap<em>!</em> replaces the project synchronously, the pane used to
+  notice at its next poll** (up to 400 ms). Text typed in between was
+  lost, and a pending push could have applied the old project's text to
+  the new one's sprite of the same name. `project.js` wraps
+  `switchToScene` (`sceneSwitched`) and `pushText` checks the project's
+  identity before and after parsing.
+- **The hand remembers what the mouse is over** (`mouseOverList`) and
+  says `mouseLeave` at its next move — also to a morph that has left the
+  world since. `ToggleButtonMorph.mouseLeave` then calls
+  `this.world().hand`: an exception at every mouse move, and Snap<em>!</em>
+  stops highlighting. Before a morph of the pane goes while the mouse may
+  be on it, `dock.release(morph)`; the pane's buttons and tabs also
+  survive a `mouseLeave` and a due hint bubble without a world.
+- **What the IDE needs at least depends on its mode** (583 px editing,
+  about 150 presenting), and `setZoom` runs `keepWithin(world)` on every
+  child of the world. `dock.js` lays out again after `toggleAppMode` and
+  `setZoom`; no part of the pane may reach out of its bounds
+  (`fullBounds()`), or Snap<em>!</em> moves the pane.
+- **Drawing order is `children` order, and so is the order in which
+  parallel elements are made.** Where they differ (the selected tab is
+  drawn last), override `createAccessibleElementTree` to walk the parts
+  in reading order (`CodePaneTabsMorph`).
 - `IDE_Morph.prototype.setExtent` rewrites `stageRatio` / `isSmallStage`
   whenever the world narrows and does not restore them; the pane does
   (`pane.fitStage`).
@@ -163,8 +234,39 @@ only the hard-won, non-obvious part.
 * Lines one pixel wide are half transparent on the pen trails (they lie
   between two rows of pixels): compare colours, not alpha, in tests.
 * Playwright: `page.waitForEvent('filechooser')` before clicking the menu
-  item; `download.suggestedFilename()`; `window.prompt` via
-  `page.once('dialog', ...)`.
+  item; `download.suggestedFilename()`. *New file…* asks in a Snap<em>!</em>
+  dialog (`getByRole('dialog', { name: 'Name of the new file' })`), not
+  with `window.prompt`.
+
+## Testing what Morphic draws (step 14)
+
+* The pane's buttons, tabs, handles and menu items have elements in the
+  parallel tree, but those are `pointer-events: none`: `locator.click()`
+  waits forever ("canvas intercepts pointer events"). Use
+  `press(locator)` from `tests/helpers/python.js` — a real mouse click at
+  the element's place, after checking that it is enabled. The editor and
+  the console are real elements: plain `click()`.
+* `opacity: 0` counts as visible for Playwright; use `toHaveCount(0)` for
+  "gone".
+* The current item of a menu: `toHaveAttribute('aria-activedescendant',
+  'cp-menu-<button>-<item>')` on the menu, not `toBeFocused()` on the
+  item.
+* Status text is `CodePane.pane.statusText`; assertive announcements are
+  the world's live region with `role="alert"` (`page.getByRole('alert')`).
+* Geometry: `layout(page)` gives IDE, pane and its element in CSS pixels;
+  a morph's bounds are in world pixels — multiply by `ZOOM`.
+* After a press the mouse rests on the button: a help bubble may be in
+  the next screenshot. Move the mouse away first (`docs-screenshots.js`
+  does).
+* **A press on the canvas gives the keyboard to Morphic one step later**
+  (`world.onNextStep`, set in `WorldMorph.initEventListeners`): typing
+  into the editor in the same frame goes nowhere — once in a dozen runs.
+  `press()` waits for the step; a test that clicks the canvas with
+  `page.mouse` and then types has to wait itself
+  (`waitForFunction(() => !world.onNextStep)`).
+* A test that passes alone and fails in the full run: repeat it
+  (`--repeat-each=25`) before calling it a flake, and trace `focusin`
+  with a stack — that is how the line above was found.
 
 ## Separate environments (step 12, D15)
 

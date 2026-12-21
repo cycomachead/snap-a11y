@@ -262,6 +262,47 @@
 * tests: 96 (rewritten input group), 93 / 95 (the mapping), 97 (turtle's
   textinput / numinput)
 
+### 2026-12-21 — Snap! + Python, step 14: the pane is drawn by Morphic
+* the code pane is a morph in Snap!'s world, docked beside (or below) the
+  IDE (D17, supersedes D2): new libraries/codepane/morphs.js -
+  CodePaneMorph, its toolbar (ToggleButtonMorphs), tabs (TabMorphs),
+  handles, status line - and dock.js rewritten: the world fills the page
+  again, IDE_Morph.prototype.setExtent is wrapped so that the IDE takes
+  what the pane leaves (and fixLayout, to keep the zoom buttons clear of
+  it); nothing in src/ changed
+* only the texts are HTML: the editor, the console's log and its prompt
+  sit on CodePaneHoleMorphs, whose element in the parallel tree is the
+  visible element. Each frame they are cut out (clip-path) where a menu,
+  a dialog, a help bubble or a dragged block is in front, and take no
+  mouse events while Morphic is dragging
+* menus are MenuMorphs, the keyboard help and the name of a new file are
+  DialogBoxMorphs, hints are help bubbles; colours come from the IDE's
+  theme; the pane is magnified with the world (ZOOM); in a narrow pane
+  the buttons show icons only
+* accessibility: the pane's morphs opt into src/accessibility.js like
+  Snap!'s own - same roles, names and ids as the HTML pane had; one Tab
+  ring with Snap!'s controls, the world's focus ring and live region.
+  Without the layer the pane places its texts itself
+* pane.css shrinks to the two native surfaces; pane.js keeps its
+  interface (new: pane.built, pane.askText, pane.statusText)
+* fixed on the way (project.js): the pane noticed a replaced project only
+  at its next poll - text typed in between was lost and could have been
+  applied to the new project; it now follows IDE_Morph.switchToScene
+* tests: new 86-codepane-morphic; 89-99 click what Morphic draws with
+  press() (helpers/python.js); 91 computes the contrast of what is drawn;
+  98 / 99 extended; sw.js precaches morphs.js (12.3.6-a11y.8)
+* after a review of the new code (seven findings, each reproduced, fixed
+  and tested in spec 86): closing the pane with its own button no longer
+  breaks Snap!'s mouse-over handling (dock.release); the dock lays out
+  again after toggleAppMode and setZoom; the tabs' elements stay in
+  reading order when the pane is opened again; the zoom buttons follow
+  the IDE's corner; a pane that is too low does without its console
+  instead of reaching out of its bounds; Tab from the list of problems;
+  F6 closes an open menu
+* press() waits for Morphic's next step: after a press on the canvas
+  Morphic takes the keyboard back one frame later, and a test that typed
+  at once lost its text now and then (2 failures in a full run)
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

@@ -127,6 +127,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 13 | `13-ask-input.md` | the *ask* block is `input()`, asked on the stage; the console is interactive mode only | done |
 | 14 | `14-morphic-chrome.md` | toolbar, tabs, handles, status and console frame as morphs; native text in Morphic holes | done |
 | 15 | `15-examples.md` | example projects: the URL block, data with the standard library, pandas and Matplotlib on the stage | planned |
+| 16 | `16-trust.md` | Python that comes with a project — opened from a file, the cloud, a link — asks before it runs | planned |
 
 Order rationale: steps 1–2 give an accessible, testable shell before any
 language work; step 3 is the cheapest visible half of the round trip and

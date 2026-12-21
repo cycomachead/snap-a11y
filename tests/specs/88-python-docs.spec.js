@@ -77,7 +77,7 @@ test.describe('python docs: plans, decisions, the extension API', () => {
         const roadmap = read(path.join(DOCS, 'plans', '00-roadmap.md'));
         const rows = Array.from(roadmap.matchAll(
             /^\| (\d+) \| `(\d\d-[\w-]+\.md)` \| .* \| (\w+) \|$/gm));
-        expect(rows.length).toBe(15);
+        expect(rows.length).toBe(16);
         rows.forEach(([, step, file, status]) => {
             const plan = read(path.join(DOCS, 'plans', file));
             // a step is planned (its plan is committed first) or done

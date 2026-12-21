@@ -1038,6 +1038,10 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
                 // Snap!'s variable (parse.js puts it there). In the text
                 // the assignment is in the code itself.
                 this.variable(block.inputs()[0].evaluateOption(), ctx, true);
+            } else if (this.askAndSet(block, ctx)) {
+                // (two blocks, one line: the "set" is done as well)
+                block = block.nextBlock();
+                code = null;
             } else {
                 this.statement(block, ctx);
                 code = library && library.isBare(block, ctx, this) ?
@@ -1045,6 +1049,53 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
             }
             block = block.nextBlock ? block.nextBlock() : null;
         }
+    };
+
+    Generator.prototype.isPrimitive = function (block, selector) {
+        // is the block that primitive - and not a custom block which only
+        // has its name?
+        return block instanceof BlockMorph &&
+            map.selectorOf(block) === selector &&
+            !(block.isCustomBlock && !map.isBootstrapped(block));
+    };
+
+    Generator.prototype.askAndSet = function (block, ctx) {
+        // "ask <q> and wait" directly followed by "set v to (answer)" is
+        // what Python writes as  v = input(q)  - the usual two blocks, the
+        // usual one line (DECISIONS.md, D16). Writes the line and answers
+        // true if the block and its next one are that.
+        var next = block.nextBlock ? block.nextBlock() : null,
+            from = this.lines.length,
+            question,
+            inputs,
+            target;
+        if (!next || !this.isPrimitive(block, 'doAsk') ||
+                !this.isPrimitive(next, 'doSetVar') || next.comment) {
+            return false;
+        }
+        question = block.inputs()[0];
+        inputs = next.inputs();
+        if ((question instanceof InputSlotMorph && question.isEmptySlot()) ||
+                !(inputs[0] instanceof InputSlotMorph) ||
+                inputs[0].isEmptySlot() ||
+                !(this.isPrimitive(inputs[1], 'getLastAnswer') ||
+                    this.isPrimitive(inputs[1], 'reportLastAnswer')) ||
+                inputs[1].comment) {
+            return false;
+        }
+        if (block.comment) {
+            this.comment(block.comment, ctx.indent);
+        }
+        this.nestedComments(block).forEach(each =>
+            this.comment(each, ctx.indent));
+        target = this.variable(inputs[0].evaluateOption(), ctx, true);
+        this.line(ctx.indent, cat(
+            target,
+            ' = ',
+            marked(cat('input(', this.argument(question, ctx), ')'), block)
+        ));
+        this.span(next, from);
+        return true;
     };
 
     Generator.prototype.spells = function (text, ctx) {
@@ -1145,6 +1196,22 @@ CommandSlotMorph, CSlotMorph, ArgMorph, List, StageMorph, isNil, isString*/
     // each handler writes the lines of one command block. Answering
     // `false` means "not one of my cases, write the plain call instead".
     Generator.prototype.statementForms = {
+        doAsk: function (block, ctx) {
+            // "ask ... and wait" is Python's input(): one thing, asked on
+            // the stage whoever runs it (D16). answer() has what was
+            // entered. (Without a question the block asks nothing - that
+            // is not input(), and is written by the block's own name.)
+            var question = block.inputs()[0];
+            if (question instanceof InputSlotMorph && question.isEmptySlot()) {
+                return false;
+            }
+            this.line(ctx.indent, cat(
+                'input(',
+                this.argument(question, ctx),
+                ')'
+            ));
+        },
+
         doSetVar: function (block, ctx) {
             var inputs = block.inputs(),
                 target,

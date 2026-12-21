@@ -314,18 +314,34 @@ class _Stream:
 
 
 def _input(prompt=""):
-    """input(): asks in the pane's console and waits for the answer."""
-    prompt = "" if prompt is None else str(prompt)
+    """input() is Snap!'s "ask": the question is asked on the stage - the
+    sprite says it, the answer is typed into the field there - and what
+    was entered is what input() returns, a str as always. (In the text of
+    a project the "ask" block is written input(...): they are one thing.
+    The prompt of the console is something else: Python's interactive
+    mode.)
+
+    As with the block, a list for a question offers its items to choose
+    from, and the one that was picked is the answer."""
+    choices = isinstance(prompt, (list, tuple))
+    if not choices:
+        prompt = "" if prompt is None else str(prompt)
     if _current is None or not can_run_sync():
-        answer = host.promptBlocking(prompt)
+        answer = host.promptBlocking(
+            " / ".join(str(each) for each in prompt) if choices else prompt)
         if answer is None:
             raise EOFError("input cancelled")
         return str(answer)
-    sys.stdout.write(prompt)
-    answer = suspend("promise", host.readLine(prompt))
+    touch()
+    try:
+        answer = host.ask(list(prompt) if choices else prompt)
+    except JsException as error:
+        raise SnapError(_message_of(error)) from None
+    if type(answer) is str and answer == PENDING:
+        answer = suspend("pending")
     if answer is None:
         raise EOFError("input cancelled")
-    return str(answer)
+    return answer if choices else str(answer)
 
 
 # errors ###################################################################

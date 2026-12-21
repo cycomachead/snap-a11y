@@ -36,15 +36,21 @@
         python value <code> with <name> = <value> ...
                                 a reporter: the value of the expression
         print <values...>       write to the pane's console
-        input <prompt>          ask, and report the answer
+        input <prompt>          ask on the stage, and report the answer
 
     In the text they are simply the code they hold (print(...) and
     input(...) are themselves). In Snap!'s evaluator they call the
     extension primitives defined here, which run the code with CPython:
 
         py_exec(code, with)   py_eval(code, with)   py_print(values)
+        py_input(prompt)
 
-    (input is made of blocks: ask, and report the answer.)
+    Questions. Python's input() and Snap!'s "ask" block are one thing
+    (DECISIONS.md, D16): py_input puts the question up on the stage with
+    Snap!'s own Process.prototype.doAsk and reports the answer - also for
+    Python when it runs the text (bridge.js, host.ask). The one thing it
+    adds: input() without a prompt still asks (an "ask" block without a
+    question does not).
 
     Two environments. The code runs in Python's namespace. It does NOT
     see the variables of the script it sits in, and it cannot set one:
@@ -66,8 +72,9 @@
 */
 
 /*global SnapPython, SnapExtensions, CodePane, Process, List, Context,
-SpriteMorph, XML_Element, MultiArgMorph, InputSlotMorph, BlockMorph, RingMorph,
-CommandSlotMorph, isNil, localize*/
+SpriteMorph, StageMorph, XML_Element, MultiArgMorph, InputSlotMorph, BlockMorph,
+RingMorph, CommandSlotMorph, StagePrompterMorph, StagePickerMorph, isNil,
+localize, detect*/
 
 /*jshint esversion: 11*/
 
@@ -136,8 +143,8 @@ CommandSlotMorph, isNil, localize*/
                 top.inputs()[0] : top,
             name;
         if (!top) {return false; }
-        if (role === 'input') {
-            return top.selector === 'doAsk';
+        if (role === 'input' && top.selector === 'doAsk') {
+            return true; // made of blocks (ask, report the answer): before D16
         }
         if (!call || !/ApplyExtension$/.test(call.selector || '')) {
             return false;
@@ -739,6 +746,68 @@ CommandSlotMorph, isNil, localize*/
     // (what the blocks of the first version call, see library.upgrade)
     SnapExtensions.primitives.set('py_exec(code)', primitive('exec'));
     SnapExtensions.primitives.set('py_eval(code)', primitive('eval'));
+
+    // input(): ask on the stage //////////////////////////////////////////
+
+    library.askPlain = function (proc, stage) {
+        // a question without words: the answer field alone, at the bottom
+        // of the stage. (Snap!'s "ask" does not ask at all then; Python's
+        // input() does.) Process.prototype.doAsk, without the bubble.
+        var active, prompter;
+        stage.keysPressed = {};
+        if (proc.readyToTerminate) {return undefined; }
+        if (!proc.prompter) {
+            active = detect(stage.children, morph =>
+                morph instanceof StagePrompterMorph ||
+                    morph instanceof StagePickerMorph);
+            if (!active) {
+                prompter = new StagePrompterMorph(null);
+                if (stage.scale < 1) {
+                    prompter.setWidth(stage.width() - 10);
+                } else {
+                    prompter.setWidth(stage.dimensions.x - 20);
+                }
+                prompter.fixLayout();
+                prompter.setCenter(stage.center());
+                prompter.setBottom(stage.bottom() - prompter.border);
+                stage.add(prompter);
+                proc.prompter = prompter;
+                prompter.inputField.edit();
+                stage.changed();
+            }
+        } else if (proc.prompter.isDone) {
+            stage.lastAnswer = proc.prompter.answer;
+            proc.prompter.destroy();
+            proc.prompter = null;
+            return null;
+        }
+        proc.pushContext('doYield');
+        proc.pushContext();
+        return undefined;
+    };
+
+    SnapExtensions.primitives.set('py_input(prompt)', function (prompt, proc) {
+        // Python's input(prompt): ask, wait for the answer, report it
+        var stage, question, done;
+        if (prompt instanceof Process) {
+            proc = prompt; // called without an input
+            prompt = '';
+        }
+        question = isNil(prompt) ? '' :
+            (prompt instanceof List ? prompt : String(prompt));
+        stage = proc.homeContext.receiver.parentThatIsA(StageMorph) ||
+            SnapPython.ide.stage;
+        if (question === '') {
+            done = bridge.putUp(proc, '', () =>
+                library.askPlain(proc, stage)) === null;
+        } else {
+            done = proc.doAsk(question) === null;
+        }
+        if (done) {
+            return isNil(stage.lastAnswer) ? '' : stage.lastAnswer;
+        }
+        return undefined; // (waiting: the block is evaluated again)
+    });
 
     SnapExtensions.primitives.set('py_print(values)', function (values, proc) {
         var parts = values instanceof List ? values.itemsArray() : [values],

@@ -157,6 +157,12 @@
             'ClassDef']),
         LOOPS = new Set(['For', 'While', 'AsyncFor']);
 
+    function isEmptyText(node) {
+        // the literal ""
+        return !!node && node.t === 'Constant' && node.k === 'str' &&
+            node.v === '';
+    }
+
     function hasOwn(nodes, types) {
         // does the code contain one of the node types, not counting nested
         // functions / classes?
@@ -1520,6 +1526,20 @@
         return {pairs: pairs, backs: backs};
     };
 
+    Parser.prototype.askFor = function (node, ctx, note) {
+        // input(q) with a question, as the value that is assigned: the
+        // "ask" block for it (its answer is what gets assigned), else null
+        var first = node.args ? node.args[0] : null;
+        if (node.t !== 'Call' || node.func.t !== 'Name' ||
+                node.func.id !== 'input' || node.keywords.length ||
+                node.args.length !== 1 || first.t === 'Starred' ||
+                isEmptyText(first) || ctx.scope.find('input') ||
+                this.definitions.has('input')) {
+            return null;
+        }
+        return B('doAsk', [this.argument(first, null, ctx)], node, note);
+    };
+
     Parser.prototype.loop = function (node, ctx, build) {
         // convert a loop; if its body has to leave it in a way blocks
         // cannot (break, continue), keep the whole loop as Python
@@ -1566,7 +1586,8 @@
 
         Assign: function (node, ctx, note) {
             var target = node.targets[0],
-                name;
+                name,
+                asked;
             if (node.targets.length !== 1) {return null; }
             if (target.t === 'Subscript') {
                 return this.subscriptAssign(target, node.value, ctx, note,
@@ -1574,6 +1595,14 @@
             }
             name = this.assignable(target, ctx);
             if (name === null) {return null; }
+            asked = this.askFor(node.value, ctx, note);
+            if (asked) {
+                // v = input(q): ask, then set v to the answer
+                return [asked, B('doSetVar', [
+                    L(name),
+                    B('getLastAnswer', [])
+                ], node)];
+            }
             return [B('doSetVar', [
                 L(name),
                 this.argument(node.value, null, ctx)
@@ -2843,8 +2872,24 @@
         },
 
         input: function (call) {
-            if (call.asStatement || call.count > 1 || call.starred) {
+            // input(q) is the "ask" block (DECISIONS.md, D16). As a
+            // statement it is that block. Where its value is used it is
+            // the reporter of the library that asks and reports the
+            // answer - except in  v = input(q) , which the assignment
+            // turns into the usual two blocks (see askFor).
+            if (call.count > 1 || call.starred) {
                 return null;
+            }
+            if (call.asStatement) {
+                if (!call.count || isEmptyText(call.first)) {
+                    // no question: "ask" would not ask, input() does -
+                    // kept as Python, which asks whoever runs it
+                    return null;
+                }
+                this.lastCallWasCommand = true;
+                return B('doAsk', [
+                    this.argument(call.first, null, call.ctx)
+                ], call.marked, call.note);
             }
             this.plan.usesLibrary = true;
             return SnapPython.library.inputBlock(

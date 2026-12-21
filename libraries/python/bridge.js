@@ -48,6 +48,13 @@
                 and clone events start the matching Python handlers, and
                 Snap!'s own hat blocks keep quiet so nothing happens twice.
 
+    questions   input() in Python is Snap!'s "ask": the question is asked
+                on the stage by Snap!'s own prompter, for either engine
+                (DECISIONS.md, D16). Added here: the answer field has a
+                name for assistive technology, question and answer are
+                written to the pane's console, and whoever was typing in
+                the pane is taken back there.
+
     variables   Python's and Snap!'s are two sets, and nothing here keeps
                 them equal (docs/python/DECISIONS.md, D15). What crosses,
                 crosses because the program says so: snap_variables[...]
@@ -62,7 +69,8 @@
 */
 
 /*global SnapPython, Process, Context, SpriteMorph, StageMorph, IDE_Morph,
-List, Color, VariableFrame, MultiArgMorph, WatcherMorph, isSnapObject, isNil*/
+List, Color, VariableFrame, MultiArgMorph, WatcherMorph, StagePrompterMorph,
+StagePickerMorph, CodePane, localize, isSnapObject, isNil*/
 
 /*jshint esversion: 11*/
 
@@ -541,6 +549,26 @@ List, Color, VariableFrame, MultiArgMorph, WatcherMorph, isSnapObject, isNil*/
             return a === b;
         },
 
+        ask: function (prompt) {
+            // Python's input(): the question is asked on the stage - by
+            // the primitive that the "input" block of the library calls,
+            // in a real Snap! process of the current sprite, for it has to
+            // wait. Answers the answer, or PENDING.
+            var receiver = scheduler.receiver();
+            if (!receiver) {
+                throw new Error('there is no sprite to ask');
+            }
+            SnapPython.runtime.flush(); // what was printed so far, first
+            prompt = bridge.toSnap(prompt); // (a list: a menu of answers)
+            return bridge.viaProcess(
+                'reportApplyExtension',
+                ['py_input(prompt)', new List([
+                    prompt instanceof List ? prompt : String(prompt)
+                ])],
+                receiver
+            );
+        },
+
         // Snap!'s variables, by their Snap! names, as the current sprite
         // sees them - for Python's snap_variables, the explicit bridge
         getVariable: function (name) {
@@ -811,6 +839,150 @@ List, Color, VariableFrame, MultiArgMorph, WatcherMorph, isSnapObject, isNil*/
         }
         return original.apply(this, arguments);
     });
+
+    // questions //////////////////////////////////////////////////////////
+
+    // "ask" and Python's input() are one thing: Snap!'s prompter on the
+    // stage. Process.prototype.doAsk is followed from the outside - when
+    // it puts a question up, and when the answer is in.
+
+    bridge.asking = undefined; // the question that is being put up
+
+    bridge.questionText = function (question) {
+        // what was asked, as a line of text
+        if (isNil(question)) {return ''; }
+        if (question instanceof List) {
+            return question.itemsArray().map(each => String(each)).join(' / ');
+        }
+        return typeof question === 'string' || typeof question === 'number' ||
+            typeof question === 'boolean' ? String(question) : '';
+    };
+
+    bridge.tagPrompter = function (prompter, question) {
+        // the answer field of the stage, for assistive technology: a text
+        // box that is named by the question it answers (the question
+        // itself is a picture: a speech bubble, or a label on the canvas)
+        var text = this.questionText(question),
+            field = prompter.inputField,
+            button = prompter.button;
+        prompter.pythonQuestion = text;
+        if (field) {
+            field.isAccessible = true;
+            field.ariaRole = 'textbox';
+            field.a11yId = 'snap-answer';
+            field.setAriaLabel(text || localize('Answer'));
+        }
+        if (button) {
+            button.isAccessible = true;
+            button.ariaRole = 'button';
+            button.ariaTag = 'button';
+            button.a11yId = 'snap-answer-accept';
+            button.setAriaLabel(localize('Accept the answer'));
+        }
+    };
+
+    wrap(StagePrompterMorph.prototype, 'init', original => function (
+        question
+    ) {
+        var result = original.apply(this, arguments);
+        bridge.tagPrompter(
+            this,
+            bridge.asking === undefined ? question : bridge.asking
+        );
+        return result;
+    });
+
+    bridge.putUp = function (proc, question, action) {
+        // run `action` - a step of asking for the process - and see to
+        // what it brings: a question on the stage, or its answer
+        var before = proc.prompter,
+            outer = this.asking,
+            active = document.activeElement,
+            result;
+        this.asking = question;
+        try {
+            result = action();
+        } finally {
+            this.asking = outer;
+        }
+        if (!before && proc.prompter) {
+            this.questionOpened(proc.prompter, question, active);
+        } else if (before && !proc.prompter && before.isDone) {
+            this.questionAnswered(before);
+        }
+        return result;
+    };
+
+    wrap(Process.prototype, 'doAsk', original => function (data) {
+        return bridge.putUp(this, data, () => original.apply(this, arguments));
+    });
+
+    bridge.questionOpened = function (prompter, question, active) {
+        var world = SnapPython.ide ? SnapPython.ide.world() : null,
+            pane = CodePane.pane,
+            text = this.questionText(question),
+            runtime = SnapPython.runtime;
+        if (prompter.pythonQuestion === undefined) {
+            prompter.pythonQuestion = text; // (a picker: a menu of answers)
+        }
+        // whoever was typing in the pane - the editor, the prompt - comes
+        // back to where they were once they have answered (the last of
+        // the questions, if one follows the other)
+        if (pane.element && active && pane.element.contains(active)) {
+            this.returnTo = active;
+        }
+        if (world && world.announce && text) {
+            world.announce(text);
+        }
+        if (runtime && runtime.isActive()) {
+            runtime.status(localize('Waiting for an answer on the stage'),
+                'info');
+        }
+    };
+
+    bridge.questionAnswered = function (prompter) {
+        var pane = CodePane.pane,
+            runtime = SnapPython.runtime,
+            question = prompter.pythonQuestion || '',
+            answer = isNil(prompter.answer) ? '' : prompter.answer;
+        if (pane.element) {
+            // question and answer, the way a terminal would show them
+            runtime.flush();
+            pane.print(question + (/\s$/.test(question) || !question ?
+                '' : ' '), 'out');
+            pane.print((answer instanceof List ?
+                answer.itemsArray().join(', ') : String(answer)) + '\n', 'in');
+        }
+        if (runtime && runtime.isActive()) {
+            runtime.restoreStatus();
+        }
+        if (this.returnTo) {
+            window.setTimeout(() => this.returnFocus(), 150);
+        }
+    };
+
+    bridge.returnTo = null; // the element of the pane that had the keyboard
+
+    bridge.returnFocus = function () {
+        // after an answer: back to where the user was typing - unless the
+        // next question is up already (then after that one), or they have
+        // gone somewhere else meanwhile
+        var ide = SnapPython.ide,
+            world = ide ? ide.world() : null,
+            back = this.returnTo,
+            now = document.activeElement;
+        if (!back || (ide && ide.stage && ide.stage.children.some(morph =>
+                morph instanceof StagePrompterMorph ||
+                    morph instanceof StagePickerMorph))) {
+            return;
+        }
+        this.returnTo = null;
+        if (document.contains(back) && (!now || now === document.body ||
+                (world && (now === world.keyboardHandler ||
+                    now === world.worldCanvas)))) {
+            back.focus();
+        }
+    };
 
     // two environments ///////////////////////////////////////////////////
 

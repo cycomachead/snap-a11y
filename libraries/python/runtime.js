@@ -311,6 +311,18 @@
         }
     };
 
+    runtime.restoreStatus = function () {
+        // what the status line says while a program goes about its work
+        // (after something else was shown there for a while)
+        if (this.lastError) {return; }
+        if (this.state === 'running') {
+            this.status(tr('Running…'), 'busy');
+        } else if (this.state === 'listening') {
+            this.status(tr('Waiting for events — Stop ends the program'),
+                'info');
+        }
+    };
+
     // output /////////////////////////////////////////////////////////////
 
     scheduler.write = function (text, stream) {
@@ -666,9 +678,6 @@
             return Promise.resolve();
         }
         this.runCount += quietly ? 0 : 1;
-        if (CodePane.pane.element) {
-            CodePane.pane.cancelQuestions(); // nobody is waiting any more
-        }
         scheduler.stopAll();
         bridge.stopProcesses();
         this.python.forget_handlers();
@@ -756,26 +765,18 @@
         });
     };
 
-    // input(): a line from the console
+    // input() ////////////////////////////////////////////////////////////
 
-    scheduler.readLine = function (prompt) {
-        // answers a promise for the line, undefined if nobody will answer
-        // (Python's None; JavaScript's null is something else there)
-        runtime.flush(); // the question itself is on its way to the log
-        if (!CodePane.pane.element) {
-            return Promise.resolve(scheduler.promptBlocking(prompt));
-        }
-        return CodePane.pane.ask(String(prompt || '')).then(answer =>
-            (answer === null ? undefined : answer));
-    };
+    // input() is Snap!'s "ask": the question is put up on the stage
+    // (bridge.js, host.ask). Only where Python cannot be suspended - a
+    // browser without stack switching - the browser's own dialog asks.
 
     scheduler.promptBlocking = function (prompt) {
-        // where Python cannot be suspended: the browser's own dialog
         var answer;
         runtime.flush();
         answer = window.prompt(String(prompt || ''));
         if (answer !== null && CodePane.pane.element) {
-            // question and answer, as they would stand in the console
+            // question and answer, as they would stand in a terminal
             CodePane.pane.print(String(prompt || ''), 'out');
             CodePane.pane.print(answer + '\n', 'in');
         }

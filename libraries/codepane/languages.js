@@ -58,11 +58,14 @@
             // needs more lines (nothing is run then), else for {} once it
             // has run. echo() - to be called just before anything is run
             // or reported - shows the input in the log; output goes to
-            // CodePane.pane.print(). A program that needs a line of input
-            // asks for it with CodePane.pane.ask(question).
+            // CodePane.pane.print(). (The input line is this interactive
+            // mode and nothing else: a program that asks its user for
+            // something does not get to use it.)
             evaluate: function (source, ide, echo) {...},
             prompt: '>>> ',
             continuationPrompt: '... ',
+            promptLabel: 'Python prompt (interactive mode)', // optional:
+            consoleTitle: 'Console - interactive Python',    // their names
 
             // called once when the pane is first shown with this language,
             // e.g. to start loading a runtime in the background

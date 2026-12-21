@@ -62,6 +62,10 @@ localize, nop*/
         editorLanguage: 'python',
         prompt: '>>> ',
         continuationPrompt: '... ',
+        // the console's input line is Python's interactive mode - and only
+        // that: input() in a program asks on the stage (D16)
+        promptLabel: localize('Python prompt (interactive mode)'),
+        consoleTitle: localize('Console — interactive Python'),
 
         // blocks -> text (generate.js)
         generate: function (target, ide, options) {

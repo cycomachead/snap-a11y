@@ -143,6 +143,7 @@
         this.buildLanguageMenu();
         if (language) {
             pane.setPrompt(language.prompt || '>>>');
+            pane.setPromptLabel(language.promptLabel, language.consoleTitle);
         }
         if (language && language.activate && this.warmedUp !== language) {
             this.warmedUp = language;

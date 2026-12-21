@@ -41,6 +41,8 @@ __all__ = [
     # variables
     "set_variable", "change_variable", "show_variable", "hide_variable",
     "snap_variables", "python", "python_value",
+    # questions
+    "ask",
 ]
 
 _PENDING = _rt.PENDING
@@ -718,6 +720,22 @@ def hide_variable(name):
         f"{_rt.host.receiverName()} {name}"
     _rt.touch()
     _rt.host.hideWatcher(label)
+
+
+# questions #################################################################
+
+def ask(question=""):
+    """The block "ask ... and wait". Python's input() is the same thing -
+    and is what the code pane writes for the block: the question is asked
+    on the stage, the answer is returned, and answer() reports it
+    afterwards. A list for a question offers its items to choose from.
+
+    The one difference is the block's: without a question it asks
+    nothing (and forgets the last answer). input() always asks."""
+    if question is None or (isinstance(question, str) and question == ""):
+        _call("doAsk", "")
+        return ""
+    return builtins.input(question)
 
 
 # Python code as a text #####################################################

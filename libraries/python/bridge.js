@@ -70,7 +70,8 @@
 
 /*global SnapPython, Process, Context, SpriteMorph, StageMorph, IDE_Morph,
 List, Color, VariableFrame, MultiArgMorph, WatcherMorph, StagePrompterMorph,
-StagePickerMorph, CodePane, localize, isSnapObject, isNil*/
+StagePickerMorph, CodePane, Point, ImageData, newCanvas, localize,
+isSnapObject, isNil*/
 
 /*jshint esversion: 11*/
 
@@ -666,6 +667,54 @@ StagePickerMorph, CodePane, localize, isSnapObject, isNil*/
 
         receiversFor: function (owner, target, only, kind) {
             return bridge.receiversFor(owner, target, only, kind);
+        },
+
+        stageExtent: function () {
+            // for a picture that is to fill the stage (Matplotlib, see
+            // py/snap_backend.py): its width and height in steps, and
+            // how many pixels its pen trails keep for a step - more than
+            // one on a dense ("retina") screen
+            var stage = SnapPython.ide.stage,
+                context = stage.penTrails().getContext('2d'),
+                ratio = context.getTransform ? context.getTransform().a : 1;
+            return [
+                stage.dimensions.x,
+                stage.dimensions.y,
+                ratio >= 1 && Number.isFinite(ratio) ? ratio : 1
+            ];
+        },
+
+        pasteImage: function (bytes, width, height, ratio) {
+            // paint a picture (RGBA bytes, row by row; `ratio` pixels
+            // for a step) onto the middle of the stage's pen trails:
+            // "clear" wipes it off, the sprites are in front of it
+            var stage = SnapPython.ide.stage,
+                picture = newCanvas(new Point(width, height), true),
+                scale = +ratio || 1,
+                w = width / scale,
+                h = height / scale;
+            picture.getContext('2d').putImageData(
+                new ImageData(
+                    new Uint8ClampedArray(
+                        bytes.buffer,
+                        bytes.byteOffset,
+                        width * height * 4
+                    ),
+                    width,
+                    height
+                ),
+                0,
+                0
+            );
+            stage.penTrails().getContext('2d').drawImage(
+                picture,
+                (stage.dimensions.x - w) / 2,
+                (stage.dimensions.y - h) / 2,
+                w,
+                h
+            );
+            stage.cachedPenTrailsMorph = null;
+            stage.changed();
         }
     });
 

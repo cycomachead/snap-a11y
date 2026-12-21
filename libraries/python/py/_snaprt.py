@@ -20,10 +20,12 @@ import builtins
 import codeop
 import keyword
 import linecache
+import os
 import signal
 import sys
 import time
 import traceback
+import warnings
 
 from collections.abc import ItemsView, Iterator, KeysView, ValuesView
 
@@ -994,6 +996,16 @@ def install(js_host):
     """Called once by runtime.js after the files are in place."""
     global host
     host = js_host
+    # plt.show() paints onto the stage (py/snap_backend.py)
+    os.environ.setdefault("MPLBACKEND", "module://snap_backend")
+    # The Matplotlib that comes with this Pyodide warns that "the width
+    # parameter as float was deprecated" wherever its own code hands an
+    # int to its font module (FT2Image(3, 4) does it): nothing a program
+    # could do anything about, and four lines of it for a plot with a
+    # logarithmic axis.
+    warnings.filterwarnings(
+        "ignore", category=DeprecationWarning,
+        message=r"The \w+ parameter as float was deprecated in Matplotlib")
     sys.stdout = _Stream("out")
     sys.stderr = _Stream("err")
     sys.displayhook = _displayhook

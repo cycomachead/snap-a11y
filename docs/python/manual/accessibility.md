@@ -45,10 +45,15 @@ the same keys for indenting and leaving.
 * The **status line** is a status region: *Blocks are up to date*,
   *Running…*, *Finished*, the message of a syntax error.
 * An **error that stops the program** is announced at once, with its line.
-* The **console** is a log: what the program prints, the value of what
-  you entered, and the questions of `input()` are read as they appear.
-* When a program asks a question, the input line is called *Answer for
-  the program*. Focus moves there only if you are working in the pane.
+* The **console** is a log: what the program prints and the value of
+  what you entered are read as they appear. Its input line is called
+  *Python prompt (interactive mode)*, always.
+* When a program asks a question — `input()`, or the *ask* block — the
+  question is announced and the keyboard moves to the **answer field on
+  the stage**, a text box that is named by the question. **Enter**
+  accepts the answer. Question and answer are then added to the log, and
+  if you were typing in the editor or at the prompt, the keyboard returns
+  there.
 
 ## Blocks and text point at each other
 

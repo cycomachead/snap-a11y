@@ -208,3 +208,27 @@ only the hard-won, non-obvious part.
 * Tests of a group share a page: do not assert the complete list of
   global variables, compare with what was there before the run.
 
+## Questions (step 13, D16)
+
+* `input()` **is** the ask block: `_snaprt._input` -> `host.ask` ->
+  `bridge.viaProcess('reportApplyExtension', ['py_input(prompt)', ...])`.
+  Do not route it through `host.call`: `reportApplyExtension` looks like
+  a synchronous reporter there, is tried with the stand-in process first,
+  and `doAsk` would have put a prompter on the stage before the stand-in
+  gives up - an orphan that nobody takes down.
+* `Process.prototype.doAsk` answers `null` when the answer is in and
+  `undefined` while it waits (it has pushed its own yield contexts by
+  then): `py_input` just passes that on.
+* An *ask* without a question does not ask (it cancels other questions
+  and clears the answer). `input()` without a prompt must:
+  `library.askPlain` puts up a bare `StagePrompterMorph(null)`.
+* The prompter is tagged in a wrapper of `StagePrompterMorph.prototype
+  .init` because `doAsk` adds it to the stage and calls
+  `inputField.edit()` in one go: the parallel element has to exist, with
+  role `textbox` and its name, before `world.a11yPrepareTextEdit` looks
+  for it. The question reaches `init` through `bridge.asking` (a sprite's
+  prompter is constructed without it - the bubble has it).
+* Tests answer with `answerOnStage(page, text, question)` and look with
+  `stageQuestion(page)` (`tests/helpers/python.js`); real key presses go
+  to Morphic's key receiver (`world.keyboardHandler`).
+

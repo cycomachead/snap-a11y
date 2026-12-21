@@ -201,7 +201,7 @@ a hat is `@script`. See [](blocks-and-code.md).
 | frames | `frames()` |
 | yields | `yields()` |
 | processes | `processes()` |
-| ask ( ) and wait | `ask("what's your name?")` |
+| ask ( ) and wait | `input("what's your name?")` |
 | answer | `answer()` |
 | mouse position | `mouse_position()` |
 | mouse x | `mouse_x()` |

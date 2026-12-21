@@ -64,6 +64,8 @@ same block — every script that uses it follows.
 | *report (x)* | `return x` |
 | *script variables (a)* | just assign: `a = 1` |
 | *set [score] to (0)*, *change [score] by (1)* | `score = 0`, `score += 1` |
+| *ask (Name?) and wait*, then *set [name] to (answer)* | `name = input("Name?")` |
+| *ask (Ready?) and wait* by itself; *answer* | `input("Ready?")`; `answer()` |
 | *( ) + ( )*, *( ) < ( )*, *⟨ ⟩ and ⟨ ⟩*, *not ⟨ ⟩* | `a + b`, `a < b`, `a and b`, `not a` |
 | *if ⟨c⟩ then (a) else (b)* | `a if c else b` |
 | *join (hello ) (name)* | `f"hello {name}"` |
@@ -116,7 +118,7 @@ word, in the blocks of the *Python* palette:
 | *python ⟨code⟩ with ⟨name⟩ = ⟨value⟩ …* | statements: `import math`, a whole `class`, a `try` |
 | *python value ⟨code⟩ with ⟨name⟩ = ⟨value⟩ …* | an expression: `{"a": 1}`, `math.pi`, `sorted(names)` |
 | *print ( )* | `print(…)` |
-| *input ( )* | `input(…)` |
+| *input ( )* | `input(…)` where its value is used inside an expression: `int(input("How many?"))` — it asks like the *ask* block and reports the answer |
 
 :::{figure} images/python-blocks.png
 :alt: A script made from typed Python. Lines that have blocks are ordinary Snap! blocks; an import statement and a class definition sit in gray-blue blocks labelled python.

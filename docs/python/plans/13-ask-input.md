@@ -1,6 +1,6 @@
 # Step 13 — `ask` is `input`; interactive mode is something else
 
-*Status: planned.*
+*Status: done.*
 
 The review: "ask should be like input, we should distinguish between
 interactive mode like input and when the actual input function is
@@ -56,4 +56,62 @@ directions, including the `v = input(q)` pair and old `ask(...)` text.
 
 ## Outcome
 
-*(filled in when the step lands)*
+Done as planned; the decision is D16. What the plan did not foresee:
+
+* **An empty question.** Snap<em>!</em>'s *ask* does not ask when the
+  question is empty; Python's `input()` always reads a line. `input()`
+  and `input("")` therefore put up the answer field by itself
+  (`library.askPlain`), in both engines; the block without a question is
+  written `ask("")` and asks nothing, as in Snap<em>!</em>.
+* **A list as the question.** The block offers the items as a menu. Text
+  → blocks cannot know what `input(options)` will hold, so `input()`
+  does the same when it is handed a list.
+* **One primitive for both engines.** Instead of teaching the Python
+  side to drive the prompter, the library got `py_input(prompt)`; the
+  *input* block of the library calls it and Python's `input()` runs the
+  very same primitive in a Snap<em>!</em> process. What the two engines
+  do cannot drift apart, because there is one of it.
+* **The transcript is written when the answer is in**, as one line
+  (`Who are you? Ada`), not the question first: the question is already
+  announced by the answer field, and a second announcement by the log
+  would have read it twice to a screen reader.
+* **The keyboard comes back.** A question takes the keyboard to the
+  stage (that is *ask*). Whoever was typing in the pane gets it back
+  after the last answer of a row of questions.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `96-python-console` "a program that calls input() asks the way the ask block does" (bubble, named field, key receiver named, status line, log, focus returned, not in the prompt's history) | pass |
+| `96-python-console` "the prompt goes on being Python while a program waits for an answer" | pass |
+| `96-python-console` "Stop withdraws the question" | pass |
+| `96-python-console` "input() at the prompt asks on the stage too, and gives the keyboard back" | pass |
+| `96-python-console` "input() without a prompt still asks; a list offers its items; answer() has the answer" | pass |
+| `96-python-console` "ask() is input() under the block's name; the stage asks in the answer box itself" | pass |
+| `96-python-console` "the ask block run by Snap! is the same thing: named, and in the log" | pass |
+| `96-python-console` "the pane and the answer field are accessible with a question showing" (axe on the pane and on the answer field; roles and names) | pass |
+| `96-python-console` without stack switching: the browser's own dialog | pass |
+| `93-python-generate` / `95-python-parse`: four new statement cases (ask ⇄ `input`, ask + set ⇄ `v = input(q)`, a set that does not follow directly, a list, no question) and two "Python as people write it" cases, both directions | pass |
+| `95-python-parse` "print writes to the console; input asks on the stage, as the ask block it is" (run by Snap<em>!</em>) | pass |
+| `97-python-turtle` "textinput and numinput ask on the stage, like input()" | pass |
+| `89`, `91` (names of the console's parts) | pass |
+| the whole suite (311 tests) | 288 passed, 22 skipped (the `fixme`s that were there before), 1 failed: `88-python-docs` found the generated table of blocks stale (*ask* is now written `input(…)`) |
+| `npm run docs:reference`, then `88-python-docs` again (8 tests) | pass |
+| the manual, built strictly | 8 pages, no warnings |
+
+### Limits
+
+* Without WebAssembly stack switching `input()` uses the browser's
+  prompt dialog.
+* `input(q)` with a `q` that is empty only at run time: asks in Python,
+  does not in the block.
+* *set [v] to (input ⟨q⟩)* built by hand comes back from the text as
+  *ask* + *set*.
+* What is typed between the question appearing and being noticed goes
+  into the answer field (as with any *ask*).
+* The accessible name of the answer field comes from the extension
+  (`bridge.js`); plain `snap.html` without the extension does not name
+  it. Proposed for `src/accessibility.js` in `EXTENSION-API.md`.
+* Not tried with a screen reader by a person; the names and roles are
+  asserted, the speech is not.

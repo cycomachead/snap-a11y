@@ -117,7 +117,7 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 10 | `10-docs.md` | manual pages (MyST) + generated screenshots, extension API reference, notes on further languages | done |
 | 11 | `11-local-install.md` | Pyodide, Monaco and the data packages installed into the site by one command; no CDN at run time | done |
 | 12 | `12-environments.md` | Python's variables and Snap<em>!</em>'s are two sets; values cross only where the program says so | done |
-| 13 | `13-ask-input.md` | the *ask* block is `input()`, asked on the stage; the console is interactive mode only | planned |
+| 13 | `13-ask-input.md` | the *ask* block is `input()`, asked on the stage; the console is interactive mode only | done |
 | 14 | `14-morphic-chrome.md` | toolbar, tabs, handles, status and console frame as morphs; native text in Morphic holes | planned |
 | 15 | `15-examples.md` | example projects: the URL block, data with the standard library, pandas and Matplotlib on the stage | planned |
 

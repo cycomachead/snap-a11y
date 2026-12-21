@@ -52,7 +52,10 @@ be found.
   it cannot `wait`.
 * Browsers without WebAssembly stack switching (JSPI) run a Python
   program without concurrency and without animation; `input()` then uses
-  the browser's own dialog.
+  the browser's own dialog instead of asking on the stage.
+* `input(q)` asks even if `q` is empty; the *ask* block it is written as
+  does not. The two engines differ for a question that only turns out to
+  be empty when the program runs.
 * Threads (`threading`), sockets and anything else a web page may not do
   are not available.
 * Of the packages beyond the standard library, the ones the site

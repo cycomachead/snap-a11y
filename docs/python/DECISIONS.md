@@ -288,6 +288,10 @@ and `python value ⟨code⟩ with …` (primitives `py_exec(code, with)`,
 `py_eval(code, with)`): what the code is to know is handed to it, and what
 it leaves is read back with a block. D15 has the rules.
 
+**Amended in step 13 (D16).** The `input ⟨prompt⟩` block is no longer made
+of *ask* and *answer*; it calls the primitive `py_input(prompt)`, which
+is what Python's own `input()` calls as well.
+
 ## D10 — Two engines, one at a time
 
 **Decision.** A project can be run by the Snap<em>!</em> evaluator (blocks)
@@ -530,3 +534,94 @@ keep working. The code of such a block no longer sees the script's
 variables; the pairs appear the next time that script's text is turned
 into blocks (any edit of it), and until then a missing name is reported
 with the hint above.
+
+## D16 — *ask* is `input()`; the console is interactive mode (changes D7, D9)
+
+**Context.** The review: "ask should be like input, we should distinguish
+between interactive mode like input and when the actual input function is
+called." In the first version Snap<em>!</em>'s *ask* block was written
+`ask("…")` with `answer()` beside it; Python's `input()` was something
+else, read from the one input line of the console; and that line was the
+`>>>` prompt as well — one field, relabelled `?`, did both jobs.
+
+**Decision.**
+
+1. **One mechanism.** `input(prompt)` *is* Snap<em>!</em>'s ask. The
+   sprite says the question in its speech bubble (the stage and hidden
+   sprites show it in the answer box), the answer is typed into the field
+   at the bottom of the stage, and the call returns it — a `str`, as
+   always. This is `Process.prototype.doAsk`, unchanged, whoever runs the
+   program: the primitive `py_input(prompt)` calls it for the blocks, and
+   Python's `input()` runs that primitive in a Snap<em>!</em> process of
+   the current sprite. `answer()` reports the last answer after either.
+2. **One spelling.**
+
+   | Blocks | Python |
+   |---|---|
+   | *ask ⟨q⟩ and wait* | `input(q)` |
+   | *ask ⟨q⟩ and wait*, directly followed by *set [v] to (answer)* | `v = input(q)` |
+   | *answer* | `answer()` |
+   | *input ⟨q⟩* (the reporter of the Python library) | `input(q)` inside an expression: `say(join("Hello ", input("Name?")))` |
+
+   `ask(q)` is still read — and still a function, `input` under the
+   block's name — but no longer written.
+3. **The console is interactive mode, and only that.** Its input line is
+   Python's `>>>` prompt: named *Python prompt (interactive mode)*, under
+   the title *Console — interactive Python*. It never turns into a
+   question. While a program waits for an answer the status line says
+   *Waiting for an answer on the stage*, and the prompt goes on running
+   Python. When the answer is in, question and answer are written to the
+   log on one line (`Who are you? Ada`), so the log reads like a terminal
+   session — for either engine.
+4. **Accessible.** The answer field of the stage is a text box in the
+   parallel DOM, named by the question (*Answer* if there is none), with
+   a button *Accept the answer*; the question is announced. Whoever was
+   typing in the pane when the question came — in the editor, at the
+   prompt — gets the keyboard back after the last answer.
+
+**Why.** A learner who moves from *ask* to `input()` should find the same
+thing, not a second way of being asked that lives in another corner of
+the window. And a field that is sometimes a Python prompt and sometimes
+the program's question cannot be told apart by its position, only by a
+one-character label — least of all by someone who does not see it.
+
+**Where Snap<em>!</em> and Python differ, Python's `input()` wins for
+`input()`, the block for `ask()`:**
+
+* `input()` without a prompt (and `input("")`) still asks: the answer
+  field appears alone. An *ask* block without a question asks nothing —
+  that is written `ask("")`, and `x = input()` is the library's
+  *input ⟨⟩* reporter, which asks.
+* A list as the question offers its items to choose from, as the block
+  does — also for `input([...])`, where CPython would print the list.
+  (Text → blocks cannot know whether `input(options)` holds a list, so
+  the two engines have to agree whatever it holds.)
+
+**How it is done without touching `src/`.** `bridge.js` wraps
+`Process.prototype.doAsk` and `StagePrompterMorph.prototype.init` at
+load time: to name the answer field, to log question and answer, and to
+return the keyboard. The *ask* block of a project that never opens the
+pane is not changed by this — though while the extension is loaded its
+answer field is named too, which plain Snap<em>!</em> in this fork does
+not do yet (a candidate for `src/accessibility.js`).
+
+**Rejected.** Keeping the question in the console and only relabelling
+it more clearly (still one field for two things, and *ask* and `input`
+would remain two mechanisms). A dialog box for `input()` (a third
+mechanism; modal; hides the stage the question is about).
+
+**Known costs.**
+
+* A browser without WebAssembly stack switching cannot suspend Python:
+  there `input()` uses the browser's own prompt dialog, as before.
+* `input(q)` where `q` turns out to be the empty text at run time asks
+  when Python runs the text and does not when Snap<em>!</em> runs the
+  *ask* block it became.
+* `v = input(q)` written as *set [v] to (input ⟨q⟩)* by hand comes back
+  from the text as the two blocks *ask* and *set* (one spelling, two
+  shapes of blocks — the class of D7's "one spelling" cases).
+* The keyboard goes to the stage when a question comes, as with any
+  *ask* in Snap<em>!</em> — also for someone typing in the editor at
+  that moment. It comes back afterwards, but what was typed in between
+  went into the answer.
+

@@ -240,6 +240,28 @@
   forms, numbers, lists, prelude), 96 (console), 99 (first-version
   projects)
 
+### 2026-12-21 — Snap! + Python, step 13: ask is input(), the console is interactive mode
+* Python's input() and the "ask" block are one thing (D16): the question
+  is asked on the stage by Snap!'s own Process.prototype.doAsk, whoever
+  runs the program. New primitive py_input(prompt) (library.js) - the
+  library's "input" block calls it, and so does Python's input()
+  (bridge.js, host.ask: in a Snap! process of the current sprite)
+* in the text the ask block is input(q); "ask, then set v to (answer)"
+  is v = input(q) (generate.js: askAndSet; parse.js: askFor); ask(q) is
+  still read, answer() is the answer block
+* the console's input line is Python's >>> prompt and nothing else
+  (pane.ask / answer / cancelQuestions are gone); its name is "Python
+  prompt (interactive mode)", the console's title says "interactive
+  Python"; the status line says where a program is waiting
+* bridge.js wraps doAsk and StagePrompterMorph.init: the answer field is
+  a text box named by the question in the parallel DOM, the question is
+  announced, question and answer are written to the console's log, and
+  whoever was typing in the pane gets the keyboard back
+* input() without a prompt asks (a bare answer field); a list offers
+  choices, as the block does
+* tests: 96 (rewritten input group), 93 / 95 (the mapping), 97 (turtle's
+  textinput / numinput)
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

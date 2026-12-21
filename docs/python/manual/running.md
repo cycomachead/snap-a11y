@@ -25,13 +25,17 @@ Snap<em>!</em>'s *warp*.
 
 ## The console
 
-The line at the bottom of the pane is a Python prompt.
+The line at the bottom of the pane is Python's prompt — `>>>`, the
+*interactive mode* you get when you start `python` in a terminal. It is
+that and nothing else: a program that asks its user something does so on
+the stage ([](#asking-input)).
 
 :::{figure} images/console.png
-:alt: The console of the code pane. After the prompt someone typed 2 + 2 and got 4, called a function of the program, and answered a question the program asked with input.
+:alt: The console of the code pane, titled Console, interactive Python. After the prompt someone typed 2 + 2 and got 4 and called a function of the program. A line above shows a question the program asked on the stage together with its answer.
 :label: fig-console
 
-The console: values, functions of the program, questions.
+The console: values, functions of the program — and, in the log, what the
+program asked on the stage.
 :::
 
 * **Enter** runs what you typed; the value of an expression is shown.
@@ -47,9 +51,40 @@ The console: values, functions of the program, questions.
   the prompt.
 * It acts on the sprite whose tab is showing: `move(10)` moves that one.
 
-A program that calls `input()` asks in the same place: the question
-appears in the log, the prompt turns into `?`, and what you enter is the
-answer.
+(asking-input)=
+## Asking: `input()` is the *ask* block
+
+`input("What is your name?")` and the block *ask (What is your name?) and
+wait* are one and the same. The sprite asks in a speech bubble, the
+answer is typed into the field at the bottom of the stage, and `input()`
+returns it. It does not matter who runs the program — Python or
+Snap<em>!</em> — and it does not matter whether the line is in a program
+or typed at the prompt.
+
+```python
+name = input("What is your name?")     # ask, then: set name to (answer)
+input("Ready?")                        # ask ... and wait
+if answer() == "yes":                  # the block (answer)
+    say(f"Go, {name}!")
+```
+
+:::{figure} images/input.png
+:alt: The stage while a Python program waits at input. The sprite says the question in a speech bubble and an answer field with a check mark button is open at the bottom of the stage. Beside it the code pane's status line reads Waiting for an answer on the stage, and the console still shows the Python prompt.
+:label: fig-input
+
+`input()` asks on the stage; the console's prompt stays Python's.
+:::
+
+* While the program waits, the status line says *Waiting for an answer on
+  the stage*. The console's prompt is still Python's: what you type there
+  is run, it is not taken for the answer.
+* When the answer is in, question and answer are written to the console's
+  log — `What is your name? Ada` — so the log reads like a terminal.
+* `input()` without a prompt asks all the same: the answer field appears
+  by itself.
+* As with the block, a list offers choices: `input(["red", "green"])`.
+* If you were typing in the editor or at the prompt when the question
+  came, the keyboard returns there after you answered.
 
 ## Errors
 

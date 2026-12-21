@@ -42,7 +42,8 @@ already tested.
 5. **`libraries/python.xml`** + entry in `libraries/LIBRARIES.json` — the
    library that carries `__module__python__`.
 6. **`python.html`** — launcher: `snap.html` + the bootstrap script;
-   `?view=python|split` selects the initial view.
+   `?view=python|split` selects the initial view. (As built, the values
+   are `split`, `code` and `none`.)
 7. **Tests** — `tests/specs/90-python-pane.spec.js` (loads through all three
    entry points, layout, resize, close restores the full-window canvas) and
    `tests/specs/91-python-a11y.spec.js` (axe on the pane in light / dark,

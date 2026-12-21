@@ -81,6 +81,17 @@ be found.
 ## Files and projects
 
 * No folders, packages or binary files.
+* A project of your own asks ["Run Python?"](#run-python) once each time
+  you open it again: the page does not remember which projects are
+  yours. In Snap<em>!</em> itself (not `python.html`) the project you
+  import the Python library into asks once, too.
+* A link that opens a project *and starts it* (`#run:`) starts it while
+  the pane is still loading; its Python blocks then ask, or fail.
+* A Matplotlib figure is a picture of the stage's size: not sharper on
+  an enlarged stage, and not interactive. What `show()` says about it on
+  the console comes from titles, labels and counts, not from the values.
+* The examples *Weather* and *Penguins* fetch from the web when they
+  run.
 * A sprite that is renamed while the pane is closed loses its typed text
   (not its blocks).
 * Saving to the Snap<em>!</em>Cloud needs nothing new on the server; it

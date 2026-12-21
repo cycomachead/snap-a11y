@@ -8,8 +8,9 @@ const { test } = require('@playwright/test');
 const {
     press,
     loadPython, loadRuntime, ideEval, setBrightTheme, stageQuestion,
-    answerOnStage
+    answerOnStage, pythonQuestion
 } = require('../helpers/python');
+const examples = require('../helpers/python-examples');
 
 const IMAGES = path.join(__dirname, '..', '..', 'docs', 'python', 'manual',
     'images');
@@ -234,4 +235,70 @@ test('bright theme, docked below', async ({ page }) => {
     await shot(page, 'bright');
     await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Dock below' }));
     await setBrightTheme(page, false);
+});
+
+// the examples (what they fetch is answered from tests/fixtures/web) /////
+
+async function example(page, id) {
+    await examples.routeWeb(page);
+    await page.evaluate(which => window.SnapPython.examples.open(which), id);
+    await page.waitForFunction(which =>
+        window.SnapPython.examples.current === which &&
+            !/Editing|Converting/.test(window.CodePane.pane.statusText), id);
+}
+
+function ended(page) {
+    return page.waitForFunction(() => {
+        const ide = window.SnapPython.ide,
+            runtime = window.SnapPython.runtime;
+        return ['idle', 'listening'].includes(runtime.state) &&
+            !window.SnapPython.scheduler.threads.size &&
+            !/Running|Loading/.test(window.CodePane.pane.statusText) &&
+            !ide.stage.threads.processes.some(each => each.isRunning());
+    }, null, { timeout: 120000 });
+}
+
+test('example: weather', async ({ page }) => {
+    await example(page, 'weather');
+    // the green flag: Snap! runs the blocks
+    await ideEval(page, ide => ide.runScripts());
+    await page.waitForTimeout(300);
+    await ended(page);
+    await page.waitForTimeout(400);
+    await shot(page, 'example-weather');
+});
+
+test('example: penguins', async ({ page }) => {
+    await example(page, 'penguins');
+    await press(page.getByRole('toolbar', { name: 'Code pane' }).getByRole('button', { name: 'Code only' }));
+    await run(page);
+    await ended(page);
+    await page.evaluate(() => window.CodePane.pane.setConsoleShare(0.3));
+    await page.waitForTimeout(400);
+    await shot(page, 'example-penguins');
+});
+
+test('example: planets', async ({ page }) => {
+    test.setTimeout(180000);
+    await example(page, 'planets');
+    await run(page);
+    await ended(page);
+    await page.evaluate(() => window.CodePane.pane.setConsoleShare(0.4));
+    await page.waitForTimeout(400);
+    await shot(page, 'example-planets');
+});
+
+test('a project that was opened asks before its Python runs', async ({ page }) => {
+    const fs = require('fs');
+    await ideEval(page, (ide, xml) => ide.openProjectString(xml),
+        fs.readFileSync(examples.builtPath('weather'), 'utf8'));
+    await page.waitForFunction(() =>
+        window.SnapPython.ide.getProjectName() === 'Weather' &&
+            !/Editing|Converting/.test(window.CodePane.pane.statusText));
+    await examples.routeWeb(page);
+    await ideEval(page, ide => ide.runScripts());
+    await pythonQuestion(page).waitFor();
+    await page.waitForTimeout(400);
+    await shot(page, 'run-python');
+    await press(pythonQuestion(page).getByRole('button', { name: 'No' }));
 });

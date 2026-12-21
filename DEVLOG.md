@@ -328,6 +328,97 @@
   Morphic takes the keyboard back one frame later, and a test that typed
   at once lost its text now and then (2 failures in a full run)
 
+### 2026-12-21 — Snap! + Python: Python blocks get their share of the frame
+* found while trying the examples of step 15 (plt.show() in a block took
+  15 s), older than this round: Python in a block ran about 25 times
+  slower than the same Python in a program. (1) Snap!'s "quicksteps"
+  (10.4) step a script that does not animate again and again until the
+  frame is used up; the script that waits for a Python block polled -
+  4 600 steps a frame, all of its 17 ms. library.wait(): such a script
+  counts as animated, one step per frame. (2) the browser continues a
+  suspended Python stack in a task of its own, after the callbacks of
+  the frame; the time slice was counted from the pump and was over
+  before the thread ran. scheduler.running(): Python says when a thread
+  really runs, the slice starts there
+* measured: 300 000 additions in a block 0.81 s -> 0.03 s; plt.show()
+  15 s -> 0.4 s; with a script of Snap!'s computing at the same time
+  0.06 - 0.1 s
+* the status line no longer stays at "Loading numpy, …" when a block
+  needed a package (runtime.ensurePackages puts back what it said)
+* D5 amended; tests in 94 (a slice starts when the thread runs) and 95
+  (a waiting script is stepped once a frame) - each fails without its fix
+
+### 2026-12-21 — Snap! + Python: iterators cross into Snap! as lists
+* what zip(), enumerate(), map() or a generator answer, and the keys,
+  values and items of a dictionary, cross into Snap! as the list of what
+  they yield - they were opaque Python objects, and "for pair in
+  zip(a, b):", a "for each" block, stopped with "expecting a list".
+  Made in Python, in the block's thread (_snaprt._crossing), so a
+  generator can wait and be stopped; bridge.toSnap for inputs of blocks
+* D15 amended; manual: blocks and code (the table of what comes back);
+  tests in 94 and 95
+
+### 2026-12-21 — Snap! + Python, step 15: examples; Matplotlib on the stage
+* three example projects (D18): Weather (the url block, json, the pen),
+  Penguins (a table from the web, a module of the project, a scatter
+  plot by the sprite), Planets (pandas, NumPy, Matplotlib). Sources are
+  text in libraries/python/examples/src/<id>/; "npm run examples:build"
+  (tests/tools/examples-build.js) types them into the real pane and
+  saves <id>.xml and index.json - the blocks are what the parser makes
+  of the text
+* opened by id: the pane's File menu ("Example: Weather" ...; the
+  language tells the pane what it has - project.exampleItems) and
+  python.html?example=<id>. An id is looked up in the index; nothing
+  typed or linked decides where a project is fetched from
+* new libraries/python/py/snap_backend.py: a Matplotlib backend -
+  plt.show() renders the figure for the stage's pixels and pastes it
+  into the pen trails (bridge.js: stageExtent, pasteImage), and prints
+  what the figure shows (titles, axes, counts) for whoever cannot see it
+* tests: new 87-python-examples (each example under both engines, the
+  built files against their sources, Matplotlib; the web is answered
+  from tests/fixtures/web/); manual: a page "Examples" with pictures
+* extension version 0.4.0; sw.js precaches the new files
+  (12.3.6-a11y.9)
+
+### 2026-12-21 — Snap! + Python, step 16: Python that comes with a project asks first
+* found while step 15 added a link that opens a project, and as old as
+  the extension: Python is not confined ("import js" is the page), and
+  the extension's blocks ran it for any project - opened from a file,
+  the cloud or by a link (#run: starts it), in plain snap.html as well
+  (autoload). Snap! itself only runs a project's JavaScript with
+  "JavaScript extensions" switched on
+* now (D19): a project's Python runs if the project was made in this
+  page (the start project of python.html, a new project, a new scene)
+  or is one of the shipped examples. Any other project asks once, in a
+  Snap! dialog ("Run Python?"), before a block, Run, the green flag of
+  the Python view or the prompt runs any of it; "No" runs nothing.
+  Imported blocks, sprites and scripts make a project ask again; with
+  "JavaScript extensions" on there is no question
+* init.js keeps the set of own scenes from the moment it loads, by
+  wrapping IDE_Morph's init / newProject / openProject /
+  openProjectString / rawOpenProjectString and the four rawOpen...String
+  imports, and SnapSerializer.serialize (the project Snap! writes out
+  and reads back in for a new language or block size stays what it
+  was). By provenance, never by content. New libraries/python/trust.js
+  asks; a "Yes" counts only after 0.7 s
+* the first version let Python run exactly where it matters: a #run:
+  link starts the scripts before the extension has found the IDE, and
+  "no project known" was answered with yes. Found by the spec; now
+  nothing runs where the project cannot be told
+* a script that was stopped while it waited for Python to load (or for
+  the answer) no longer runs afterwards
+* tests: new 85-python-trust; 98 / 99 allow their own projects
+
+### 2026-12-21 — Snap! + Python: a servable copy, and the demo
+* new libraries/python/tools/site.js ("npm run site -- <folder>" in
+  libraries/python): copies what a web server needs - pages, sources,
+  media, help, libraries with the extension and its vendor folder - and
+  nothing else; every address relative; checks sw.js's precache list
+  against the copy; takes Snap!'s usage counter out of the pages unless
+  --keep-analytics; --start python.html for the folder's index
+* the prototype is at github.com/cycomachead/snap-demos (snap-python/),
+  with an index page that says how to try it
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings
@@ -521,33 +612,3 @@
   by tests/specs/05-fixtures.spec.js
 * added .agents/ notes (architecture, caching, testing) for future
   contributors and coding agents
-
-### 2026-12-21 — Snap! + Python: Python blocks get their share of the frame
-* found while trying the examples of step 15 (plt.show() in a block took
-  15 s), older than this round: Python in a block ran about 25 times
-  slower than the same Python in a program. (1) Snap!'s "quicksteps"
-  (10.4) step a script that does not animate again and again until the
-  frame is used up; the script that waits for a Python block polled -
-  4 600 steps a frame, all of its 17 ms. library.wait(): such a script
-  counts as animated, one step per frame. (2) the browser continues a
-  suspended Python stack in a task of its own, after the callbacks of
-  the frame; the time slice was counted from the pump and was over
-  before the thread ran. scheduler.running(): Python says when a thread
-  really runs, the slice starts there
-* measured: 300 000 additions in a block 0.81 s -> 0.03 s; plt.show()
-  15 s -> 0.4 s; with a script of Snap!'s computing at the same time
-  0.06 - 0.1 s
-* the status line no longer stays at "Loading numpy, …" when a block
-  needed a package (runtime.ensurePackages puts back what it said)
-* D5 amended; tests in 94 (a slice starts when the thread runs) and 95
-  (a waiting script is stepped once a frame) - each fails without its fix
-
-### 2026-12-21 — Snap! + Python: iterators cross into Snap! as lists
-* what zip(), enumerate(), map() or a generator answer, and the keys,
-  values and items of a dictionary, cross into Snap! as the list of what
-  they yield - they were opaque Python objects, and "for pair in
-  zip(a, b):", a "for each" block, stopped with "expecting a list".
-  Made in Python, in the block's thread (_snaprt._crossing), so a
-  generator can wait and be stopped; bridge.toSnap for inputs of blocks
-* D15 amended; manual: blocks and code (the table of what comes back);
-  tests in 94 and 95

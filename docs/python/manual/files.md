@@ -5,10 +5,11 @@ title: Files and projects
 ## The File menu
 
 :::{figure} images/files.png
-:alt: The code pane with its File menu open, one of Snap!'s menus, offering Open into this document, Add files, New file and Save as Sprite.py. Behind it the tabs show two files of the project, helpers.py and words.txt, next to Global, Stage and Sprite.
+:alt: The code pane with its File menu open, one of Snap!'s menus, offering Open into this document, Add files, New file and Save as Sprite.py, and below a line the three examples: Weather, Penguins and Planets. Behind the menu is the row of tabs: Global and Stage to its left and, to its right, the tab of words.txt, a file of the project. The editor shows a program that imports helpers, another file of the project, and reads words.txt.
 :label: fig-files
 
-The File menu, and two files of the project among the tabs.
+The File menu. The project has two files of its own, `helpers.py` and
+`words.txt`; each has a tab.
 :::
 
 Open into this document…
@@ -29,6 +30,10 @@ Save as …
 Remove this file
 : Takes a file out of the project. (The menu has this item while a file
   is showing.)
+
+Example: …
+: Opens one of the projects that come with the pane, in place of the one
+  you have — see [](examples.md).
 
 Files can also be **dropped** onto the pane: one file onto an empty
 document is opened into it, anything else is added to the project. A
@@ -81,3 +86,42 @@ from them.
 A Snap<em>!</em> that cannot load the pane still opens the project. The
 scripts are ordinary blocks; Python-only code sits in the blocks of the
 *Python* palette; and saving again keeps everything the pane stored.
+
+(run-python)=
+## Opening a project: "Run Python?"
+
+:::{figure} images/run-python.png
+:alt: A dialog of Snap! with the title Run Python? It says: This project comes with Python code. Python is not confined the way blocks are: it can do everything this page can. Let it run only if you trust where the project comes from. Below are the buttons Yes and No.
+:label: fig-run-python
+
+A project that was opened asks before its Python runs.
+:::
+
+Blocks are confined to the stage. Python is not: a Python program can do
+everything the page it runs in can — read what the site has stored in
+your browser, use your Snap<em>!</em> account while you are logged in,
+send things anywhere. For your own programs that is the point of having
+real Python. For a project that somebody sent you, it is something to
+decide.
+
+So a project that you **open** — from your computer, from the cloud, by
+a link — asks the first time any Python in it is about to run, whichever
+way: a block, the green flag, **Run**, the prompt of the console.
+
+* **Yes** — the project runs, and is not asked about again while it is
+  open.
+* **No** — none of its Python runs. Scripts that need it stop with a
+  message; the blocks that are not Python work as always. The green
+  flag, **Run** or the prompt asks again.
+
+You can look first: opening a project runs nothing, and the pane shows
+all of its Python.
+
+Nothing asks for what you make yourself — a new project, or the one the
+page starts with — nor for the [examples](examples.md), which come with
+the pane. Importing blocks, sprites or scripts from a file makes a
+project ask again. A Python *file* you open in the pane does not: it is
+there to read, and runs when you run it.
+
+Where you have switched on Snap<em>!</em>'s *JavaScript extensions*,
+projects may do everything already, and Python does not ask.

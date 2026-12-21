@@ -19,6 +19,7 @@ project:
     - file: running.md
     - file: turtle.md
     - file: files.md
+    - file: examples.md
     - file: accessibility.md
     - file: reference.md
     - file: limits.md

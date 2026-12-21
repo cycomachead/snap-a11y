@@ -1,6 +1,6 @@
 # Step 16 — Python that comes with a project asks before it runs
 
-*Status: planned.*
+*Status: done.*
 
 Not asked for in the review: it was found while the examples were being
 made openable by a link (step 15), and it had to be closed before the
@@ -153,4 +153,48 @@ Python say so first (`allowPython` in `tests/helpers/python.js`).
 
 ## Outcome
 
-*(filled in when the step lands)*
+Done as planned: `feat(python): Python that comes with a project asks
+before it runs`. Decision D19. `libraries/python/trust.js` asks; the
+bookkeeping is the section "whose project is it?" of
+`libraries/python/init.js`.
+
+Checks: spec 85 (15 tests), as listed above. Specs 98 and 99, which open
+projects of their own making and then run them, say so first
+(`allowPython`); `prepareProject` does after importing its blocks.
+
+### What the tests found
+
+* **The first version let Python run in the one case that matters
+  most.** A `#run:` link opens a project and presses the green flag as
+  soon as Snap<em>!</em> is up. By then the extension's blocks are
+  registered, but the extension has not yet found the IDE — and "I do
+  not know which project is open" was answered with "then nothing was
+  opened: yes". The test with such a link counted two Python threads
+  where none were allowed. Now the IDE is looked up in the world, and
+  where no project can be told, nothing runs. `trust.js` is also loaded
+  before the files that register the blocks.
+* A "Yes" that could be given by a click already on its way (added
+  after thinking about what a project can do while the question is up):
+  it counts only after 0.7 seconds.
+
+### Known limits
+
+* One's own project asks, once, each time it is opened again: the page
+  does not remember projects.
+* In plain `snap.html` the project that brings the pane in asks once —
+  also one that was only just started: the extension arrives after it
+  and cannot tell where it came from. New projects after that are the
+  user's own.
+* "Yes" is all or nothing, and a person decides. The question guards
+  Python, not what blocks may do: the *url* block of an opened project
+  fetches before any Python block is reached.
+* After a "No", each script that wanted Python ends with an error
+  bubble.
+* A `#run:` link in `python.html` starts the project while the extension
+  is still loading; its python blocks fail or ask, whichever is there
+  first.
+* The question was not tried with a screen reader by a person; it is one
+  of Snap<em>!</em>'s dialogs (a modal dialog whose text is its
+  description, checked by the spec and by axe).
+* This is consent, not confinement. Running projects for people who
+  cannot be asked needs a sandbox (see "Rejected").

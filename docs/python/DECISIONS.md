@@ -976,7 +976,8 @@ gives up the shared stage as built (D4, D5).
 
 * One's own project asks, once, each time it is opened again: the page
   does not remember projects. (It could, by a digest kept in the
-  browser; not done.)
+  browser; not done.) In plain `snap.html` the project that brings the
+  pane in asks once as well: the extension arrives after it.
 * "Yes" is all or nothing, and it is a person deciding. A project that
   runs for visitors who cannot judge it — a gallery, an embedded
   presentation — should not be given a "Yes" by the embedding page

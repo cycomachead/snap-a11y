@@ -1,7 +1,9 @@
 # Step 15 — examples: the URL block, and data projects
 
-*Status: in progress (the plan was refined on 2026-12-21, after the
-examples had been tried by hand — see "What trying them turned up").*
+*Status: done.*
+
+(The plan was refined on 2026-12-21, after the examples had been tried
+by hand — see "What trying them turned up".)
 
 The review: "Also show some examples of the URL block and data scienc-y
 projects."
@@ -83,4 +85,60 @@ New spec 87 (python examples):
 
 ## Outcome
 
-*(filled in when the step lands)*
+Done as planned, in four commits: `feat(python): Matplotlib draws on the
+stage`, `feat(python): three example projects, opened by id`, and — found
+on the way, see below — `feat(python): Python that comes with a project
+asks before it runs` (step 16) and `feat(python): a tool that puts a
+servable copy of the site together`. Decision D18.
+
+* **The three examples** are in `libraries/python/examples/`: sources in
+  `src/<id>/`, built project files next to `index.json`. *File ▸
+  Example: …* and `python.html?example=<id>` open them.
+* **What each is, as blocks.** *Weather*: 72 blocks, one of them a
+  *python value* block (`json.loads(...)`), the *url* block among the
+  rest. *Penguins*: the loop over the birds is a *for each* block inside
+  *warp*, `dot` and `label` are custom blocks, the module stays Python.
+  *Planets*: 26 blocks, most of them *python* blocks — it is a Python
+  program, and opens in the *Code only* view.
+* **Both engines.** Each example runs to its end under the Python engine
+  and under Snap<em>!</em>'s, with the same console text; *Penguins*
+  paints the same number of pixels under both. On this machine: Weather
+  about 1.4 s, Penguins 0.4 s (Python) and 0.7 s (blocks), Planets about
+  7 s the first time (loading pandas and Matplotlib), under 1 s after.
+* **Matplotlib** (`libraries/python/py/snap_backend.py`): `plt.show()`
+  paints the stage, at the screen's pixel density, and prints a
+  description of the figure.
+* **The manual** has a page *Examples* with three generated pictures.
+
+Checks: spec 87 (20 tests) — the index, each built file against what its
+sources build today, opening from the menu and by link, an unknown id, a
+non-id, each example under both engines with only the two fixture
+addresses fetched, four Matplotlib tests (one on a dense screen), axe on
+the menu and the pane.
+
+### What was found on the way
+
+* **Python in a project ran without anybody's consent** — a project
+  opened from a file, the cloud or a link. Older than this step; found
+  because this step added a link that opens a project. Step 16.
+* The first version of the test that waits for a run to end ("nothing is
+  running") returned too early on a page where Python was still loading:
+  between pressing *Run* and the program there are moments in which
+  nothing runs. The spec waits for the program's own end now
+  (`runToTheEnd`).
+
+### Known limits
+
+* A figure is a bitmap of the stage's size, not sharper on an enlarged
+  stage, and not interactive. Its description is made from titles,
+  labels and counts.
+* *Weather* and *Penguins* need the network and the two services when
+  they run; the tests answer for them from fixtures, so a change on the
+  services' side is not noticed by the suite.
+* *Weather* asks Open-Meteo for the forecast of one place (Berkeley)
+  each time it runs. The place is in the address, to be changed.
+* A `for` over a name that holds a Python-only value stays one *python*
+  block (step 5's rule); the examples iterate over the call itself
+  (`for bird in penguins.measured(reply):`) to get a *for each* block.
+* `set_pen_color` needs a literal `rgb(...)` to become the colour block;
+  the species' colours are therefore an `if` / `elif` in `dot`.

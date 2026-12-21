@@ -61,6 +61,9 @@ official hook would be better than a wrapper.
 | Knowing which block has the keyboard focus or the mouse | wraps `IDE_Morph.prototype.scriptsSetCurrent`, `ScriptFocusMorph.prototype.fixLayout`; adds `BlockMorph.prototype.mouseEnter / mouseLeave` (`highlight.js`) | a "current block changed" event |
 | Outlining a block without starting it | a `BlockHighlightMorph` of its own, marked so that it never replaces the glow of a running script (`highlight.js`) | `block.outline(color)` |
 | A view without the blocks | `IDE_Morph.prototype.toggleAppMode` | (fine as it is) |
+| Knowing where a project comes from — made here, or opened (D19) | wraps `IDE_Morph.prototype.init`, `newProject`, `openProject`, `openProjectString`, `rawOpenProjectString`, the four `rawOpen…String` imports and `SnapSerializer.prototype.serialize`, from the first moment (`init.js`, "whose project is it?") | `scene.origin` set by Snap<em>!</em> itself (`'new'`, `'file'`, `'cloud'`, `'url'` …), kept through its own re-opens, and an `onImport` event. Any extension that can do more than blocks can needs it — and so does the *JavaScript extensions* setting, which today is all or nothing |
+| Asking the user Yes or No and hearing a "No" | `IDE_Morph.prototype.confirm` only calls back on "Yes": a `DialogBoxMorph` whose `destroy` reports the "No" (`trust.js`, as `pane.askText` does) | `ide.confirm(message, title, yes, no)` |
+| Drawing a bitmap onto the stage (a Matplotlib figure) | writes into `stage.penTrails()` and resets `cachedPenTrailsMorph` (`bridge.js`, `pasteImage`) | `stage.pasteImage(imageData)` — what *paste on* does for a costume, for pixels |
 
 ## 3. What is new: `CodePane`
 
@@ -164,6 +167,10 @@ CodePane.languages.register({
     // the console: a promise for {incomplete: true} or {}
     evaluate(source, ide, echo) {},
 
+    // example projects the language comes with, for the File menu:
+    // [{id, name, hint}] - and opening one, by its id
+    examples() {}, openExample(id) {},
+
     activate(ide) {}                // the pane is shown with this language
 });
 ```
@@ -175,6 +182,7 @@ CodePane.languages.register({
 | + `adopt` | typed text kept with the project and recognized again |
 | `run` / `stop` | the Run and Stop buttons, Ctrl+Enter, Ctrl+. |
 | `evaluate` | a working console |
+| `examples` and `openExample` | *Example: …* items at the end of the *File* menu |
 | a second registered language | a *Language* menu in the toolbar |
 
 ## 4. Bringing another language
@@ -218,5 +226,40 @@ the console's mechanics, saving with the project.
 | `flag` | `'auto'` | what the green flag runs: `'python'`, `'blocks'`, or by view |
 | `forceBlocking` | `false` | never suspend Python (as in a browser without JSPI) |
 
-`python.html` reads only `view` and `editor` from its URL — enumerated
-values, never anything that decides where code is loaded from.
+| `example` | — | the id of an example to open when the page has loaded (`'weather'`) |
+
+`python.html` reads only `view`, `editor` and `example` from its URL —
+enumerated values and an id that is looked up in the list of examples
+shipped with the extension, never anything that decides where code is
+loaded from.
+
+## 6. Examples, and whose project it is
+
+```js
+SnapPython.examples.load()        // a promise for [{id, name, hint}]
+SnapPython.examples.open(id)      // a promise: true once it is open
+
+SnapPython.trust.isTrusted()      // may the open project's Python run?
+SnapPython.trust.ensure(anew)     // a promise for true / false; asks
+SnapPython.trust.allow(ide)       // the open project is the user's own
+SnapPython.trust.revoke(ide)
+```
+
+An example is a Snap<em>!</em> project file in
+`libraries/python/examples/`, listed in `index.json` there and built from
+the text sources in `src/` by `npm run examples:build` (in `tests/`).
+Adding one is adding a folder of sources and building.
+
+A page that opens projects it vouches for — a course that links to its
+own projects — may call `SnapPython.trust.allow()` after opening one, as
+`examples.js` does. That is the page's own script deciding; nothing a
+project or a link contains can call it. See D19 for what the question
+protects and what it does not.
+
+## 7. Serving it
+
+`node libraries/python/tools/site.js <folder>` (after `npm ci` in
+`libraries/python`) puts together what a static web server needs — and
+nothing else — with every address relative. `--start python.html` makes
+the folder's `index.html` lead to the Python page; Snap<em>!</em>'s usage
+counter is taken out of the pages unless `--keep-analytics` is given.

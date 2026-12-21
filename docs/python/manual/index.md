@@ -28,7 +28,8 @@ anyone who does not ask for it:
 
 * open **`python.html`** instead of `snap.html` — Snap<em>!</em> with the
   pane already open. `python.html?view=code` starts in the Python-only
-  view;
+  view, `python.html?example=weather` with one of the
+  [examples](examples.md);
 * in Snap<em>!</em>, choose *Libraries…* from the file menu and import
   **Python (side by side)**;
 * open a project that was saved with the pane: it brings the pane along.
@@ -94,6 +95,8 @@ Console
 * [](running.md) — running, the console, errors
 * [](turtle.md) — `import turtle`
 * [](files.md) — `.py` files, modules, saving
+* [](examples.md) — three projects to start from: the *url* block, a
+  table from the web, pandas and Matplotlib
 * [](accessibility.md) — keyboard and screen readers
 * [](reference.md) — every block as Python
 * [](limits.md) — what does not work (yet)

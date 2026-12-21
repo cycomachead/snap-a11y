@@ -52,6 +52,20 @@ npx playwright test --grep @spec  # only the executable-spec tests
 npm run report                    # open the HTML report
 ```
 
+Three tools make files by driving the real page, like the tests do
+(`tools/`); specs 87 and 88 fail when what is checked in is not what they
+make today:
+
+```sh
+npm run examples:build            # libraries/python/examples/*.xml, from src/
+npm run docs:reference            # the manual's table of blocks
+npm run docs:screenshots          # the manual's pictures
+```
+
+The example projects fetch from two public addresses. In the tests those
+are answered from `fixtures/web/` (`helpers/python-examples.js`,
+`routeWeb`), and spec 87 fails on any other request.
+
 ## How the suite is organized
 
 | File | Status | Purpose |
@@ -67,7 +81,9 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/85-python-trust.spec.js` | passing | Python that comes with a project asks before it runs: what is made in the page is the user's own (the start project, a new project, a new scene; kept through `setBlocksScale` and `refreshIDE`), a project that was opened asks once before a block, **Run** or the prompt runs Python — one Snap<em>!</em> dialog however many scripts wait, nothing runs while it is up, "No" runs nothing and a key does not ask again, a script stopped meanwhile stays stopped, a "Yes" that comes at once does not count; imported blocks ask again, a `.py` file does not; *JavaScript extensions*; `#run:` and `#open:` links; axe on the dialog |
 | `specs/86-codepane-morphic.spec.js` | passing | the pane is drawn by Morphic: a morph next to the IDE, nothing but the two texts takes the mouse, the canvas shows the theme's colours; help bubbles, icons in a narrow pane, tabs that scroll and a menu of all documents; menus, dialogs and dragged blocks are in front of the texts (clipping, who gets the mouse), a drag across the editor stays a drag, file drops anywhere on the pane; mouse presses and **Tab**, **Enter** that closes a dialog; closing the pane under the mouse; **Tab** from the list of problems; **F6** out of a menu; the pane stays docked through new / opened projects, `refreshIDE` and presentation mode, and gives way anew when the IDE's needs change; narrow windows; a pane too low for its console; the tabs' order when the pane is opened again; Snap<em>!</em>'s magnification; the pane without the accessibility layer |
+| `specs/87-python-examples.spec.js` | passing | the example projects: the index, every built file is what its sources build today, the *File* menu and `python.html?example=<id>`, an unknown id and a non-id, each example run under **both** engines (no errors, console text, a drawn stage, only the two fixture addresses fetched); Matplotlib on the stage (`plt.show()` paints and describes, *clear*, a figure with a size of its own, a new figure after `show()`, a dense screen); axe |
 | `specs/88-python-docs.spec.js` | passing | the documentation in `docs/python`: chapters, links and pictures exist, every picture is described and made by the screenshot script, the table of blocks is up to date, plans have outcomes, named files exist |
 | `specs/89-codepane-languages.spec.js` | passing | the pane is language-neutral: the registry, the Language menu, Snap<em>!</em>'s Lisp notation as a second language (both ways, console), a generate-only language |
 | `specs/90-python-pane.spec.js` | passing | the Python code pane (`libraries/codepane`, `libraries/python`): the three ways in, `snap.html` untouched, the geometry of IDE and pane sharing the world (sides, resizing, views, the stage's share), document tabs |

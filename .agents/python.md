@@ -401,3 +401,46 @@ the world right after the IDE. Only the texts are DOM, on
   `stageQuestion(page)` (`tests/helpers/python.js`); real key presses go
   to Morphic's key receiver (`world.keyboardHandler`).
 
+## Whose project it is (step 16, D19)
+
+* Python is not confined, so a project must not be able to bring Python
+  along and have it run unasked. `SnapPython.trust.own` (a `WeakSet` of
+  `Scene`s, kept in `init.js` from the moment it loads) says which
+  scenes were made in this page; `trust.js` asks for the others.
+* **Everything that starts Python goes through `trust.ensure()`**:
+  `library.start`, `runtime.run`, `runtime.evaluate`. A fourth way to
+  start Python needs the same line. `scheduler.spawn` is the only door;
+  grep for it.
+* It goes by provenance. Do not "improve" it by looking into the
+  project (is there a python block?): a block's name can be computed.
+* Fail closed: where the scene cannot be told, `isTrusted()` is false.
+  The extension's primitives are callable before `SnapPython.ide` is set
+  (`#run:` starts scripts as soon as Snap! is up) — `trust.ide()` looks
+  the IDE up in the world. This was the hole in the first version.
+* The wraps must be installed synchronously in `init.js`: a link can
+  open or import something before the other files have been fetched.
+* Tests that open a project of their own making and then run it call
+  `allowPython(page)`; `prepareProject` does after importing blocks.
+  `answerPython(page, 'Yes')` waits until a "Yes" counts
+  (`trust.patience`).
+
+## Examples and Matplotlib (step 15, D18)
+
+* An example is built, not edited: change `examples/src/<id>/`, run
+  `npm run examples:build` in `tests/`, look at the diff of the XML.
+  Spec 87 compares the built files with what the sources build today
+  (without thumbnail and pen trails, which depend on the machine).
+* `snap_backend.py`: `show()` sets the figure's dpi so that it comes out
+  in the stage's device pixels (`host.stageExtent()` gives width, height
+  and the pen trails' pixel ratio), pastes `buffer_rgba()` through
+  `host.pasteImage`, and puts the dpi back. Snap!'s retina patch makes
+  `canvas.width` report logical pixels and `getImageData` return device
+  pixels — count pixels from the image data, not from `canvas.width`.
+* Waiting for a Python run to end in a test: not "nothing is running"
+  (between pressing Run and the program there is Python to load, and
+  packages), but the program's own end — status `Finished`, or
+  `runtime.lastError` (`runToTheEnd` in spec 87).
+* The examples' colours are a validated three-colour palette
+  (`#257de0`, `#f47230`, `#00b894`); what the colours say is also said
+  in words (legend, console table).
+

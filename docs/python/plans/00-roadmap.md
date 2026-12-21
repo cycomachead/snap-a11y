@@ -52,7 +52,10 @@ From the review of the first round (steps 11–15, see section 8):
 | R19 | Snap<em>!</em> and Python have separate environments | 12 | `94-python-runtime`, `95-python-parse`, `96-python-console`, `99-python-project` |
 | R20 | *ask* is like `input`; interactive mode is told apart from a call of `input()` | 13 | `96-python-console`, `93-python-generate`, `95-python-parse` |
 | R21 | The chrome around the editor is rendered with Morphic | 14 | `86-codepane-morphic`, `90-python-pane`, `91-python-a11y` |
-| R22 | Examples of the URL block and of data-science projects | 15 | the new spec 87 (python examples), the manual |
+| R22 | Examples of the URL block and of data-science projects | 15 | `87-python-examples`, the manual's page "Examples" |
+
+Found on the way, not asked for (step 16): Python that comes with a
+project asks before it runs — `85-python-trust`.
 
 ## 3. Architecture at a glance
 
@@ -98,7 +101,8 @@ Entry points, none of which changes `snap.html`:
 1. **Libraries… → "Python (side by side)"** in any Snap<em>!</em> page of this
    fork.
 2. **`python.html`** – a launcher page that opens Snap<em>!</em> with the pane
-   already docked (`?view=python` for the Python-only view).
+   already docked (`?view=code` for the Python-only view, `?example=<id>`
+   for one of the shipped examples).
 3. Opening a project that was saved with the pane on.
 
 The rationale for each structural choice is in
@@ -126,8 +130,8 @@ Each step ends with: tests green (`cd tests && npm test`), the plan's
 | 12 | `12-environments.md` | Python's variables and Snap<em>!</em>'s are two sets; values cross only where the program says so | done |
 | 13 | `13-ask-input.md` | the *ask* block is `input()`, asked on the stage; the console is interactive mode only | done |
 | 14 | `14-morphic-chrome.md` | toolbar, tabs, handles, status and console frame as morphs; native text in Morphic holes | done |
-| 15 | `15-examples.md` | example projects: the URL block, data with the standard library, pandas and Matplotlib on the stage | planned |
-| 16 | `16-trust.md` | Python that comes with a project — opened from a file, the cloud, a link — asks before it runs | planned |
+| 15 | `15-examples.md` | example projects: the URL block, data with the standard library, pandas and Matplotlib on the stage | done |
+| 16 | `16-trust.md` | Python that comes with a project — opened from a file, the cloud, a link — asks before it runs | done |
 
 Order rationale: steps 1–2 give an accessible, testable shell before any
 language work; step 3 is the cheapest visible half of the round trip and
@@ -226,9 +230,78 @@ is a step with its own plan (11–15 in the table above), in this order:
 5. *"show some examples of the URL block and data scienc-y projects"* —
    step 15, last, on top of the new semantics and the new pane.
 
+A sixth step was not asked for. It was found while step 15 was built:
+
+6. *Python that comes with a project asks before it runs* — step 16. An
+   example is "a project that is opened by a link", and that is where it
+   showed: Python in the browser can do what the page's JavaScript can,
+   Snap<em>!</em> keeps a project's JavaScript behind a setting, and the
+   extension ran a project's Python without one — since the first round.
+   D19 says what was chosen (provenance: the projects made in this page
+   and the shipped examples run, every other project asks once) and what
+   else it could have been. It landed before the examples did, because
+   the examples depend on the answer.
+
 Section 5 above describes the first round: its "production loads from a
 CDN" agreement is what step 11 replaced. The sketch in section 3 shows
 the architecture as it is after step 14 (before it, the pane was an HTML
 dock beside a narrower canvas). The decisions these steps supersede (D2,
 D3 / D4 in part, D6, D9, D11 in part) are amended in `DECISIONS.md` as
 each step lands.
+
+### Where it stands after the second round
+
+All sixteen steps are done; each plan file ends with its outcome, its
+checks and its known limits.
+
+**The last run of the whole suite** (`cd tests && npm test`, Chromium,
+one worker): 381 tests — 359 passed, 22 skipped, none failed. The 22 are
+the same `fixme` specs as in section 7, and the 61 tests of the suite
+that was there before are unchanged. The specs of this work, as they are
+now:
+
+| Spec | Tests | What |
+| --- | --- | --- |
+| `85-python-trust` | 15 | Python from a project asks before it runs |
+| `86-codepane-morphic` | 22 | the pane as morphs: layout, holes, keyboard and mouse together |
+| `87-python-examples` | 20 | the examples under both engines, Matplotlib on the stage |
+| `88-python-docs` | 8 | the documentation, checked like code |
+| `89-codepane-languages` | 6 | the pane with a second language |
+| `90-python-pane`, `91-python-a11y` | 48 | the pane, its accessibility (axe, keyboard, ARIA), nothing fetched from elsewhere |
+| `92-python-editor` | 16 | Monaco and the fallback editor |
+| `93-python-generate` | 23 | blocks → Python |
+| `94-python-runtime` | 58 | CPython in the browser, scheduling, the bridge, the two environments |
+| `95-python-parse` | 43 | Python → blocks, two-way editing |
+| `96-python-console` | 22 | the console, *ask* and `input()` |
+| `97-python-turtle` | 16 | turtle graphics |
+| `98-python-files` | 10 | files, multi-file projects |
+| `99-python-project` | 13 | saving, the cloud, views, the green flag |
+
+**A copy that can be served.** `libraries/python/tools/site.js` puts what
+a web server needs into a folder (with the vendor folder, which the
+repository does not carry). The demo in `cycomachead/snap-demos` is such
+a copy plus an index page; before it was pushed it was tried from a
+local server under a sub-path — the pages, a typed program, the three
+examples, the question for an opened project, the service worker.
+
+**Not verified**, besides what section 7 lists (all of which still
+holds):
+
+* the demo as GitHub serves it: Pages was not switched on for the
+  repository when this was written, so the copy was only tried locally;
+* the examples against the real services: in the tests Open-Meteo and
+  the penguins table are answered from `tests/fixtures/web/`;
+* the "Run Python?" dialog with a screen reader, by a person — its
+  role, name and description are asserted, and axe finds nothing in it.
+
+**Open questions for a next round**, beyond those of section 7:
+
+* D19 is consent, not confinement. A project that was allowed can do
+  what the page can. Whether one's own saved projects should ask again
+  each time they are opened (they do), and whether the question should
+  be tied to Snap<em>!</em>'s "JavaScript extensions" setting instead,
+  are choices for the people who run the site;
+* under the blocks engine the scripts of a green flag start together,
+  and only imports are certain to come first (`15-examples.md`);
+* the figure Matplotlib draws is a picture of the stage's size: it is
+  described in words, but it is not a chart one can explore.

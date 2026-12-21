@@ -1,13 +1,14 @@
 {
   "name": "snap-python-runtime",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "private": true,
   "description": "What the Python pane of Snap! needs from third parties - CPython for the browser (Pyodide), the editor (Monaco), a few Python packages - installed into this folder, so that the site serves everything itself. Run `npm ci` here.",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "postinstall": "node tools/vendor.js",
     "vendor": "node tools/vendor.js",
-    "check": "node tools/vendor.js --check"
+    "check": "node tools/vendor.js --check",
+    "site": "node tools/site.js"
   },
   "dependencies": {
     "monaco-editor": "0.58.0",

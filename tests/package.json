@@ -5,6 +5,7 @@
   "description": "Test harness for Snap! accessibility and the Python code pane (roles, labels, focus, accessibility tree, axe)",
   "type": "commonjs",
   "scripts": {
+    "pretest": "npm --prefix ../libraries/python run check --silent",
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "report": "playwright show-report",
@@ -13,8 +14,6 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@playwright/test": "^1.62.1",
-    "monaco-editor": "0.58.0",
-    "pyodide": "314.0.8"
+    "@playwright/test": "^1.62.1"
   }
 }

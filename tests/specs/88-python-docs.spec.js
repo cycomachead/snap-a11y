@@ -117,6 +117,20 @@ test.describe('python docs: plans, decisions, the extension API', () => {
         expect(missing).toEqual([]);
     });
 
+    test('the documents say how everything is installed locally', () => {
+        // one command, named where people look for it
+        ['docs/python/README.md', 'tests/README.md', '.agents/python.md',
+            'docs/python/manual/index.md'].forEach(file =>
+            expect(read(path.join(ROOT, file)), file).toMatch(/npm ci/));
+        expect(read(path.join(DOCS, 'DECISIONS.md'))).toMatch(/^## D14 /m);
+        // the manual is built with a pinned builder, not with whatever is
+        // current
+        const manual = JSON.parse(read(path.join(MANUAL, 'package.json')));
+        expect(manual.devDependencies.mystmd).toMatch(/^\d+\.\d+\.\d+$/);
+        expect(read(path.join(ROOT, '.github', 'workflows', 'tests.yml')))
+            .not.toMatch(/npx --yes/);
+    });
+
     test('the precache list of the service worker knows every file of the plug-in', () => {
         const sw = read(path.join(ROOT, 'sw.js'));
         ['libraries/python', 'libraries/python/py', 'libraries/codepane'].forEach(dir => {

@@ -3,26 +3,59 @@
 // The pane is ordinary DOM, so most assertions are plain Playwright
 // locators; state inside Snap! or the extension is read with page.evaluate.
 //
-// Third-party components are served from tests/node_modules so the suite
-// does not depend on a CDN: the versions pinned in package.json are the
-// versions the extension pins in libraries/python/init.js (asserted in
-// 90-python-pane.spec.js).
+// Third-party components (Pyodide, Monaco, Python packages) are the ones
+// "npm ci" installs into libraries/python/vendor - what a site serves. No
+// test may reach another server (asserted in 90-python-pane.spec.js and
+// 94-python-runtime.spec.js).
 
 const AxeBuilder = require('@axe-core/playwright').default;
 const { dismissNagDialogs } = require('./snap');
 
-const LOCAL_COMPONENTS = {
-    pyodideURL: '/tests/node_modules/pyodide/',
-    monacoURL: '/tests/node_modules/monaco-editor/min/vs'
-};
+// where "npm ci" in libraries/python puts Pyodide, Monaco and the Python
+// packages: the suite runs on exactly what a site serves
+const VENDOR = '/libraries/python/vendor';
+
+/**
+ * Record the hosts a page talks to that are not the one it came from.
+ * Answers a function that reports them (sorted, without duplicates).
+ */
+function watchForeignHosts(page) {
+    const hosts = new Set();
+    page.on('request', request => {
+        const url = new URL(request.url());
+        if (/^https?:$/.test(url.protocol) &&
+                url.origin !== new URL(page.url() || 'http://127.0.0.1').origin &&
+                url.hostname !== '127.0.0.1') {
+            hosts.add(url.hostname);
+        }
+    });
+    return () => Array.from(hosts).sort();
+}
+
+/**
+ * The other servers plain Snap! (snap.html: its cloud, its usage counter)
+ * talks to - what the Python pane must not add to.
+ */
+async function snapOwnHosts(browser) {
+    const context = await browser.newContext({ serviceWorkers: 'block' });
+    const page = await context.newPage();
+    const hosts = watchForeignHosts(page);
+    await page.goto('/snap.html');
+    await page.waitForFunction(() => typeof world !== 'undefined' &&
+        world.children.length > 0, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const found = hosts();
+    await context.close();
+    return found;
+}
 
 // the rule sets every axe scan in this suite uses (same as 70-axe.spec.js)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'];
 
 /**
- * Make the extension load Pyodide / Monaco from tests/node_modules. Must be
- * called before the page navigates. Extra config (e.g. {editor: 'textarea'})
- * is merged in.
+ * Configure the extension (e.g. {editor: 'textarea'}). Must be called
+ * before the page navigates. Pyodide and Monaco come from where they are
+ * installed - the defaults; nothing is overridden for the tests.
  */
 async function configurePython(page, config = {}) {
     await page.addInitScript(cfg => {
@@ -31,7 +64,7 @@ async function configurePython(page, config = {}) {
             cfg,
             window.SnapPythonConfig || {}
         );
-    }, { ...LOCAL_COMPONENTS, ...config });
+    }, { ...config });
 }
 
 /**
@@ -215,7 +248,7 @@ function prepareProject(page, { variables = {}, blocks = null } = {}) {
 
 /**
  * Compile Python sources with real CPython (the extension's own Pyodide,
- * served from tests/node_modules) and answer the error message for each
+ * installed in libraries/python/vendor) and answer the error message for each
  * source that does not compile. `sources` is {name: text}.
  */
 function pythonSyntaxErrors(page, sources) {
@@ -445,7 +478,9 @@ function functionBody(text) {
 }
 
 module.exports = {
-    LOCAL_COMPONENTS,
+    VENDOR,
+    watchForeignHosts,
+    snapOwnHosts,
     setScripts,
     generated,
     generatedGlobal,

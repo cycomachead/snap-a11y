@@ -21,6 +21,7 @@ automated — instead these tests verify the layers that determine them:
 ## Running
 
 ```sh
+(cd libraries/python && npm ci)   # one-time: Python, the editor, packages
 cd tests
 npm install
 npx playwright install chromium   # one-time browser download
@@ -29,10 +30,12 @@ npm test                          # starts a local server automatically
 
 The config serves the repository root with `python3 -m http.server` and
 blocks Snap!'s service worker so the working tree is always what's tested.
-The Python code pane's third-party components (Pyodide, Monaco) are
-`devDependencies` and are loaded from `tests/node_modules`, so a test run
-needs no network once `npm install` has finished. GitHub Actions runs the
-same command (`.github/workflows/tests.yml`).
+The Python code pane's third-party components (Pyodide, Monaco, a few
+Python packages) are installed into `libraries/python/vendor/` by the
+first command — the same folder a site serves them from — so a test run
+needs no network afterwards, and `npm test` says so if the folder is
+missing. GitHub Actions runs the same commands
+(`.github/workflows/tests.yml`).
 `loadSnap` also dismisses the "CAUTION! Development Version" dialog that
 dev builds open at startup (pass `{ keepNag: true }` to keep it).
 

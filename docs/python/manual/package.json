@@ -1,0 +1,13 @@
+{
+  "name": "snap-python-manual",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Builds the manual of the Python pane (a MyST project) with a pinned, locally installed mystmd. Run `npm ci && npm run build` here.",
+  "scripts": {
+    "build": "myst build --html --strict",
+    "start": "myst start"
+  },
+  "devDependencies": {
+    "mystmd": "1.15.0"
+  }
+}

@@ -9,7 +9,7 @@ const { test, expect } = require('@playwright/test');
 const {
     loadPython, loadRuntime, ideEval, runPython, programState, resetSprite,
     spriteState, runState, setScripts, generated, prepareProject,
-    axeViolations
+    axeViolations, watchForeignHosts, snapOwnHosts
 } = require('../helpers/python');
 const cases = require('../helpers/python-cases');
 
@@ -39,8 +39,9 @@ function sharedPage(config = TEXTAREA) {
 const frames = page => page.evaluate(() => window.SnapPython.scheduler.frames);
 
 test.describe('python runtime: loading', () => {
-    test('Python is fetched from the configured place, only when needed', async ({ page }) => {
+    test('Python comes from the local install, only when needed, and nothing from elsewhere', async ({ page, browser }) => {
         const requests = [];
+        const hosts = watchForeignHosts(page);
         page.on('request', request => requests.push(request.url()));
         await loadPython(page, { config: TEXTAREA });
         expect(requests.filter(url => /pyodide/.test(url))).toEqual([]);
@@ -50,20 +51,52 @@ test.describe('python runtime: loading', () => {
         const pyodide = requests.filter(url => /pyodide/.test(url));
         expect(pyodide.length).toBeGreaterThan(2);
         expect(pyodide.every(url =>
-            url.includes('/tests/node_modules/pyodide/'))).toBe(true);
-        // it is the pinned version, and it is real CPython
+            url.includes('/libraries/python/vendor/pyodide/'))).toBe(true);
+        // it is the installed version, and it is real CPython
         const info = await page.evaluate(() => ({
             pyodide: window.SnapPython.runtime.pyodide.version,
-            pinned: window.SnapPython.config.pyodideVersion,
+            manifest: window.SnapPython.runtime.manifest,
             python: window.SnapPython.runtime.pythonVersion,
             implementation: window.SnapPython.runtime.pyodide.runPython(
                 'import platform; platform.python_implementation()')
         }));
-        expect(info.pyodide).toBe(info.pinned);
-        expect(info.python).toMatch(/^3\.\d+\.\d+$/);
+        expect(info.pyodide).toBe(info.manifest.pyodide);
+        expect(info.python).toBe(info.manifest.python);
         expect(info.implementation).toBe('CPython');
         await expect(page.locator('#codepane').getByRole('status'))
             .toHaveText(`Python ${info.python} is ready`);
+
+        // a package that was installed with it is loaded from the same
+        // folder when a program imports it
+        await runPython(page, 'import numpy\nprint(numpy.arange(4).sum())');
+        await expect(page.locator('#cp-output')).toContainText('6');
+        expect(requests.filter(url => /numpy/.test(url)).every(url =>
+            url.includes('/libraries/python/vendor/pyodide/'))).toBe(true);
+        expect(requests.filter(url => /numpy/.test(url)).length).toBe(1);
+
+        // no request went to a server that plain Snap! does not talk to
+        const own = await snapOwnHosts(browser);
+        expect(hosts().filter(host => !own.includes(host))).toEqual([]);
+    });
+
+    test('a package that is not installed is named, with the way to install it', async ({ page }) => {
+        await loadPython(page, { config: TEXTAREA });
+        await loadRuntime(page);
+        // (scipy is part of the Pyodide distribution, but not of the install)
+        await page.evaluate(src => {
+            const pane = window.CodePane.pane;
+            pane.setText(pane.activeId, src);
+            return window.SnapPython.runtime.run();
+        }, 'import scipy\nprint("never")');
+        const status = page.locator('#codepane').getByRole('status');
+        await expect(status).toContainText('scipy is not installed on this site');
+        await expect(status).toContainText('libraries/python/package.json');
+        await expect(page.locator('#cp-output')).not.toContainText('never');
+        expect(await runState(page)).toBe('idle');
+        // the console says the same
+        expect(await page.evaluate(() =>
+            window.SnapPython.runtime.evaluate('import scipy')
+                .then(result => result.error))).toContain('scipy is not installed');
     });
 
     test('the pane starts loading Python in the background when it opens', async ({ page }) => {
@@ -73,15 +106,20 @@ test.describe('python runtime: loading', () => {
         expect(await runState(page)).toBe('idle');
     });
 
-    test('a failed download is reported and can be retried', async ({ page }) => {
+    test('a missing install is reported with the way to install, and can be retried', async ({ page }) => {
         await loadPython(page, {
             config: { ...TEXTAREA, pyodideURL: '/no/such/place/' }
         });
         const outcome = await page.evaluate(() =>
             window.SnapPython.runtime.load().then(() => 'loaded', () => 'failed'));
         expect(outcome).toBe('failed');
-        await expect(page.locator('#codepane').getByRole('status'))
-            .toContainText('Python could not be loaded');
+        const status = page.locator('#codepane').getByRole('status');
+        await expect(status).toContainText('Python could not be loaded');
+        // it says what to do about it - and stays readable in the console
+        await expect(status).toContainText('Python is not installed on this site');
+        await expect(status).toContainText('npm ci (in libraries/python)');
+        await expect(page.locator('#cp-output'))
+            .toContainText('npm ci (in libraries/python)');
         expect(await page.evaluate(() =>
             window.SnapPython.runtime.loading)).toBeNull();
     });

@@ -29,14 +29,27 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: tests/package-lock.json
+          cache-dependency-path: |
+            tests/package-lock.json
+            libraries/python/package-lock.json
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12' # only serves the static files
 
-      # Pyodide and Monaco are devDependencies: the suite loads them from
-      # tests/node_modules, never from a CDN
+      # Pyodide, Monaco and the Python packages are installed into the site
+      # (libraries/python/vendor) the way a deployment installs them; the
+      # suite runs on that, and nothing is fetched at run time
+      - name: Cache the Python packages
+        uses: actions/cache@v4
+        with:
+          path: libraries/python/vendor/pyodide/*.whl
+          key: pyodide-wheels-${{ hashFiles('libraries/python/package.json', 'libraries/python/package-lock.json') }}
+
+      - name: Install the Python runtime and the editor
+        working-directory: libraries/python
+        run: npm ci
+
       - name: Install dependencies
         run: npm ci
 
@@ -82,9 +95,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: docs/python/manual/package-lock.json
+
+      # (mystmd is pinned in docs/python/manual/package.json)
+      - name: Install the builder
+        run: npm ci
 
       - name: Build the manual
-        run: npx --yes mystmd@1.15.0 build --html --strict
+        run: npm run build
 
       - name: Upload the manual
         uses: actions/upload-artifact@v4

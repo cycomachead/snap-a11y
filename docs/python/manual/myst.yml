@@ -1,7 +1,7 @@
 # The chapter "Python in Snap!" - a MyST project (https://mystmd.org), the
 # format of the Snap! Manual (Jupyter Book 2). It builds on its own:
 #
-#     npx mystmd build --html
+#     npm ci && npm run build        (a pinned mystmd, installed here)
 #
 # and its files can be put into the manual's tree as they are: the pages
 # only refer to each other and to images/ with relative paths.

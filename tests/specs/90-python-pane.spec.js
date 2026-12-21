@@ -10,7 +10,8 @@ const path = require('path');
 const { test, expect } = require('@playwright/test');
 const { loadSnap, snapEval } = require('../helpers/snap');
 const {
-    LOCAL_COMPONENTS, configurePython, waitForPane, loadPython, ideEval, layout
+    VENDOR, watchForeignHosts, snapOwnHosts, configurePython, waitForPane,
+    loadPython, ideEval, layout
 } = require('../helpers/python');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -40,19 +41,44 @@ test.describe('python pane: packaging', () => {
             '<l>libraries/python/init.js</l>');
     });
 
-    test('the pinned component versions are the ones the tests install', async ({ page }) => {
+    test('third-party components are installed locally, at pinned versions', async ({ page }) => {
         await loadPython(page, { config: { view: 'none' }, closed: true });
         const config = await page.evaluate(() => window.SnapPython.config);
-        const installed = name => JSON.parse(
-            read(`tests/node_modules/${name}/package.json`)).version;
-        expect(config.pyodideVersion).toBe(installed('pyodide'));
-        expect(config.monacoVersion).toBe(installed('monaco-editor'));
-        // the defaults (what production loads) name the same versions
-        const init = read('libraries/python/init.js');
-        expect(init).toContain(`/pyodide/v${installed('pyodide')}/full/`);
-        expect(init).toContain(`monaco-editor@${installed('monaco-editor')}/`);
-        // ...and the tests really do run on the local copies
-        expect(config.pyodideURL).toBe(LOCAL_COMPONENTS.pyodideURL);
+        const origin = new URL(page.url()).origin;
+        // the defaults are folders of this site
+        expect(config.pyodideURL).toBe(`${origin}${VENDOR}/pyodide/`);
+        expect(config.monacoURL).toBe(`${origin}${VENDOR}/monaco/vs`);
+        // one manifest pins exact versions ...
+        const pkg = JSON.parse(read('libraries/python/package.json'));
+        Object.values(pkg.dependencies).forEach(version =>
+            expect(version).toMatch(/^\d+\.\d+\.\d+$/));
+        expect(pkg.scripts.postinstall).toBe('node tools/vendor.js');
+        // ... and what is installed is what it names
+        const manifest = JSON.parse(read('libraries/python/vendor/manifest.json'));
+        expect(manifest.pyodide).toBe(pkg.dependencies.pyodide);
+        expect(manifest.monaco).toBe(pkg.dependencies['monaco-editor']);
+        const installed = manifest.packages.map(each => each.name);
+        pkg.snapPython.packages.forEach(name => expect(installed).toContain(name));
+        // nothing in what the page loads names a CDN
+        const sources = ['python.html', 'libraries/python.xml']
+            .concat(fs.readdirSync(path.join(ROOT, 'libraries/python'))
+                .filter(name => name.endsWith('.js'))
+                .map(name => 'libraries/python/' + name))
+            .concat(fs.readdirSync(path.join(ROOT, 'libraries/codepane'))
+                .map(name => 'libraries/codepane/' + name));
+        sources.forEach(file =>
+            expect(read(file), file).not.toMatch(/jsdelivr|unpkg|cdnjs|cdn\./i));
+        // and the folder is not committed
+        expect(read('.gitignore')).toContain('/libraries/python/vendor/');
+    });
+
+    test('opening the pane, with its editor, asks no server that Snap! itself does not ask', async ({ page, browser }) => {
+        const hosts = watchForeignHosts(page);
+        await loadPython(page);
+        expect(await page.evaluate(() => window.CodePane.pane.editor.kind)).toBe('monaco');
+        await page.waitForTimeout(1500);
+        const own = await snapOwnHosts(browser);
+        expect(hosts().filter(host => !own.includes(host))).toEqual([]);
     });
 
     test('every file of the extension is in the offline (service worker) cache list', () => {
@@ -64,9 +90,15 @@ test.describe('python pane: packaging', () => {
                 recursive: true,
                 withFileTypes: true
             }).filter(entry => entry.isFile()).map(entry => path.relative(
-                ROOT, path.join(entry.parentPath || entry.path, entry.name))));
+                ROOT, path.join(entry.parentPath || entry.path, entry.name)))
+                // what "npm ci" installs is not precached (see sw.js), and
+                // the install script is not part of the page
+                .filter(file => !/^libraries\/python\/(node_modules|vendor|tools)\//
+                    .test(file) && !/package(-lock)?\.json$/.test(file)));
         const missing = files.filter(file => !sw.includes(`'${file}'`));
         expect(missing).toEqual([]);
+        // ... but what a page fetched of it is kept for offline use
+        expect(sw).toContain("'/libraries/python/vendor/'");
     });
 });
 

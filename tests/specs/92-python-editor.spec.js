@@ -1,8 +1,7 @@
 // The Python code pane, step 2: the Monaco editor (and its fallback).
 //
-// Monaco is served from tests/node_modules (the version pinned in
-// package.json, which a test in 90-python-pane ties to the version the
-// extension pins).
+// Monaco is the one installed in libraries/python/vendor (pinned in
+// libraries/python/package.json; 90-python-pane checks the install).
 
 const { test, expect } = require('@playwright/test');
 const {
@@ -32,10 +31,10 @@ test.describe('python editor: Monaco', () => {
         expect(await page.evaluate(() => window.CodePane.pane.editor.kind)).toBe('monaco');
         const sources = await page.evaluate(() =>
             Array.from(document.scripts).map(s => s.src)
-                .filter(src => src.includes('monaco-editor')));
+                .filter(src => src.includes('/monaco/')));
         expect(sources.length).toBeGreaterThan(0);
         expect(sources.every(src =>
-            src.includes('/tests/node_modules/monaco-editor/min/vs/'))).toBe(true);
+            src.includes('/libraries/python/vendor/monaco/vs/'))).toBe(true);
         expect(sources.filter(src => src.endsWith('/loader.js')).length).toBe(1);
     });
 
@@ -287,7 +286,7 @@ test.describe('python editor: fallback', () => {
         await loadPython(page, { query: '?editor=textarea' });
         expect(await page.evaluate(() => window.CodePane.pane.editor.kind)).toBe('textarea');
         const requested = await page.evaluate(() =>
-            Array.from(document.scripts).some(s => s.src.includes('monaco-editor')));
+            Array.from(document.scripts).some(s => s.src.includes('/monaco/')));
         expect(requested).toBe(false);
         expect(await ideEval(page, () => window.CodePane.editor.fellBackFrom || null)).toBeNull();
     });

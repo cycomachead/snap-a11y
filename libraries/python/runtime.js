@@ -37,9 +37,12 @@
     script has ended the program stays "listening" while it has event
     handlers; Stop ends it.
 
-    Pyodide itself is not part of this repository. It is fetched from
-    SnapPython.config.pyodideURL (a pinned CDN release by default) the
-    first time Python is needed.
+    Pyodide itself is not part of this repository: it is installed into
+    libraries/python/vendor/ by "npm ci" there (see tools/vendor.js) and
+    loaded from SnapPython.config.pyodideURL - that folder - the first
+    time Python is needed. Python packages that were installed with it
+    (NumPy, pandas ...) are loaded from the same folder when the code
+    imports them. Nothing comes from another server.
 
     prerequisites:
     --------------
@@ -90,9 +93,21 @@
         this.setState('loading');
         this.status(tr('Loading Python…'), 'busy');
         this.loading = import(base + 'pyodide.mjs')
+            .catch(() => {
+                // (not there: say how it gets there, not what failed)
+                throw new Error(
+                    tr('Python is not installed on this site') + ' (' +
+                        base + '). ' + tr('It is installed with') + ': ' +
+                        SnapPython.config.installHint
+                );
+            })
             .then(module => module.loadPyodide({indexURL: base}))
             .then(pyodide => {
                 this.pyodide = pyodide;
+                return this.readManifest();
+            })
+            .then(() => {
+                var pyodide = this.pyodide;
                 scheduler.pyodide = pyodide;
                 return Promise.all(this.pythonFiles.map(name =>
                     fetch(SnapPython.url('py/' + name) + '?v=' +
@@ -117,15 +132,114 @@
                 return this;
             });
         this.loading.catch(err => {
+            var message = tr('Python could not be loaded') + ': ' +
+                    (err && err.message || err);
             this.loading = null; // allow another attempt
             this.setState('idle');
-            this.status(
-                tr('Python could not be loaded') + ': ' +
-                    (err && err.message || err),
-                'error'
-            );
+            this.status(message, 'error');
+            if (CodePane.pane.element) {
+                CodePane.pane.println(message, 'err');
+            }
         });
         return this.loading;
+    };
+
+    // Python packages ////////////////////////////////////////////////////
+
+    runtime.readManifest = function () {
+        // what "npm ci" installed next to Pyodide (vendor/manifest.json).
+        // A deployment that keeps the files elsewhere may not have one:
+        // then nothing is known, and nothing is checked.
+        var url = SnapPython.config.manifestURL;
+        this.installed = null;
+        if (!url) {return Promise.resolve(); }
+        return fetch(url).then(response =>
+            (response.ok ? response.json() : null)
+        ).then(manifest => {
+            this.manifest = manifest;
+            if (manifest && manifest.packages) {
+                this.installed = new Set(
+                    manifest.packages.map(each => each.name)
+                );
+            }
+        }).catch(() => null);
+    };
+
+    runtime.packagesFor = function (sources) {
+        // the packages of the Pyodide distribution that the code imports
+        // and that are not loaded yet: {wanted: [names], missing: [names]}
+        // - missing are those that were not installed on this site
+        var pyodide = this.pyodide,
+            lock = pyodide.lockfile || {packages: {}},
+            byImport = this.byImport,
+            wanted = new Set(),
+            missing = new Set(),
+            visit = name => {
+                var entry = lock.packages[name];
+                if (!entry || wanted.has(name) ||
+                        pyodide.loadedPackages[name]) {
+                    return;
+                }
+                wanted.add(name);
+                if (this.installed && !this.installed.has(name)) {
+                    missing.add(name);
+                }
+                (entry.depends || []).forEach(visit);
+            };
+        if (!byImport) {
+            byImport = this.byImport = new Map();
+            Object.keys(lock.packages).forEach(name =>
+                (lock.packages[name].imports || []).forEach(module =>
+                    byImport.set(module, name)));
+        }
+        sources.forEach(source => {
+            var names = this.python.imports_of(String(source || '')),
+                list = names.toJs();
+            names.destroy();
+            list.forEach(module => {
+                if (byImport.has(module)) {
+                    visit(byImport.get(module));
+                }
+            });
+        });
+        return {wanted: Array.from(wanted), missing: Array.from(missing)};
+    };
+
+    runtime.ensurePackages = function (sources) {
+        // answer a promise that settles when the packages the code imports
+        // are loaded - from the folder Pyodide itself came from
+        var found = this.packagesFor(sources),
+            names;
+        if (found.missing.length) {
+            names = found.missing.map(name => '"' + name + '"').join(', ');
+            return Promise.reject(new Error(
+                found.missing[0] + ' ' +
+                    tr('is not installed on this site') + '. ' +
+                    tr('To install it, add') + ' ' + names + ' ' +
+                    tr('to "snapPython.packages" in ' +
+                        'libraries/python/package.json and run') + ' ' +
+                    SnapPython.config.installHint
+            ));
+        }
+        if (!found.wanted.length) {
+            return Promise.resolve([]);
+        }
+        this.status(tr('Loading') + ' ' + found.wanted.join(', ') + '…',
+            'busy');
+        return this.pyodide.loadPackage(found.wanted, {
+            messageCallback: () => null,
+            errorCallback: text => window.console.error('SnapPython', text)
+        }).then(() => found.wanted);
+    };
+
+    runtime.sources = function (docs) {
+        // all the Python there is to run: the documents and the modules
+        // among the project's files
+        return docs.map(doc => doc.source).concat(
+            (CodePane.project.files || [])
+                .filter(file => /\.py$/.test(file.name))
+                .map(file => file.text)
+        );
     };
 
     runtime.install = function (files) {
@@ -401,8 +515,7 @@
     runtime.run = function () {
         // run the project's Python; answers a promise that settles when
         // the program has been started (not when it has ended)
-        var pane = CodePane.pane,
-            count;
+        var count;
         this.runCount += 1;
         count = this.runCount;
         return this.load()
@@ -432,26 +545,39 @@
                     });
                     return false;
                 }
-                // a clean slate on both sides, like the green flag
-                SnapPython.ide.stage.threads.stopAll();
-                SnapPython.ide.stage.removeAllClones();
-                scheduler.reset();
-                this.python.new_namespace();
-                bridge.mirrored = new Map();
-                bridge.goLive(true);
-                scheduler.keepPumping = true;
-                this.hasConditions = false;
-                this.setState('running');
-                this.status(tr('Running…'), 'busy');
-                pane.announce(tr('Running'), false);
-                scheduler.spawn(
-                    this.python.run_documents,
-                    [docs.map(doc => [doc.fileName, doc.source, doc.receiver])],
-                    SnapPython.ide.stage,
-                    {onEnd: () => this.mainEnded(count)}
-                );
-                return true;
+                return this.ensurePackages(this.sources(docs)).then(() => {
+                    if (count !== this.runCount) {return false; }
+                    this.start(docs, count);
+                    return true;
+                }, err => {
+                    this.report({
+                        text: String(err && err.message || err),
+                        summary: String(err && err.message || err)
+                    });
+                    return false;
+                });
             });
+    };
+
+    runtime.start = function (docs, count) {
+        // a clean slate on both sides, like the green flag - and go
+        SnapPython.ide.stage.threads.stopAll();
+        SnapPython.ide.stage.removeAllClones();
+        scheduler.reset();
+        this.python.new_namespace();
+        bridge.mirrored = new Map();
+        bridge.goLive(true);
+        scheduler.keepPumping = true;
+        this.hasConditions = false;
+        this.setState('running');
+        this.status(tr('Running…'), 'busy');
+        CodePane.pane.announce(tr('Running'), false);
+        scheduler.spawn(
+            this.python.run_documents,
+            [docs.map(doc => [doc.fileName, doc.source, doc.receiver])],
+            SnapPython.ide.stage,
+            {onEnd: () => this.mainEnded(count)}
+        );
     };
 
     runtime.mainEnded = function (count) {
@@ -585,33 +711,42 @@
                 return {error: answer[2]};
             }
             this.syncFiles();
-            if (!this.isActive()) {
-                // not part of a running program: a little run of its own
-                this.lastError = null;
-                this.isConsoleOnly = true;
-                this.python.ensure_namespace();
-                bridge.goLive(true);
-                scheduler.keepPumping = true;
-                this.setState('running');
-            }
-            bridge.primeGlobals();
-            bridge.syncGlobals();
-            target = CodePane.project.targetFor(pane.activeId);
-            return new Promise(resolve => scheduler.spawn(
-                this.python.console_run,
-                [source, answer[1]],
-                target || SnapPython.ide.currentSprite,
-                {
-                    onEnd: () => {
-                        bridge.syncGlobals();
-                        this.flush();
-                        if (this.isConsoleOnly && !this.lastError) {
-                            this.status(tr('Ready'), 'ok');
-                        }
-                        resolve({});
-                    }
+            return this.ensurePackages([source]).then(() => {
+                if (!this.isActive()) {
+                    // not part of a running program: a little run of its
+                    // own
+                    this.lastError = null;
+                    this.isConsoleOnly = true;
+                    this.python.ensure_namespace();
+                    bridge.goLive(true);
+                    scheduler.keepPumping = true;
+                    this.setState('running');
                 }
-            ));
+                bridge.primeGlobals();
+                bridge.syncGlobals();
+                target = CodePane.project.targetFor(pane.activeId);
+                return new Promise(resolve => scheduler.spawn(
+                    this.python.console_run,
+                    [source, answer[1]],
+                    target || SnapPython.ide.currentSprite,
+                    {
+                        onEnd: () => {
+                            bridge.syncGlobals();
+                            this.flush();
+                            if (this.isConsoleOnly && !this.lastError) {
+                                this.status(tr('Ready'), 'ok');
+                            }
+                            resolve({});
+                        }
+                    }
+                ));
+            }, err => {
+                var message = String(err && err.message || err);
+                pane.println(message, 'err');
+                this.status(message, 'error');
+                pane.announce(message, true);
+                return {error: message};
+            });
         });
     };
 

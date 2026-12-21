@@ -28,10 +28,12 @@
     ------------
     The Monaco implementation of the editor interface declared in editor.js.
     Monaco itself (https://github.com/microsoft/monaco-editor, MIT) is not
-    part of this repository: its AMD build is fetched the first time an
-    editor is needed, from
+    part of this repository: its AMD build is installed by the language
+    plug-in (for Python: "npm ci" in libraries/python puts it into
+    libraries/python/vendor/monaco/vs) and loaded the first time an editor
+    is needed, from
 
-        CodePane.config.monacoURL      the ".../min/vs" directory
+        CodePane.config.monacoURL      that "vs" directory
 
     If it cannot be loaded, editor.js falls back to the plain text area.
 

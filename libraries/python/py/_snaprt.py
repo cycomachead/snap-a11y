@@ -680,6 +680,17 @@ def _displayhook(value):
     sys.stdout.write(repr(value) + "\n")
 
 
+def imports_of(source):
+    """The modules the code imports, by their top-level names (nothing if
+    it does not compile) - runtime.js loads the installed packages among
+    them before the code runs."""
+    from pyodide.code import find_imports
+    try:
+        return find_imports(source)
+    except Exception:
+        return []
+
+
 def has_global(name):
     return namespace is not None and name in namespace
 

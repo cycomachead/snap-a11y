@@ -394,7 +394,9 @@ SpriteMorph, XML_Element, isNil, localize*/
                     {onEnd: () => {state.done = true; }}
                 );
             };
-        SnapPython.runtime.load().then(begin, err => {
+        SnapPython.runtime.load().then(() =>
+            SnapPython.runtime.ensurePackages([String(code)])
+        ).then(begin, err => {
             state.error = String(err && err.message || err);
             state.done = true;
         });

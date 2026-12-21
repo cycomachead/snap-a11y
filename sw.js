@@ -7,7 +7,7 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.6',
+var snapVersion = '12.3.6-a11y.7',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
@@ -927,8 +927,22 @@ self.addEventListener('activate', (evt) => {
 
 /* Serve cached content when offline */
 self.addEventListener('fetch', function(event) {
+    // The Python pane's runtime (libraries/python/vendor: Pyodide, Monaco,
+    // Python packages - installed on the server, see libraries/python/
+    // package.json) is too large to precache. What a page actually
+    // fetched of it is kept, so Python works offline afterwards.
+    var keep = event.request.method === 'GET' &&
+            event.request.url.indexOf('/libraries/python/vendor/') > -1;
     event.respondWith(
-      fetch(event.request).catch(function(e) {
+      fetch(event.request).then(function(response) {
+        if (keep && response.ok && !cacheBuster) {
+          var copy = response.clone();
+          caches.open(cacheName).then(function(cache) {
+            cache.put(event.request, copy);
+          });
+        }
+        return response;
+      }).catch(function(e) {
         return caches.open(cacheName).then(function(cache) {
           return cache.match(event.request,
                              {'ignoreSearch': true}).then(response => response);

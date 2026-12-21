@@ -41,6 +41,18 @@
     Nothing heavy is fetched here: the editor component and the Python
     runtime are loaded later, when they are first needed.
 
+    what has to be installed
+    ------------------------
+    CPython for the browser (Pyodide), the editor (Monaco) and a few Python
+    packages are not part of this repository, and they are not fetched
+    from anybody else's server at run time either: they are installed, once,
+    into libraries/python/vendor/ -
+
+        cd libraries/python && npm ci
+
+    (see package.json and tools/vendor.js there). Without them the pane
+    still opens, with a plain text area, and says what is missing.
+
     configuration
     -------------
     Define window.SnapPythonConfig *before* this file runs to override any
@@ -48,8 +60,8 @@
 
         window.SnapPythonConfig = {
             view: 'code',                           // start Python-only
-            pyodideURL: '/vendor/pyodide/',         // self-hosted runtime
-            monacoURL: '/vendor/monaco/min/vs'      // self-hosted editor
+            pyodideURL: '/static/pyodide/',         // the runtime, elsewhere
+            monacoURL: '/static/monaco/vs'          // the editor, elsewhere
         };
 
 */
@@ -75,7 +87,7 @@
     }
 
     SnapPython = window.SnapPython = {
-        version: '0.1.0',
+        version: '0.2.0',
         moduleName: '__module__python__',
         moduleURL: 'libraries/python/init.js', // what projects refer to
         stateName: '__python__',
@@ -87,13 +99,17 @@
             // (code and stage only) or 'none' (load, but stay closed)
             view: 'split',
 
-            // where the pinned third-party components come from. Tests and
-            // offline deployments point these at local copies.
-            pyodideVersion: '314.0.8',
-            pyodideURL: 'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/',
-            monacoVersion: '0.58.0',
-            monacoURL:
-                'https://cdn.jsdelivr.net/npm/monaco-editor@0.58.0/min/vs',
+            // where the third-party components are: installed next to
+            // this file by "npm ci" (the versions are pinned in
+            // package.json). A deployment may keep them elsewhere on its
+            // own server; nothing is ever fetched from a third party.
+            pyodideURL: new URL('vendor/pyodide/',
+                new URL(base, document.baseURI)).href,
+            monacoURL: new URL('vendor/monaco/vs',
+                new URL(base, document.baseURI)).href,
+            manifestURL: new URL('vendor/manifest.json',
+                new URL(base, document.baseURI)).href,
+            installHint: 'npm ci (in libraries/python)',
 
             // 'monaco' | 'textarea'
             editor: 'monaco',

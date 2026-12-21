@@ -181,7 +181,8 @@ the console's mechanics, saving with the project.
 | --- | --- | --- |
 | `view` | `'split'` | `'split'`, `'code'`, or `'none'` (load, but stay closed) |
 | `editor` | `'monaco'` | or `'textarea'` |
-| `pyodideURL`, `monacoURL` | pinned jsDelivr URLs | where the two components come from (an offline deployment points them at local copies) |
+| `pyodideURL`, `monacoURL` | `libraries/python/vendor/pyodide/`, `…/vendor/monaco/vs` | where the two components are **on this site** — installed by `npm ci` in `libraries/python`; a deployment may keep them elsewhere on its own server. There is no CDN fallback |
+| `manifestURL` | `libraries/python/vendor/manifest.json` | what was installed (used to say which Python package is missing) |
 | `preload` | `true` | fetch Python in the background when the pane opens |
 | `flag` | `'auto'` | what the green flag runs: `'python'`, `'blocks'`, or by view |
 | `forceBlocking` | `false` | never suspend Python (as in a browser without JSPI) |

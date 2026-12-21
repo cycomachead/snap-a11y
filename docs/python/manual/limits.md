@@ -39,8 +39,11 @@ be found.
   program without concurrency and without animation; `input()` then uses
   the browser's own dialog.
 * Threads (`threading`), sockets and anything else a web page may not do
-  are not available. Packages beyond the standard library are not
-  installed.
+  are not available.
+* Of the packages beyond the standard library, the ones the site
+  installed can be imported — NumPy, pandas and Matplotlib unless the
+  site changed the list. Nothing is downloaded when a program runs, so
+  `micropip.install(...)` of anything else does not work.
 
 ## Turtle
 

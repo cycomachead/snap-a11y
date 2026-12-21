@@ -189,6 +189,27 @@
 * CI: a job that builds the manual with mystmd
 * sw.js: cache version 12.3.6-a11y.6
 
+### 2026-12-21 — Snap! + Python, step 11: everything installed locally
+* second round, after the review of the prototype (plans 11-15 in
+  docs/python/plans/, decisions D14 ff. in docs/python/DECISIONS.md)
+* new libraries/python/package.json (+ lock) and tools/vendor.js: `npm ci`
+  in libraries/python builds libraries/python/vendor/ - Pyodide's
+  runtime, Monaco's min/vs, and the wheels of NumPy, pandas, Matplotlib
+  and their dependencies, fetched once from the pinned Pyodide release
+  and checked against the SHA-256 sums of Pyodide's lock file
+* the defaults of pyodideURL / monacoURL are that folder; no CDN, no
+  fallback to one. A missing install is reported with the command that
+  installs it
+* runtime.js: packages a program (or the console, or a python block)
+  imports are loaded from the same folder before the code runs; a
+  package that was not installed is named with the way to add it
+* the tests run on the installed folder (tests/ no longer has its own
+  copies); two tests fail on any request to a host that plain snap.html
+  does not contact; the manual is built with a pinned mystmd
+  (docs/python/manual/package.json)
+* sw.js: files fetched from libraries/python/vendor/ are kept for offline
+  use (not precached); cache version 12.3.6-a11y.7
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

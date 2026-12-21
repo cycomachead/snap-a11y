@@ -36,6 +36,14 @@ anyone who does not ask for it:
 Once it is loaded, *Python code pane* in the settings menu (the gear)
 shows and hides it, and so does the button in the *Python* palette.
 
+:::{note} For whoever runs the site
+Python itself, the editor and the Python packages are installed on the
+server that serves Snap<em>!</em> — one command, `npm ci` in
+`libraries/python` — and are loaded from there. A page never fetches
+them from anywhere else. If they are missing, the pane says so and names
+the command.
+:::
+
 ## A first program
 
 Type this into the pane, in the tab of a sprite:

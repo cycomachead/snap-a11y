@@ -335,3 +335,61 @@ second, trivial language to keep the interface honest.
 
 **Why.** JavaScript, Lua or Ruby (WASM builds exist for all three) can be
 added without touching the pane, the dock or the persistence code.
+
+---
+
+*Second round: decisions made after the review of the prototype
+(2026-12-21). Each says which earlier decision it changes.*
+
+## D14 — Everything is installed locally (changes D3, D4, D12)
+
+**Context.** The review: "everything should be installed/compiled
+locally". D3 and D4 fetched Monaco and Pyodide from jsDelivr at run time
+and D12 kept second copies for the tests.
+
+**Decision.** `libraries/python/package.json` pins `pyodide` and
+`monaco-editor` exactly and lists the Python packages to bring along
+(NumPy, pandas, Matplotlib). `npm ci` in that folder runs
+`libraries/python/tools/vendor.js`, which builds
+`libraries/python/vendor/`: Pyodide's runtime files, the wheels of the
+listed packages and of everything they depend on — downloaded once from
+the Pyodide release of exactly the pinned version and checked against the
+SHA-256 sums in Pyodide's own lock file — and Monaco's `min/vs` folder.
+The defaults of `pyodideURL` and `monacoURL` are that folder. At run time
+the page asks its own server and nobody else; before code runs, the
+packages it imports are loaded from the same folder
+(`runtime.ensurePackages`).
+
+There is **no fallback to a CDN**. If the folder is missing, the editor
+is the plain text area and Run says that Python is not installed and
+which command installs it. A package that Pyodide knows but that was not
+installed is named, with the line of `package.json` to add it to.
+
+**Why not commit the files.** 47 MB of binaries (30 MB of them
+WebAssembly and wheels) in a repository whose history is otherwise text;
+`npm ci` is one command, reproducible from two lock files, and is what
+CI and a deployment run anyway. The folder is git-ignored. The service
+worker does not precache it (a missing install would break the precache
+of Snap<em>!</em> itself); it keeps what a page fetched from it, so
+Python works offline afterwards.
+
+**"Compiled locally".** Pyodide is CPython compiled to WebAssembly by the
+Pyodide project; compiling it ourselves needs their toolchain and hours
+of build time and would produce the same pinned artefacts. The unit that
+is reproducible here is "this version, these checksums". Monaco's AMD
+build is used as shipped (D3). The manual's builder is now a pinned
+dependency as well (`docs/python/manual/package.json`) instead of
+`npx --yes`.
+
+**Tests.** The suite uses the installed folder — the same files a site
+serves — and no longer has copies of its own. Two tests listen to every
+request of a page that opens the pane, loads Python, imports NumPy and
+runs a program, and fail on any host that plain `snap.html` does not
+contact as well. (Snap<em>!</em>'s own page contacts its cloud and its
+usage counter; `python.html` is `snap.html` plus two script tags and
+inherits that. The extension adds nothing.)
+
+**Rejected.** A CDN with a local fallback (the first load would still
+depend on a third party, and which copy is running becomes a matter of
+luck); copying from `node_modules` at page load (a deployment would have
+to serve `node_modules`).

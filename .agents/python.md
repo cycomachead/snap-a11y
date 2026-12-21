@@ -96,8 +96,13 @@ only the hard-won, non-obvious part.
 
 ## Tests
 
-- `helpers/python.js`: `loadPython(page, {config, query})` serves Pyodide
-  and Monaco from `tests/node_modules`. Use `{config: {editor: 'textarea'}}`
+- Pyodide, Monaco and the Python packages come from
+  `libraries/python/vendor/` (git-ignored). `cd libraries/python && npm ci`
+  builds it; `npm test` in `tests/` first checks that it is there
+  (`pretest`). Never point anything at a CDN — two tests fail on any
+  request to a host that plain `snap.html` does not contact.
+- `helpers/python.js`: `loadPython(page, {config, query})` uses that
+  install as it is. Use `{config: {editor: 'textarea'}}`
   for anything that is not about Monaco — it is faster and has plain
   `toHaveValue` semantics.
 - The fixtures in `tests/fixtures` are cloud exports (`<snapdata>`), open

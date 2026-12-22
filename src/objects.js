@@ -96,7 +96,7 @@ CustomBlockDefinition, exportEmbroidery, CustomHatBlockMorph, HandMorph*/
 
 /*jshint esversion: 11*/
 
-modules.objects = '2026-October-21';
+modules.objects = '2026-December-22';
 
 var SpriteMorph;
 var StageMorph;
@@ -10604,6 +10604,13 @@ SpriteMorph.prototype.synchScriptsFrom = function (xml) {
             serializer.parse(xml, true)
         );
         this.scripts.changed();
+        // accessibility: the old scripts were dropped without removeChild(),
+        // tear down their parallel DOM nodes so they don't leak
+        bak.forEach(morph => {
+            if (morph.destroyAccessibleElementTree) {
+                morph.destroyAccessibleElementTree();
+            }
+        });
         this.recordUserEdit(
             'sprite',
             'synch',

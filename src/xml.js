@@ -69,7 +69,7 @@
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.xml = '2021-July-05';
+modules.xml = '2026-December-22';
 
 // Declarations
 
@@ -274,6 +274,11 @@ XML_Element.prototype.escape = function (string, ignoreQuotes) {
         result = '',
         i,
         ch;
+    if (!/['"<>&\n~]/.test(src)) {
+        // nothing to escape - the common case, e.g. for base64 encoded media
+        // (costumes, sounds) that can be megabytes long
+        return src;
+    }
     for (i = 0; i < src.length; i += 1) {
         ch = src[i];
         switch (ch) {
@@ -330,7 +335,7 @@ XML_Element.prototype.parseString = function (string) {
 };
 
 XML_Element.prototype.parseStream = function (stream) {
-    var key, value, ch, child;
+    var key, value, ch, child, next;
 
     // tag:
     this.tag = stream.word();
@@ -385,7 +390,15 @@ XML_Element.prototype.parseStream = function (stream) {
             child = new XML_Element(null, null, this);
             child.parseStream(stream);
         } else {
-            this.contents += ch;
+            // take all text up to the next tag in one go instead of
+            // appending it character by character (text contents can be
+            // huge, e.g. lists of data saved as CSV)
+            next = stream.contents.indexOf('<', stream.index);
+            if (next === -1) {
+                next = stream.contents.length;
+            }
+            this.contents += ch + stream.contents.slice(stream.index, next);
+            stream.index = next;
         }
     }
 };

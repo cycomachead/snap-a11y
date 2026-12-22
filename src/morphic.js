@@ -1376,7 +1376,7 @@
 
 /*jshint esversion: 11, bitwise: false*/
 
-var morphicVersion = '2026-August-15';
+var morphicVersion = '2026-December-22';
 var modules = {}; // keep track of additional loaded modules
 var useBlurredShadows = true;
 var ZOOM = 1;
@@ -3185,11 +3185,18 @@ Node.prototype.depth = function () {
 };
 
 Node.prototype.allChildren = function () {
-    // includes myself
-    var result = [this];
-    this.children.forEach(child => {
-        result = result.concat(child.allChildren());
-    });
+    // includes myself, in pre-order
+    // (collects into a single array: concatenating the children's arrays
+    // at every level used to be quadratic in the depth of the tree)
+    var result = [];
+    (function collect(node) {
+        var children = node.children,
+            i;
+        result.push(node);
+        for (i = 0; i < children.length; i += 1) {
+            collect(children[i]);
+        }
+    })(this);
     return result;
 };
 
@@ -3236,9 +3243,13 @@ Node.prototype.allLeafs = function () {
 
 Node.prototype.allParents = function () {
     // includes myself
-    var result = [this];
-    if (this.parent !== null) {
-        result = result.concat(this.parent.allParents());
+    // (iterative: recursively concatenating arrays is quadratic in depth,
+    // and this is called for every changed() morph via visibleBounds())
+    var result = [],
+        node = this;
+    while (node !== null) {
+        result.push(node);
+        node = node.parent;
     }
     return result;
 };
@@ -3384,7 +3395,19 @@ Morph.prototype.stepFrame = function () {
     if (!this.step) {
         return null;
     }
-    var current, elapsed, leftover, nxt;
+    var current, elapsed, leftover, nxt, i, len, children;
+    if (this.step === nop && !this.fps && !this.onNextStep) {
+        // fast path for the vast majority of morphs (block parts, labels,
+        // etc.) that don't step: skip the clock and the closure, just
+        // step my children
+        // (same iteration semantics as forEach: length fixed up front)
+        children = this.children;
+        len = children.length;
+        for (i = 0; i < len; i += 1) {
+            if (children[i]) {children[i].stepFrame(); }
+        }
+        return;
+    }
     current = Date.now();
     elapsed = current - this.lastTime;
     if (this.fps > 0) {
@@ -3519,9 +3542,16 @@ Morph.prototype.fullBoundsNoShadow = function () {
 
 Morph.prototype.visibleBounds = function () {
     // answer which part of me is not clipped by a Frame
+    // (walks up the owner chain without allocating, this is a hot path:
+    // every changed() calls it)
     var visible = this.bounds,
-        frames = this.allParents().filter(p => p instanceof FrameMorph);
-    frames.forEach(f => visible = visible.intersect(f.bounds));
+        node = this;
+    while (node !== null) {
+        if (node instanceof FrameMorph) {
+            visible = visible.intersect(node.bounds);
+        }
+        node = node.parent;
+    }
     return visible;
 };
 
@@ -3529,13 +3559,71 @@ Morph.prototype.visibleBounds = function () {
 
 Morph.prototype.moveBy = function (delta) {
     var children = this.children,
-        i = children.length;
-    this.changed();
-    this.bounds = this.bounds.translateBy(delta);
-    this.changed();
-    for (i; i > 0; i -= 1) {
-        children[i - 1].moveBy(delta);
+        i = children.length,
+        world;
+    if (i === 0) {
+        this.changed();
+        this.bounds = this.bounds.translateBy(delta);
+        this.changed();
+        return;
     }
+    // batched: report the damage of my whole (frame-clipped) subtree once
+    // before and once after the move, and translate my descendants without
+    // having each of them report itself twice. Calling changed() for every
+    // morph used to make moving / scrolling a script area O(morphs * depth),
+    // since nested command blocks are children of the block above them.
+    // Descendants that specialize moving or reporting changes still get
+    // moveBy() sent to them.
+    world = this.root();
+    if (world instanceof WorldMorph) {
+        world.broken.push(this.clippedFullBounds().spread());
+    }
+    this.bounds = this.bounds.translateBy(delta);
+    for (i; i > 0; i -= 1) {
+        children[i - 1].silentMoveSubtreeBy(delta, world);
+    }
+    if (world instanceof WorldMorph) {
+        world.broken.push(this.clippedFullBounds().spread());
+    }
+    this.changed(); // a11y sync, focus ring, childChanged() for myself
+};
+
+Morph.prototype.silentMoveSubtreeBy = function (delta, world) {
+    // private - translate me and my descendants as part of an owner's
+    // moveBy(), damage has already been reported by that owner
+    var children = this.children,
+        i = children.length;
+    if (this.moveBy !== Morph.prototype.moveBy ||
+            this.changed !== Morph.prototype.changed ||
+            !this.childChanged.isDefaultRelay) {
+        this.moveBy(delta);
+        return;
+    }
+    this.bounds = this.bounds.translateBy(delta);
+    for (i; i > 0; i -= 1) {
+        children[i - 1].silentMoveSubtreeBy(delta, world);
+    }
+    // what changed() would have done besides reporting damage
+    if (this.a11yElement) {
+        this.syncAccessibleGeometry();
+    }
+    if (world instanceof WorldMorph && world.focusedMorph === this &&
+            world.lastInputWasKeyboard) {
+        world.updateFocusRing(true);
+    }
+};
+
+Morph.prototype.clippedFullBounds = function () {
+    // answer my full bounds clipped by the frames I'm inside of
+    var visible = this.fullBounds(),
+        node = this.parent;
+    while (node !== null) {
+        if (node instanceof FrameMorph) {
+            visible = visible.intersect(node.bounds);
+        }
+        node = node.parent;
+    }
+    return visible;
 };
 
 Morph.prototype.setPosition = function (aPoint) {
@@ -3977,9 +4065,28 @@ Morph.prototype.rerender = function () {
 };
 
 Morph.prototype.changed = function () {
-    var w = this.root();
+    // a single walk up the owner chain answers my root (the world), my
+    // frame-clipped visible bounds and the nearest owner that actually
+    // reacts to childChanged(). This is the hottest path in Morphic - moveBy()
+    // calls it twice for every morph in a moved subtree, and nested command
+    // blocks make scripts deep - so it avoids three separate walks
+    // (root(), visibleBounds() and the default childChanged() relay)
+    var w = this,
+        visible = this.bounds,
+        reactor = null,
+        reactorChild = null;
+    while (w.parent !== null) {
+        if (reactor === null && !w.parent.childChanged.isDefaultRelay) {
+            reactor = w.parent;
+            reactorChild = w;
+        }
+        w = w.parent;
+        if (w instanceof FrameMorph) {
+            visible = visible.intersect(w.bounds);
+        }
+    }
     if (w instanceof WorldMorph) {
-        w.broken.push(this.visibleBounds().spread());
+        w.broken.push(visible.spread());
     }
     // accessibility: keep my parallel DOM node and the focus ring glued to me
     if (this.a11yElement) {
@@ -3989,8 +4096,8 @@ Morph.prototype.changed = function () {
             w.lastInputWasKeyboard) {
         w.updateFocusRing(true);
     }
-    if (this.parent) {
-        this.parent.childChanged(this);
+    if (reactor) {
+        reactor.childChanged(reactorChild);
     }
 };
 
@@ -4011,6 +4118,11 @@ Morph.prototype.childChanged = function () {
         this.parent.childChanged(this);
     }
 };
+
+// changed() skips owners whose childChanged() is this default relay and calls
+// the nearest override directly (with its child on the path as argument),
+// which is what relaying the message up would have done
+Morph.prototype.childChanged.isDefaultRelay = true;
 
 // Morph accessing - structure:
 
@@ -11818,7 +11930,7 @@ HandMorph.prototype.processMouseMove = function (event) {
         if (this.children.length > 0) {
             if (newMorph instanceof ScrollFrameMorph &&
                     newMorph.enableAutoScrolling &&
-                    newMorph.contents.allChildren().some(any => {
+                    newMorph.contents.anyChild(any => {
                         return any.wantsDropOf(this.children[0]);
                     })
             ) {

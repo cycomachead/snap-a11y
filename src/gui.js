@@ -87,7 +87,7 @@ HatBlockMorph, ZOOM*/
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.gui = '2026-October-26';
+modules.gui = '2026-December-22';
 
 // Declarations
 
@@ -3651,11 +3651,12 @@ IDE_Morph.prototype.setAccessibleScripts = function () {
     // block (as buttons) and every input (as textboxes), all flattened under
     // the scripting-area element
     this.scriptList().forEach((top, i) => {
+        var lines = myself.scriptLines(top); // walks the script, compute once
         myself.tagScriptItem(top, scripts, 'region',
             localize('script') + ' ' + (i + 1) + ': ' +
             myself.blockAccessibleLabel(top) + ', ' +
-            myself.scriptLines(top).length + ' ' + localize('blocks'));
-        myself.scriptLines(top).forEach(line => {
+            lines.length + ' ' + localize('blocks'));
+        lines.forEach(line => {
             if (line !== top) {
                 myself.tagScriptItem(line, scripts, 'button',
                     myself.blockAccessibleLabel(line));
@@ -8414,6 +8415,13 @@ IDE_Morph.prototype.openProject = function (project, purgeCustomizedPrims) {
         null, // data
         true // pause generic WHEN hat blocks
     );
+    // let go of the serializer's references to the previously loaded
+    // project (its last scene and media), so that replacing a project
+    // doesn't keep the old one - all its blocks, costumes and sounds -
+    // in memory until the next load
+    this.serializer.scene = scn;
+    this.serializer.objects = {};
+    this.serializer.mediaDict = {};
 };
 
 IDE_Morph.prototype.autoLoadExtensions = function (optionalScene) {

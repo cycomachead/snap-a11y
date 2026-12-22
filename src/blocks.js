@@ -164,7 +164,7 @@ CustomHatBlockMorph, GrayPaletteMorph, ZOOM*/
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.blocks = '2026-October-17';
+modules.blocks = '2026-December-22';
 
 var SyntaxElementMorph;
 var BlockMorph;
@@ -1641,6 +1641,13 @@ SyntaxElementMorph.prototype.replaceInput = function (oldArg, newArg) {
     }
     replacement.parent = this;
     this.children[idx] = replacement;
+    // accessibility: the old argument was swapped out without going through
+    // removeChild(), tear down its parallel DOM nodes so they (and the
+    // listeners holding on to the old slot) don't leak. A reporter that goes
+    // back into the scripting area below gets re-tagged there.
+    if (oldArg.destroyAccessibleElementTree) {
+        oldArg.destroyAccessibleElementTree();
+    }
     if (oldArg instanceof ReporterBlockMorph && scripts &&
         !oldArg.isPrototype
     ) {

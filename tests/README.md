@@ -53,6 +53,7 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/90-performance.spec.js` | passing | memory / performance regression guards from [`docs/PERFORMANCE-AUDIT.md`](../docs/PERFORMANCE-AUDIT.md): released projects, batched damage, untouched DOM on scroll, no stale nodes, linear text / JSON |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

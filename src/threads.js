@@ -67,7 +67,7 @@ SpeechBubbleMorph*/
 
 /*jshint esversion: 11, bitwise: false, evil: true*/
 
-modules.threads = '2026-October-23';
+modules.threads = '2026-December-22';
 
 var ThreadManager;
 var Process;
@@ -2938,7 +2938,7 @@ Process.prototype.reportIsBefore = function (a, b) {
         ],
         typeA = this.reportTypeOf(a),
         typeB = this.reportTypeOf(b),
-        lenA, lenB;
+        lenA, lenB, i, itemA, itemB;
 
     if (typeA !== typeB) {
         return order.indexOf(typeA) < order.indexOf(typeB);
@@ -2947,17 +2947,24 @@ Process.prototype.reportIsBefore = function (a, b) {
     case 'list':
         // primary: length of list descending (!)
         // secondary: contents of columns from left to right
-        // recursive, hope this doesn't crash on large tables
+        // (iterates over the columns instead of recursing on cdr(), which
+        // copied the rest of each row for every column of every comparison)
         lenA = a.length();
         lenB = b.length();
-        return lenA > lenB || (
-            lenA === lenB && (
-                !lenA ||
-                this.reportIsBefore(a.at(1), b.at(1)) ||
-                    (snapEquals(a.at(1), b.at(1)) &&
-                    this.reportIsBefore(a.cdr(), b.cdr()))
-            )
-        );
+        if (lenA !== lenB) {
+            return lenA > lenB;
+        }
+        for (i = 1; i <= lenA; i += 1) {
+            itemA = a.at(i);
+            itemB = b.at(i);
+            if (this.reportIsBefore(itemA, itemB)) {
+                return true;
+            }
+            if (!snapEquals(itemA, itemB)) {
+                return false;
+            }
+        }
+        return true; // equal lists
     case 'color':
         return a.r < b.r || a.g < b.g || a.b < b.b;
     case 'command':
@@ -4101,7 +4108,7 @@ Process.prototype.reportListAggregation = function (list, selector) {
     // private - used by reportCombine to optimize certain commutative
     // operations such as sum, product, min, max hyperized all at once
     var len = list.length(),
-        result, i, op;
+        result, i, op, items;
     op = {
         reportVariadicSum: 'reportSum',
         reportVariadicProduct: 'reportProduct',
@@ -4120,11 +4127,12 @@ Process.prototype.reportListAggregation = function (list, selector) {
             return 0;
         }
     }
-    result = list.at(1);
-    if (len > 1) {
-        for (i = 2; i <= len; i += 1) {
-            result = this[op](result, list.at(i));
-        }
+    // iterate over the items array, at(i) is O(i) for linked lists
+    // (nil items count as empty, just like at() answers them)
+    items = list.itemsArray();
+    result = isNil(items[0]) ? '' : items[0];
+    for (i = 1; i < len; i += 1) {
+        result = this[op](result, isNil(items[i]) ? '' : items[i]);
     }
     return result;
 };
@@ -5829,13 +5837,34 @@ Process.prototype.safeStringArray = function (str) {
     return Array.from(str.toString());
 };
 
+Process.prototype.stringCharacters = function (str) {
+    // private - answer something indexable answering the characters
+    // (code points) of a string, for READ-ONLY access: the string itself if
+    // it has no surrogate pairs (then each UTF-16 unit is a character),
+    // otherwise its safeStringArray().
+    // The last answer is cached, so that the common "letter (i) of text"
+    // loop doesn't copy the whole text into an array for every letter,
+    // which used to make iterating over a text quadratic.
+    var cache = Process.prototype.stringCharactersCache,
+        chars;
+    if (cache.str === str) {
+        return cache.chars;
+    }
+    chars = /[\uD800-\uDFFF]/.test(str) ? this.safeStringArray(str) : str;
+    Process.prototype.stringCharactersCache = {str: str, chars: chars};
+    return chars;
+};
+
+Process.prototype.stringCharactersCache = {str: null, chars: null};
+
 Process.prototype.reportBasicLetter = function (idx, string) {
     var str = isNil(string) ? '' : string.toString(),
-        char_array = this.safeStringArray(str),
+        char_array,
         i;
     if (this.inputOption(idx) === 'all') {
-        return new List(char_array);
+        return new List(this.safeStringArray(str));
     }
+    char_array = this.stringCharacters(str);
     if (this.inputOption(idx) === 'random') {
         idx = this.reportBasicRandom(1, char_array.length);
     }
@@ -5868,7 +5897,7 @@ Process.prototype.reportTextAttribute = function (choice, text) {
 
 Process.prototype.reportStringSize = function (data) {
     return this.hyper(
-        str => isString(str) ? this.safeStringArray(str).length
+        str => isString(str) ? this.stringCharacters(str).length
                 : (parseFloat(str) === +str ? str.toString().length : 0),
         data
     );

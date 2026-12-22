@@ -65,7 +65,7 @@ Context, ZERO, WHITE, ReadStream, Process, Table*/
 
 // Global settings /////////////////////////////////////////////////////
 
-modules.lists = '2026-August-17';
+modules.lists = '2026-December-22';
 
 var List;
 var ListWatcherMorph;
@@ -1188,13 +1188,12 @@ List.prototype.asJSON = function () {
             element => element instanceof List && (element.length() === 2)
         )) {
             keys = array.map(each => each.at(1));
-            return keys.every(each => isString(each) && isUniqueIn(each, keys));
+            // all keys must be distinct strings (a Set keeps this linear,
+            // indexOf() / lastIndexOf() per key was quadratic)
+            return keys.every(each => isString(each)) &&
+                new Set(keys).size === keys.length;
         }
         return false;
-    }
-
-    function isUniqueIn(element, array) {
-        return array.indexOf(element) === array.lastIndexOf(element);
     }
 
     return JSON.stringify(objectify(this), null, 4);

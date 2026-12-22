@@ -2,6 +2,32 @@
 
 ## in development:
 
+### 2026-12-22 — memory & performance audit
+* added docs/PERFORMANCE-AUDIT.md: measured audit of rendering, the
+  accessibility layer, data-heavy primitives and project load/save, with the
+  quick wins below and a ranked list of next steps
+* fixed a leak: after replacing a project the serializer kept the previous
+  one (blocks, costumes, sounds) alive until the next load; openProject() now
+  points the serializer at the current scene and clears its tables
+* Morphic: moveBy() reports the damage of a moved subtree once instead of
+  twice per morph, changed() walks the owner chain once (childChanged()
+  relays are skipped unless overridden), allParents() / allChildren() /
+  visibleBounds() no longer allocate quadratically, and stepFrame() has a
+  fast path for morphs that don't step - scrolling a 2,000-block scripting
+  area went from 223 to ~45 ms per step, idle frames are 2x cheaper
+* accessibility: no DOM writes for unchanged geometry / aria-hidden /
+  aria-label, scriptLines() computed once per script when re-tagging, and
+  replaced input slots (and scripts replaced by synchScriptsFrom) no longer
+  leak their parallel DOM nodes
+* data: letter / length of text no longer copy the text for every call
+  (iterating over a 20k text: 2.2 s -> 2 ms), sorting lists of lists, JSON
+  export of dictionaries, list aggregation of linked lists, XML escaping and
+  parsing of large text are linear now; saving the 4 MB CS10 fixture went
+  from 311 to 124 ms
+* tests: new tests/specs/90-performance.spec.js
+* bumped the cache-busters in snap.html and the PWA cache version to
+  12.3.6-a11y.3
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

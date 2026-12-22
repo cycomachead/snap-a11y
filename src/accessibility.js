@@ -72,7 +72,7 @@
 // Global settings ////////////////////////////////////////////////////////
 
 if (typeof modules !== 'undefined') {
-    modules.accessibility = '2026-08-15';
+    modules.accessibility = '2026-12-22';
 }
 
 // monotonic id source for elements that need a stable DOM id (e.g. menu items
@@ -316,9 +316,14 @@ Morph.prototype.updateAccessibleElement = function () {
         label;
     if (!el) {return; }
     label = this.ariaLabel();
+    // skip unchanged labels: setting an attribute to its current value still
+    // counts as a DOM mutation (and an accessibility tree update), and this
+    // runs for every block whenever the scripting area is re-tagged
     if (label) {
-        el.setAttribute('aria-label', label);
-    } else {
+        if (el.getAttribute('aria-label') !== label) {
+            el.setAttribute('aria-label', label);
+        }
+    } else if (el.hasAttribute('aria-label')) {
         el.removeAttribute('aria-label');
     }
 };
@@ -344,21 +349,39 @@ Morph.prototype.syncAccessibleGeometry = function () {
     // nearest accessible ancestor (or the root => world origin)
     par = this._a11yDomParentMorph;
     if (par) {
-        ox = par.a11yBounds().origin.x;
-        oy = par.a11yBounds().origin.y;
+        origin = par.a11yBounds().origin;
+        ox = origin.x;
+        oy = origin.y;
+        origin = box.origin;
     }
-    el.style.left = ((origin.x - ox) * zoom) + 'px';
-    el.style.top = ((origin.y - oy) * zoom) + 'px';
-    el.style.width = (box.width() * zoom) + 'px';
-    el.style.height = (box.height() * zoom) + 'px';
+    // only touch the DOM when something actually changed: this runs from
+    // changed(), i.e. twice per morph per moveBy() - when a whole script
+    // area scrolls, relative offsets of nested nodes stay the same
+    setStyleIfChanged(el, 'left', ((origin.x - ox) * zoom) + 'px');
+    setStyleIfChanged(el, 'top', ((origin.y - oy) * zoom) + 'px');
+    setStyleIfChanged(el, 'width', (box.width() * zoom) + 'px');
+    setStyleIfChanged(el, 'height', (box.height() * zoom) + 'px');
 
     // hide from AT when hidden (or inside a hidden morph), or when fully
     // clipped out of view by a scroll frame
     visible = this.a11yIsShowing() ? this.visibleBounds() : null;
     if (!visible || visible.width() <= 0 || visible.height() <= 0) {
-        el.setAttribute('aria-hidden', 'true');
-    } else if (el.getAttribute('aria-hidden') === 'true') {
+        if (el.a11yHidden !== true) {
+            el.setAttribute('aria-hidden', 'true');
+            el.a11yHidden = true;
+        }
+    } else if (el.a11yHidden !== false) {
         el.removeAttribute('aria-hidden');
+        el.a11yHidden = false;
+    }
+
+    function setStyleIfChanged(elem, prop, value) {
+        // compare against what we wrote last, reading el.style back is slower
+        var cache = elem.a11yStyle || (elem.a11yStyle = {});
+        if (cache[prop] !== value) {
+            elem.style[prop] = value;
+            cache[prop] = value;
+        }
     }
 };
 

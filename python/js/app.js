@@ -43,6 +43,29 @@ def on_green_flag():
         turn_right(90)
 `;
 
+/**
+ * Self-hosted copies of Pyodide and Monaco in python/vendor/ (made by
+ * python/tools/vendor.sh) are used instead of the CDN when present.
+ * Answers absolute URLs (workers resolve relative ones differently).
+ */
+async function localVendor () {
+    const found = {},
+        probe = async (key, path, file) => {
+            const url = new URL(path, location.href).href;
+            try {
+                const response = await fetch(url + file, {method: 'HEAD'});
+                if (response.ok) {found[key] = url; }
+            } catch (error) {
+                // not there: use the CDN
+            }
+        };
+    await Promise.all([
+        probe('pyodide', 'python/vendor/pyodide/', 'pyodide.mjs'),
+        probe('monaco', 'python/vendor/monaco/min/', 'vs/loader.js')
+    ]);
+    return found;
+}
+
 class PythonMode {
 
     constructor () {
@@ -86,9 +109,14 @@ class PythonMode {
         });
 
         const workerBase = 'python/worker/';
-        const pyodide = {version: VERSION};
-        const pyodideURL = new URLSearchParams(location.search).get('pyodide');
-        if (pyodideURL) {pyodide.indexURL = pyodideURL; }
+        const pyodide = {version: VERSION},
+            vendor = await localVendor(),
+            pyodideURL = new URLSearchParams(location.search).get('pyodide');
+        if (pyodideURL) {
+            pyodide.indexURL = new URL(pyodideURL, location.href).href;
+        } else if (vendor.pyodide) {
+            pyodide.indexURL = vendor.pyodide;
+        }
         this.languageService = new LanguageClient({
             workerURL: workerBase + this.language.languageWorker +
                 '?version=' + VERSION,
@@ -103,6 +131,7 @@ class PythonMode {
         SnapPython.runtimeProvider = () => this.runtime;
 
         this.editor = await createEditor($('editor'), {
+            monacoBase: vendor.monaco,
             value: '',
             label: 'Python code',
             describedBy: 'problems'

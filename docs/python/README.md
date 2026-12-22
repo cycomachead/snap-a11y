@@ -30,7 +30,14 @@ Monaco from jsDelivr. Query parameters:
 |---|---|
 | `?editor=textarea` | use the plain text area instead of Monaco |
 | `?pyodide=<url>` | load Pyodide from another (e.g. self-hosted, offline) location; must end in `/` |
-| `?isolate=0` | (tests/serve.py only) serve without COOP/COEP |
+| `?isolate=0` / `?coi=0` | serve without COOP/COEP (tests/serve.py) / don't use the isolation service worker |
+
+**Self-hosting / offline.** `sh python/tools/vendor.sh` downloads Pyodide
+and Monaco into `python/vendor/` (git-ignored); the page uses them instead
+of the CDN when present. **Static hosts without custom headers** (GitHub
+Pages): `python.html` registers `python-coi-sw.js`, a tiny service worker
+that adds the COOP/COEP headers for `python.html` and `python/`, and
+reloads once — so `input()` and Stop work there too.
 
 ## Where things are
 

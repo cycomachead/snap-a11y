@@ -6,6 +6,48 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <link rel="icon" href="src/favicon.ico" type="image/x-icon">
         <link rel="stylesheet" href="python/css/python-mode.css?version=2026-12-18">
+        <script>
+            // Cross-origin isolation (for input() and Stop) on hosts that
+            // can't send COOP/COEP headers: see python-coi-sw.js
+            (function () {
+                var tried = sessionStorage.getItem('snap-python-coi');
+                if (window.crossOriginIsolated) {
+                    sessionStorage.removeItem('snap-python-coi');
+                    return;
+                }
+                if (tried || !window.isSecureContext ||
+                        !('serviceWorker' in navigator) ||
+                        /[?&](coi|isolate)=0/.test(location.search)) {
+                    return;
+                }
+                window.SNAP_COI_PENDING = true;
+                function done() {window.SNAP_COI_PENDING = false; }
+                // two scopes: the page, and python/ (worker scripts are
+                // matched against their own URL)
+                Promise.all(['./python.html', './python/'].map(function (scope) {
+                    return navigator.serviceWorker.register(
+                        'python-coi-sw.js',
+                        {scope: scope}
+                    ).then(function (registration) {
+                        var worker = registration.active ||
+                                registration.waiting ||
+                                registration.installing;
+                        return worker.state === 'activated' ? null :
+                            new Promise(function (resolve) {
+                                worker.addEventListener('statechange',
+                                    function () {
+                                        if (worker.state === 'activated') {
+                                            resolve();
+                                        }
+                                    });
+                            });
+                    });
+                })).then(function () {
+                    sessionStorage.setItem('snap-python-coi', '1');
+                    location.reload();
+                }, done);
+            }());
+        </script>
         <!-- Snap! itself, unchanged (same files and order as snap.html) -->
         <script src="src/morphic.js?version=2026-10-26"></script>
         <script src="src/accessibility.js?version=2026-12-18"></script>

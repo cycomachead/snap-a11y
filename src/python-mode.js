@@ -166,7 +166,8 @@ SnapPython.takeHandOff = function (ide) {
             check = () => {
                 // wait until the IDE has finished its own startup (which
                 // may open a new project) before opening the handed-over one
-                if (this.onNextStep || !this.palette) {
+                if (this.onNextStep || !this.palette ||
+                        window.SNAP_COI_PENDING) {
                     if ((tries += 1) < 200) {
                         setTimeout(check, 25);
                     }

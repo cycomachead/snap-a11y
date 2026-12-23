@@ -3142,7 +3142,8 @@ Node.prototype.addChild = function (aNode) {
     // they're attached under a world (a no-op for plain decorative leaves)
     if (aNode.createAccessibleElementTree &&
             (aNode.isAccessible || aNode.children.length) &&
-            aNode.a11yWorld()) { // skip subtrees that aren't on screen
+            aNode.a11yWorld() && // skip subtrees that aren't on screen
+            !(this instanceof HandMorph)) { // or that are being dragged
         aNode.createAccessibleElementTree();
     }
 };
@@ -3152,7 +3153,8 @@ Node.prototype.addChildFirst = function (aNode) {
     aNode.parent = this;
     if (aNode.createAccessibleElementTree &&
             (aNode.isAccessible || aNode.children.length) &&
-            aNode.a11yWorld()) { // skip subtrees that aren't on screen
+            aNode.a11yWorld() && // skip subtrees that aren't on screen
+            !(this instanceof HandMorph)) { // or that are being dragged
         aNode.createAccessibleElementTree();
     }
 };

@@ -3141,7 +3141,8 @@ Node.prototype.addChild = function (aNode) {
     // accessibility: build parallel DOM nodes for accessible morphs once
     // they're attached under a world (a no-op for plain decorative leaves)
     if (aNode.createAccessibleElementTree &&
-            (aNode.isAccessible || aNode.children.length)) {
+            (aNode.isAccessible || aNode.children.length) &&
+            aNode.a11yWorld()) { // skip subtrees that aren't on screen
         aNode.createAccessibleElementTree();
     }
 };
@@ -3150,7 +3151,8 @@ Node.prototype.addChildFirst = function (aNode) {
     this.children.splice(0, null, aNode);
     aNode.parent = this;
     if (aNode.createAccessibleElementTree &&
-            (aNode.isAccessible || aNode.children.length)) {
+            (aNode.isAccessible || aNode.children.length) &&
+            aNode.a11yWorld()) { // skip subtrees that aren't on screen
         aNode.createAccessibleElementTree();
     }
 };
@@ -3163,7 +3165,8 @@ Node.prototype.removeChild = function (aNode) {
     // accessibility: tear down the removed subtree's parallel DOM nodes
     // (aNode may be null - the original removeChild tolerates that)
     if (aNode && aNode.destroyAccessibleElementTree &&
-            (aNode.a11yElement || (aNode.children && aNode.children.length))) {
+            (aNode.a11yElement || (aNode.children && aNode.children.length)) &&
+            aNode.a11yWorld()) { // off-screen subtrees have no DOM nodes
         aNode.destroyAccessibleElementTree();
     }
 };

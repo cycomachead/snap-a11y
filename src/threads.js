@@ -5829,21 +5829,39 @@ Process.prototype.safeStringArray = function (str) {
     return Array.from(str.toString());
 };
 
+Process.prototype.lastIndexedText = {str: '', chars: null};
+
+Process.prototype.indexableText = function (str) {
+    // Snap! indexes text by Unicode code point ("character"), whereas
+    // JavaScript strings are indexed by UTF-16 code unit. The two only differ
+    // for text containing surrogates (emoji, rare CJK, etc.), so answer the
+    // string itself if it can be indexed directly, otherwise an array of its
+    // code points. The most recent answer is remembered, which makes looping
+    // over the letters of a text linear instead of quadratic.
+    var cache = Process.prototype.lastIndexedText;
+    if (cache.str !== str) {
+        cache.str = str;
+        cache.chars = /[\uD800-\uDFFF]/.test(str) ?
+                this.safeStringArray(str) : null;
+    }
+    return cache.chars || str;
+};
+
 Process.prototype.reportBasicLetter = function (idx, string) {
     var str = isNil(string) ? '' : string.toString(),
-        char_array = this.safeStringArray(str),
+        chars = this.indexableText(str),
         i;
     if (this.inputOption(idx) === 'all') {
-        return new List(char_array);
+        return new List(this.safeStringArray(str));
     }
     if (this.inputOption(idx) === 'random') {
-        idx = this.reportBasicRandom(1, char_array.length);
+        idx = this.reportBasicRandom(1, chars.length);
     }
     if (this.inputOption(idx) === 'last') {
-        idx = char_array.length;
+        idx = chars.length;
     }
     i = +(idx || 0);
-    return char_array[i - 1] || '';
+    return chars[i - 1] || '';
 };
 
 Process.prototype.reportTextAttribute = function (choice, text) {
@@ -5868,7 +5886,7 @@ Process.prototype.reportTextAttribute = function (choice, text) {
 
 Process.prototype.reportStringSize = function (data) {
     return this.hyper(
-        str => isString(str) ? this.safeStringArray(str).length
+        str => isString(str) ? this.indexableText(str).length
                 : (parseFloat(str) === +str ? str.toString().length : 0),
         data
     );

@@ -2,6 +2,37 @@
 
 ## in development:
 
+### 2026-12-23 — Unicode-aware text editing (emoji, ZWJ sequences)
+* text fields (StringMorph, TextMorph and everything built on them: input
+  slots, dialogs, comments, prompts) now treat a user-perceived character
+  - a grapheme cluster - as one unit instead of a UTF-16 code unit, so
+  astral characters, emoji with skin tones, flags, keycaps, tag sequences
+  and emoji joined with a ZWJ (👩🏽‍💻, 👨‍👩‍👧‍👦) are never split
+* new morphic.js helpers: graphemeBoundaries(), graphemesOf(),
+  graphemeCount(), graphemeIndexAt(), graphemeSlotAt(), graphemeAt(),
+  previousGraphemeSlot(), nextGraphemeSlot(), isEmojiGrapheme(); they use
+  Intl.Segmenter when available and a UAX #29 approximation otherwise.
+  Slots stay UTF-16 offsets (compatible with slice() and the textarea),
+  they just never fall inside a cluster
+* cursor: gotoSlot() snaps to cluster boundaries; Backspace / Delete
+  extend the selection over a whole emoji cluster so the browser's
+  default action deletes all of it (keeping native undo) - other clusters,
+  e.g. a letter with a combining accent, keep the browser's own rules;
+  after arrow keys a selection the browser left inside a cluster is
+  moved out of it
+* clicking / dragging (slotAt), double-click word selection, previous /
+  next word and up / down in multi-line text all step by clusters; the
+  selection is drawn without splitting clusters
+* password fields show one mask character per cluster (was one per code
+  unit) and map clicks back correctly
+* TextMorph word wrap breaks over-long words between clusters (was
+  between code units, splitting surrogate pairs), and no longer drops the
+  separator after such a word or emits an empty line before it, both of
+  which put lines out of step with the text's slots
+* tests: new tests/specs/90-unicode-text.spec.js
+* bumped the morphic.js cache-buster and the PWA cache version to
+  12.3.6-a11y.3
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

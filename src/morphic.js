@@ -1376,7 +1376,7 @@
 
 /*jshint esversion: 11, bitwise: false*/
 
-var morphicVersion = '2026-August-15';
+var morphicVersion = '2026-December-23';
 var modules = {}; // keep track of additional loaded modules
 var useBlurredShadows = true;
 var ZOOM = 1;
@@ -1532,6 +1532,195 @@ function fontHeight(height) {
 function isWordChar(aCharacter) {
     // can't use \b or \w because they ignore diacritics
     return aCharacter.match(/[A-zÀ-ÿ0-9]/);
+}
+
+// Unicode text helpers ------------------------------------------------
+
+/*
+    JavaScript strings are sequences of UTF-16 code units, but what a user
+    perceives as a single character (a "grapheme cluster") can span many
+    of them: astral characters such as most emoji take two (a surrogate
+    pair), and emoji modified by skin tones, variation selectors, keycaps,
+    flags (regional indicator pairs), tag sequences or several emoji joined
+    with a zero width joiner (ZWJ) - e.g. 👩🏽‍💻 or 👨‍👩‍👧‍👦 - take many more.
+
+    Text editing must never put the cursor, a selection mark or a line
+    break inside such a cluster. These helpers answer grapheme boundaries
+    as UTF-16 offsets ("slots"), so that all slot arithmetic stays
+    compatible with String.prototype.slice() and the browser's textarea.
+
+    They use Intl.Segmenter when available and fall back to a conservative
+    approximation of the Unicode segmentation rules (UAX #29) otherwise.
+*/
+
+var graphemeSegmenter = null,
+    graphemeExtender = null,
+    graphemeCache = new Map();
+
+try {
+    if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+        graphemeSegmenter = new Intl.Segmenter(
+            undefined,
+            {granularity: 'grapheme'}
+        );
+    }
+} catch (err) {
+    graphemeSegmenter = null;
+}
+
+try {
+    // marks, ZWJ, variation selectors, skin tone modifiers, tags & keycap
+    graphemeExtender = new RegExp(
+        '^[\\p{M}\\u200D\\uFE00-\\uFE0F\\u20E3' +
+            '\\u{1F3FB}-\\u{1F3FF}\\u{E0020}-\\u{E007F}' +
+            '\\u{E0100}-\\u{E01EF}]$',
+        'u'
+    );
+} catch (err) {
+    graphemeExtender = /^[\u0300-\u036F\u200D\uFE00-\uFE0F\u20E3]$/;
+}
+
+function computeGraphemeBoundaries(aString) {
+    // private - answer an array of the UTF-16 offsets at which grapheme
+    // clusters start, plus the length of the string
+    var boundaries = [],
+        i = 0,
+        prev = null,
+        regionalCount = 0,
+        code, ch, isRegional, extend;
+
+    if (graphemeSegmenter) {
+        for (const seg of graphemeSegmenter.segment(aString)) {
+            boundaries.push(seg.index);
+        }
+        boundaries.push(aString.length);
+        return boundaries;
+    }
+
+    // fallback: walk code points and glue extenders to their base
+    while (i < aString.length) {
+        code = aString.codePointAt(i);
+        ch = String.fromCodePoint(code);
+        isRegional = code >= 0x1F1E6 && code <= 0x1F1FF;
+        extend = prev !== null && (
+            graphemeExtender.test(ch) || // extends the previous cluster
+            prev === 0x200D || // whatever follows a ZWJ
+            (prev === 0x0D && code === 0x0A) || // CR LF
+            (isRegional && regionalCount % 2 === 1) // 2nd half of a flag
+        );
+        if (!extend) {
+            boundaries.push(i);
+        }
+        regionalCount = isRegional ? regionalCount + 1 : 0;
+        prev = code;
+        i += ch.length;
+    }
+    boundaries.push(aString.length);
+    return boundaries;
+}
+
+function graphemeBoundaries(aString) {
+    // answer a sorted array of the UTF-16 offsets ("slots") of all grapheme
+    // cluster boundaries in aString, including 0 and aString.length.
+    // The result is cached and must not be modified
+    var str = isNil(aString) ? '' : aString.toString(),
+        boundaries;
+
+    if (str.length < 2) {
+        return str.length ? [0, 1] : [0];
+    }
+    boundaries = graphemeCache.get(str);
+    if (!boundaries) {
+        boundaries = computeGraphemeBoundaries(str);
+        if (graphemeCache.size > 64) {
+            graphemeCache.clear();
+        }
+        graphemeCache.set(str, boundaries);
+    }
+    return boundaries;
+}
+
+function graphemeIndexAt(aString, slot) {
+    // answer the number of whole grapheme clusters before slot, i.e. the
+    // index of the boundary at or immediately before slot
+    var boundaries = graphemeBoundaries(aString),
+        low = 0,
+        high = boundaries.length - 1,
+        mid;
+
+    if (slot <= 0) {return 0; }
+    if (slot >= boundaries[high]) {return high; }
+    while (low < high) { // binary search for the last boundary <= slot
+        mid = Math.ceil((low + high) / 2);
+        if (boundaries[mid] <= slot) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return low;
+}
+
+function graphemeSlotAt(aString, slot) {
+    // answer slot moved back to the start of the grapheme cluster it is
+    // inside of (clamped to the string), or slot itself if it already is
+    // a grapheme boundary
+    return graphemeBoundaries(aString)[graphemeIndexAt(aString, slot)];
+}
+
+function previousGraphemeSlot(aString, slot) {
+    // answer the slot of the grapheme boundary before slot
+    var boundaries = graphemeBoundaries(aString),
+        idx = graphemeIndexAt(aString, slot);
+    if (boundaries[idx] === slot) {
+        idx -= 1;
+    }
+    return boundaries[Math.max(idx, 0)];
+}
+
+function nextGraphemeSlot(aString, slot) {
+    // answer the slot of the grapheme boundary after slot
+    var boundaries = graphemeBoundaries(aString);
+    return boundaries[
+        Math.min(graphemeIndexAt(aString, slot) + 1, boundaries.length - 1)
+    ];
+}
+
+function graphemeAt(aString, slot) {
+    // answer the grapheme cluster that starts at or contains slot,
+    // or an empty string if slot is at (or beyond) the end
+    var boundaries = graphemeBoundaries(aString),
+        idx = graphemeIndexAt(aString, slot);
+    if (slot < 0 || idx >= boundaries.length - 1) {
+        return '';
+    }
+    return aString.slice(boundaries[idx], boundaries[idx + 1]);
+}
+
+function graphemesOf(aString) {
+    // answer an array of all grapheme clusters ("letters") in aString
+    var boundaries = graphemeBoundaries(aString),
+        result = [],
+        i;
+    for (i = 0; i < boundaries.length - 1; i += 1) {
+        result.push(aString.slice(boundaries[i], boundaries[i + 1]));
+    }
+    return result;
+}
+
+function graphemeCount(aString) {
+    // answer the number of user-perceived characters in aString
+    return graphemeBoundaries(aString).length - 1;
+}
+
+function isEmojiGrapheme(aGrapheme) {
+    // answer whether aGrapheme is a multi code unit cluster that should be
+    // deleted as a whole: astral characters (surrogate pairs) and emoji
+    // sequences (ZWJ, variation selectors, keycaps). Other clusters - like
+    // a letter with combining marks or an Indic syllable - are left to the
+    // browser, which deletes them following script-specific conventions
+    return aGrapheme.length > 1 &&
+        /[\uD800-\uDBFF\u200D\uFE0E\uFE0F\u20E3]/.test(aGrapheme);
 }
 
 function isURLChar(aCharacter) {
@@ -5847,6 +6036,10 @@ CursorMorph.prototype.processKeyDown = function (event) {
         this.cancel();
     } else if (keyName === "Enter" && (singleLineText || shift)) {
         this.accept();
+    } else if ((keyName === 'Backspace' || keyName === 'Delete') &&
+            !(event.ctrlKey || event.metaKey || event.altKey)) {
+        this.selectGraphemeToDelete(keyName === 'Backspace');
+        this.target.escalateEvent('reactToKeystroke', event);
     } else {
         // catch "up arrow" and "down arrow" keys
         if (keyName === 'ArrowDown') {
@@ -5865,10 +6058,72 @@ CursorMorph.prototype.processKeyDown = function (event) {
     }
 };
 
+CursorMorph.prototype.selectGraphemeToDelete = function (backwards) {
+    // private - make sure Backspace / Delete remove an emoji as a whole,
+    // even if it consists of several code points (e.g. a ZWJ sequence, a
+    // flag or an emoji with a skin tone modifier) - some browsers delete
+    // those one code point at a time, leaving garbled fragments behind.
+    // Instead of editing the text ourselves we extend the (collapsed)
+    // selection over the whole cluster and let the browser's default
+    // action delete it, which keeps the textarea's native undo working
+    var textarea = this.textarea,
+        text = textarea.value,
+        caret = textarea.selectionStart,
+        other;
+
+    if (caret !== textarea.selectionEnd) {
+        return; // deleting a selection, let the browser handle it
+    }
+    other = backwards ? previousGraphemeSlot(text, caret)
+        : nextGraphemeSlot(text, caret);
+    if (other === caret ||
+            !isEmojiGrapheme(text.slice(
+                Math.min(caret, other),
+                Math.max(caret, other)
+            ))) {
+        return;
+    }
+    textarea.setSelectionRange(Math.min(caret, other), Math.max(caret, other));
+};
+
+CursorMorph.prototype.snapTextareaSelection = function (forward) {
+    // private - move the textarea's selection ends out of grapheme
+    // clusters, should the browser have left them inside of one
+    var textarea = this.textarea,
+        text = textarea.value,
+        start = textarea.selectionStart,
+        end = textarea.selectionEnd,
+        direction = textarea.selectionDirection;
+
+    function snap(slot, ahead) {
+        var before = graphemeSlotAt(text, slot);
+        if (before === slot || !ahead) {
+            return before;
+        }
+        return nextGraphemeSlot(text, slot);
+    }
+
+    if (start === end) {
+        start = end = snap(start, forward);
+    } else {
+        start = snap(start, false);
+        end = snap(end, true);
+    }
+    if (start !== textarea.selectionStart || end !== textarea.selectionEnd) {
+        textarea.setSelectionRange(start, end, direction);
+    }
+};
+
 CursorMorph.prototype.processKeyUp = function (event) {
     // handle selection change and cursor position change.
     var textarea = this.textarea,
         target = this.target;
+
+    if (!event.isComposing) {
+        this.snapTextareaSelection(
+            ['ArrowRight', 'ArrowDown', 'End', 'PageDown'].includes(event.key)
+        );
+    }
 
     if (textarea.selectionStart === textarea.selectionEnd) {
         target.startMark = null;
@@ -5995,11 +6250,15 @@ CursorMorph.prototype.syncTextareaSelectionWith = function (targetMorph) {
 // CursorMorph navigation:
 
 CursorMorph.prototype.gotoSlot = function (slot) {
+    // never place the cursor inside a grapheme cluster (e.g. between the
+    // two halves of a surrogate pair or inside an emoji ZWJ sequence)
     var length = this.target.text.length,
-        pos = this.target.slotPosition(slot),
+        pos,
         right,
         left;
-    this.slot = slot < 0 ? 0 : slot > length ? length : slot;
+    slot = slot < 0 ? 0 : slot > length ? length : slot;
+    this.slot = graphemeSlotAt(this.target.text, slot);
+    pos = this.target.slotPosition(this.slot);
     if (this.parent && this.target.isScrollable) {
         right = this.parent.right() - this.viewPadding;
         left = this.parent.left() + this.viewPadding;
@@ -8730,6 +8989,32 @@ StringMorph.prototype.password = function (letter, length) {
     return ans;
 };
 
+StringMorph.prototype.displayText = function () {
+    // answer the text as it is rendered: one mask character per
+    // user-perceived character (grapheme cluster) for passwords
+    return this.isPassword ?
+            this.password('*', graphemeCount(this.text)) : this.text;
+};
+
+StringMorph.prototype.displaySlot = function (slot) {
+    // answer the index into my displayText() for a slot (index) of my text,
+    // never in the middle of a grapheme cluster
+    return this.isPassword ?
+            graphemeIndexAt(this.text, slot) : graphemeSlotAt(this.text, slot);
+};
+
+StringMorph.prototype.textSlot = function (displaySlot) {
+    // answer the slot (index) of my text for an index into my displayText()
+    return this.isPassword ?
+            graphemeBoundaries(this.text)[
+                Math.min(
+                    Math.max(displaySlot, 0),
+                    graphemeCount(this.text)
+                )
+            ]
+            : displaySlot;
+};
+
 StringMorph.prototype.font = function () {
     // answer a font string, e.g. 'bold italic 12px sans-serif'
     var font = '';
@@ -8754,8 +9039,7 @@ StringMorph.prototype.fixLayout = function (justMe) {
     // determine my extent depending on my current settings
     var width,
         shadowOffset = this.shadowOffset || ZERO,
-        txt = this.isPassword ?
-            this.password('*', this.text.length) : this.text;
+        txt = this.displayText();
 
     this.measureCtx.font = this.font();
     width = Math.max(
@@ -8778,11 +9062,10 @@ StringMorph.prototype.fixLayout = function (justMe) {
 };
 
 StringMorph.prototype.render = function (ctx) {
-    var start, stop, i, p, c, x, y,
+    var start, stop, p, q, c, x, y,
         shadowOffset = this.shadowOffset || ZERO,
         shadowColor = this.getShadowRenderColor(),
-        txt = this.isPassword ?
-                this.password('*', this.text.length) : this.text;
+        txt = this.displayText();
 
     // prepare context for drawing text
     ctx.font = this.font();
@@ -8816,14 +9099,16 @@ StringMorph.prototype.render = function (ctx) {
         );
     }
 
-    // draw the selection
+    // draw the selection - as a whole, so that grapheme clusters
+    // (e.g. emoji joined with a ZWJ) are never rendered in pieces
     start = Math.min(this.startMark, this.endMark);
     stop = Math.max(this.startMark, this.endMark);
-    for (i = start; i < stop; i += 1) {
-        p = this.slotPosition(i).subtract(this.position());
-        c = txt.charAt(i);
+    if (start < stop) {
+        p = this.slotPosition(start).subtract(this.position());
+        q = this.slotPosition(stop).subtract(this.position());
+        c = txt.slice(this.displaySlot(start), this.displaySlot(stop));
         ctx.fillStyle = this.markedBackgoundColor.toString();
-        ctx.fillRect(p.x, p.y, ctx.measureText(c).width + 1 + x,
+        ctx.fillRect(p.x, p.y, q.x - p.x + 1 + x,
             fontHeight(this.fontSize) + y);
         ctx.fillStyle = this.markedTextColor.toString();
         ctx.fillText(c, p.x, fontHeight(this.fontSize) + p.y);
@@ -8871,9 +9156,8 @@ StringMorph.prototype.renderWithBlanks = function (ctx, startX, y) {
 StringMorph.prototype.slotPosition = function (slot) {
     // answer the position point of the given index ("slot")
     // where the cursor should be placed
-    var txt = this.isPassword ?
-                this.password('*', this.text.length) : this.text,
-        dest = Math.min(Math.max(slot, 0), txt.length);
+    var txt = this.displayText(),
+        dest = this.displaySlot(slot);
 
     this.measureCtx.font = this.font();
     this.pos = dest;
@@ -8886,33 +9170,31 @@ StringMorph.prototype.slotPosition = function (slot) {
 StringMorph.prototype.slotAt = function (aPoint) {
     // answer the slot (index) closest to the given point taking
     // in account how far from the middle of the character it is,
-    // so the cursor can be moved accordingly
+    // so the cursor can be moved accordingly. Slots are UTF-16 offsets
+    // into my text, but always at the boundary of a grapheme cluster, so
+    // that the cursor never lands inside a multi-byte character or emoji
 
-    var txt = this.isPassword ?
-                this.password('*', this.text.length) : this.text,
-        idx = 0,
-        charX = 0;
+    var txt = this.displayText(),
+        boundaries = graphemeBoundaries(txt),
+        x = aPoint.x - this.left(),
+        charX = 0,
+        idx,
+        w;
 
     this.measureCtx.font = this.font();
-    while (aPoint.x - this.left() > charX) {
-        charX += this.measureCtx.measureText(txt[idx]).width;
-        idx += 1;
-        if (idx === txt.length) {
-            if ((this.measureCtx.measureText(txt).width -
-                    (this.measureCtx.measureText(txt[idx - 1]).width / 2)) <
-                    (aPoint.x - this.left())) {
-                return idx;
-            }
+    for (idx = 0; idx < boundaries.length - 1; idx += 1) {
+        w = this.measureCtx.measureText(
+            txt.slice(boundaries[idx], boundaries[idx + 1])
+        ).width;
+        if (x < charX + w) {
+            // see where our click fell with respect to the middle of the char
+            return this.textSlot(
+                boundaries[x > charX + w / 2 ? idx + 1 : idx]
+            );
         }
+        charX += w;
     }
-
-    // see where our click fell with respect to the middle of the char
-    if (aPoint.x - this.left() >
-            charX - this.measureCtx.measureText(txt[idx - 1]).width / 2) {
-        return idx;
-    } else {
-        return idx - 1;
-    }
+    return this.text.length;
 };
 
 StringMorph.prototype.upFrom = function (slot) {
@@ -8938,36 +9220,49 @@ StringMorph.prototype.endOfLine = function () {
 StringMorph.prototype.previousWordFrom = function (aSlot) {
     // answer the slot (index) slots indicating the position of the
     // previous word to the left of aSlot
-    var index = aSlot - 1;
+    var txt = this.text,
+        boundaries = graphemeBoundaries(txt),
+        index = graphemeIndexAt(txt, aSlot) - 1; // grapheme left of aSlot
+
+    function letter(idx) {
+        return txt.slice(boundaries[idx], boundaries[idx + 1]);
+    }
 
     // while the current character is non-word one, we skip it, so that
     // if we are in the middle of a non-alphanumeric sequence, we'll get
     // right to the beginning of the previous word
-    while (index > 0 && !isWordChar(this.text[index])) {
+    while (index > 0 && !isWordChar(letter(index))) {
         index -= 1;
     }
 
     // while the current character is a word one, we skip it until we
     // find the beginning of the current word
-    while (index > 0 && isWordChar(this.text[index - 1])) {
+    while (index > 0 && isWordChar(letter(index - 1))) {
         index -= 1;
     }
 
-    return index;
+    return boundaries[Math.max(index, 0)];
 };
 
 StringMorph.prototype.nextWordFrom = function (aSlot) {
-    var index = aSlot;
+    var txt = this.text,
+        boundaries = graphemeBoundaries(txt),
+        end = this.endOfLine(),
+        index = graphemeIndexAt(txt, aSlot);
 
-    while (index < this.endOfLine() && !isWordChar(this.text[index])) {
+    function letter(idx) {
+        return txt.slice(boundaries[idx], boundaries[idx + 1]);
+    }
+
+    while (boundaries[index] < end && !isWordChar(letter(index))) {
         index += 1;
     }
 
-    while (index < this.endOfLine() && isWordChar(this.text[index])) {
+    while (boundaries[index] < end && isWordChar(letter(index))) {
         index += 1;
     }
 
-    return index;
+    return boundaries[index];
 };
 
 StringMorph.prototype.rawHeight = function () {
@@ -9215,7 +9510,7 @@ StringMorph.prototype.mouseClickLeft = function (pos) {
     } else if (this.enableLinks) {
         slot = this.slotAt(pos);
         if (slot === this.text.length) {
-            slot -= 1;
+            slot = previousGraphemeSlot(this.text, slot);
         }
         startMark = slot;
         while (startMark > 1 && isURLChar(this.text[startMark-1])) {
@@ -9241,18 +9536,20 @@ StringMorph.prototype.mouseDoubleClick = function (pos) {
     // selects the word at pos
     // if there is no word, we select whatever is between
     // the previous and next words
-    var slot = this.slotAt(pos);
+    var slot = this.slotAt(pos),
+        letter;
 
     if (this.isEditable) {
         this.edit();
 
         if (slot === this.text.length) {
-            slot -= 1;
+            slot = previousGraphemeSlot(this.text, slot);
         }
+        letter = graphemeAt(this.text, slot);
 
-        if (this.text[slot] && isWordChar(this.text[slot])) {
+        if (letter && isWordChar(letter)) {
             this.selectWordAt(slot);
-        } else if (this.text[slot]) {
+        } else if (letter) {
             this.selectBetweenWordsAt(slot);
         } else {
             // special case for when we click right after the
@@ -9268,7 +9565,11 @@ StringMorph.prototype.mouseDoubleClick = function (pos) {
 StringMorph.prototype.selectWordAt = function (slot) {
     var cursor = this.root().cursor;
 
-    if (slot === 0 || isWordChar(this.text[slot - 1])) {
+    if (slot === 0 ||
+            isWordChar(graphemeAt(this.text, previousGraphemeSlot(
+                this.text,
+                slot
+            )))) {
         cursor.gotoSlot(this.previousWordFrom(slot));
         this.startMark = cursor.slot;
         this.endMark = this.nextWordFrom(cursor.slot);
@@ -9288,8 +9589,8 @@ StringMorph.prototype.selectBetweenWordsAt = function (slot) {
     this.endMark = cursor.slot;
 
     while (this.endMark < this.text.length
-            && !isWordChar(this.text[this.endMark])) {
-        this.endMark += 1;
+            && !isWordChar(graphemeAt(this.text, this.endMark))) {
+        this.endMark = nextGraphemeSlot(this.text, this.endMark);
     }
     this.changed();
 };
@@ -9436,6 +9737,7 @@ TextMorph.prototype.parse = function () {
         oldline = '',
         newline,
         w,
+        offset,
         slot = 0;
 
     context.font = this.font();
@@ -9462,21 +9764,26 @@ TextMorph.prototype.parse = function () {
             if (this.maxWidth > 0) {
                 newline = oldline + word + ' ';
                 w = context.measureText(newline).width;
-                if (w > this.maxWidth) {
+                if (w > this.maxWidth && oldline.length) {
                     this.lines.push(oldline);
                     this.lineSlots.push(slot);
                     this.maxLineWidth = Math.max(
                         this.maxLineWidth,
                         context.measureText(oldline).width
                     );
+                }
+                if (w > this.maxWidth) {
                     w = context.measureText(word).width;
                     if (w > this.maxWidth) {
+                        // break the word between grapheme clusters, never
+                        // inside one (e.g. in a surrogate pair or emoji)
                         oldline = '';
-                        word.split('').forEach((letter, idx) => {
+                        offset = 0; // UTF-16 offset of letter in word
+                        graphemesOf(word).forEach(letter => {
                             w = context.measureText(oldline + letter).width;
                             if (w > this.maxWidth && oldline.length) {
                                 this.lines.push(oldline);
-                                this.lineSlots.push(slot + idx);
+                                this.lineSlots.push(slot + offset);
                                 this.maxLineWidth = Math.max(
                                     this.maxLineWidth,
                                     context.measureText(oldline).width
@@ -9484,7 +9791,11 @@ TextMorph.prototype.parse = function () {
                                 oldline = '';
                             }
                             oldline += letter;
+                            offset += letter.length;
                         });
+                        // keep the separator, so the line's characters
+                        // stay aligned with the slots (indices) of my text
+                        oldline += ' ';
                     } else {
                         oldline = word + ' ';
                     }
@@ -9531,7 +9842,7 @@ TextMorph.prototype.render = function (ctx) {
     var shadowWidth = Math.abs(this.shadowOffset.x),
         shadowHeight = Math.abs(this.shadowOffset.y),
         shadowColor = this.getShadowRenderColor(),
-        i, line, width, offx, offy, x, y, start, stop, p, c;
+        i, line, width, offx, offy, x, y, start, stop, p, c, boundaries;
 
     // prepare context for drawing text
     ctx.font = this.font();
@@ -9585,12 +9896,16 @@ TextMorph.prototype.render = function (ctx) {
         ctx.fillText(line, x + offx, y + offy);
     }
 
-    // draw the selection
+    // draw the selection, one grapheme cluster (user-perceived character)
+    // at a time, so that multi-byte characters and emoji stay intact
     start = Math.min(this.startMark, this.endMark);
     stop = Math.max(this.startMark, this.endMark);
-    for (i = start; i < stop; i += 1) {
-        p = this.slotPosition(i).subtract(this.position());
-        c = this.text.charAt(i);
+    boundaries = graphemeBoundaries(this.text);
+    for (i = graphemeIndexAt(this.text, start);
+            i < boundaries.length - 1 && boundaries[i] < stop;
+            i += 1) {
+        p = this.slotPosition(boundaries[i]).subtract(this.position());
+        c = this.text.slice(boundaries[i], boundaries[i + 1]);
         ctx.fillStyle = this.markedBackgoundColor.toString();
         ctx.fillRect(p.x, p.y, ctx.measureText(c).width + 1,
             fontHeight(this.fontSize));
@@ -9636,7 +9951,7 @@ TextMorph.prototype.columnRow = function (slot) {
 TextMorph.prototype.slotPosition = function (slot) {
     // answer the physical position point of the given index ("slot")
     // where the cursor should be placed
-    var colRow = this.columnRow(slot),
+    var colRow = this.columnRow(graphemeSlotAt(this.text, slot)),
         ctx = this.measureCtx,
         shadowHeight = Math.abs(this.shadowOffset.y),
         xOffset = 0,
@@ -9651,23 +9966,33 @@ TextMorph.prototype.slotPosition = function (slot) {
 TextMorph.prototype.slotAt = function (aPoint) {
     // answer the slot (index) closest to the given point taking
     // in account how far from the middle of the character it is,
-    // so the cursor can be moved accordingly
+    // so the cursor can be moved accordingly. Slots are UTF-16 offsets
+    // into my text, but always at the boundary of a grapheme cluster
     var charX,
         row = 0,
         col = 0,
+        line,
+        boundaries,
         columnLength,
         shadowHeight = Math.abs(this.shadowOffset.y),
         ctx = this.measureCtx,
-        textWidth;
+        textWidth,
+        w;
 
     while (aPoint.y - this.top() >
             ((fontHeight(this.fontSize) + shadowHeight) * row)) {
         row += 1;
     }
-    row = Math.max(row, 1);
+    row = Math.min(Math.max(row, 1), this.lines.length);
+    line = this.lines[row - 1];
+    boundaries = graphemeBoundaries(line);
+    columnLength = boundaries.length - 1; // number of graphemes in the line
+    if (columnLength < 1) {
+        return this.lineSlots[row - 1];
+    }
 
     ctx.font = this.font();
-    textWidth = ctx.measureText(this.lines[row - 1]).width;
+    textWidth = ctx.measureText(line).width;
     if (this.alignment === 'right') {
         charX = this.width() - textWidth;
     } else if (this.alignment === 'center') {
@@ -9675,47 +10000,57 @@ TextMorph.prototype.slotAt = function (aPoint) {
     } else { // 'left'
         charX = 0;
     }
-    columnLength = this.lines[row - 1].length;
     while (col < columnLength - 1 && aPoint.x - this.left() > charX) {
-        charX += ctx.measureText(this.lines[row - 1][col]).width;
+        charX += ctx.measureText(
+            line.slice(boundaries[col], boundaries[col + 1])
+        ).width;
         col += 1;
     }
 
     // see where our click fell with respect to the middle of the char
-    if (aPoint.x - this.left() >
-            charX - ctx.measureText(this.lines[row - 1][col]).width / 2) {
-        return this.lineSlots[Math.max(row - 1, 0)] + col;
+    w = ctx.measureText(line.slice(boundaries[col], boundaries[col + 1]))
+        .width;
+    if (aPoint.x - this.left() > charX - w / 2) {
+        return this.lineSlots[row - 1] + boundaries[col];
     } else {
-        return this.lineSlots[Math.max(row - 1, 0)] + col - 1;
+        return this.lineSlots[row - 1] + boundaries[Math.max(col - 1, 0)];
     }
+};
+
+TextMorph.prototype.lineColumnSlot = function (row, column) {
+    // private - answer the slot (index) of the given grapheme column
+    // in the given line, or the slot at the end of that line's text
+    var boundaries = graphemeBoundaries(this.lines[row]);
+    return this.lineSlots[row] +
+        boundaries[Math.max(Math.min(column, boundaries.length - 2), 0)];
+};
+
+TextMorph.prototype.graphemeColumnRow = function (slot) {
+    // private - answer the logical position of the given slot, counting
+    // columns in grapheme clusters (user-perceived characters)
+    var colRow = this.columnRow(graphemeSlotAt(this.text, slot));
+    return new Point(
+        graphemeIndexAt(this.lines[colRow.y], colRow.x),
+        colRow.y
+    );
 };
 
 TextMorph.prototype.upFrom = function (slot) {
     // answer the slot above the given one
-    var above,
-        colRow = this.columnRow(slot);
+    var colRow = this.graphemeColumnRow(slot);
     if (colRow.y < 1) {
         return slot;
     }
-    above = this.lines[colRow.y - 1];
-    if (above.length < colRow.x - 1) {
-        return this.lineSlots[colRow.y - 1] + above.length;
-    }
-    return this.lineSlots[colRow.y - 1] + colRow.x;
+    return this.lineColumnSlot(colRow.y - 1, colRow.x);
 };
 
 TextMorph.prototype.downFrom = function (slot) {
     // answer the slot below the given one
-    var below,
-        colRow = this.columnRow(slot);
+    var colRow = this.graphemeColumnRow(slot);
     if (colRow.y > this.lines.length - 2) {
         return slot;
     }
-    below = this.lines[colRow.y + 1];
-    if (below.length < colRow.x - 1) {
-        return this.lineSlots[colRow.y + 1] + below.length;
-    }
-    return this.lineSlots[colRow.y + 1] + colRow.x;
+    return this.lineColumnSlot(colRow.y + 1, colRow.x);
 };
 
 TextMorph.prototype.startOfLine = function (slot) {
@@ -9725,8 +10060,10 @@ TextMorph.prototype.startOfLine = function (slot) {
 
 TextMorph.prototype.endOfLine = function (slot) {
     // answer the slot (index) indicating the EOL for the given slot
-    return this.startOfLine(slot) +
-        this.lines[this.columnRow(slot).y].length - 1;
+    var row = this.columnRow(slot).y,
+        boundaries = graphemeBoundaries(this.lines[row]);
+    return this.lineSlots[row] +
+        boundaries[Math.max(boundaries.length - 2, 0)];
 };
 
 TextMorph.prototype.previousWordFrom = StringMorph.prototype.previousWordFrom;

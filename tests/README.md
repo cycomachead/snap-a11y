@@ -53,6 +53,7 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/90-unicode-text.spec.js` | passing | text fields treat emoji / multi-code-point characters (ZWJ sequences, skin tones, flags, keycaps) as one character: typing, Backspace / Delete, arrows, clicks, selection, password masking, numeric filtering, word wrapping, input slots |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

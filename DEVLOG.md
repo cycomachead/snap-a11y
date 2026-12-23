@@ -2,6 +2,18 @@
 
 ## in development:
 
+### 2026-12-23 — demo landing page
+* index.html now redirects to the tests.html launcher (URLs with a hash,
+  e.g. index.html#open:..., still go straight to snap.html)
+* tests.html: a large "For demo purposes only" banner, a large link to
+  /snap-demos/ (Python and Snap! prototypes side by side), and a new
+  "Execution Log demo" project
+* new tests/fixtures/Execution_Log_Demo.xml: opens with "Blocks only" and
+  the Execution Log switched on (executionlog="true"), with a few
+  reporter and command scripts to click
+* tests: 05-fixtures.spec.js covers the redirect, banner, demos link and
+  the new fixture
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

@@ -41,6 +41,49 @@
             display: block;
             font-size: 1.1rem;
         }
+        .demo-banner {
+            margin: 0 0 1.5rem;
+            padding: 1.25rem 1.5rem;
+            border: 4px solid #b45309;
+            border-radius: 0.5rem;
+            background: #fef3c7;
+            color: #451a03;
+            text-align: center;
+        }
+        .demo-banner h2 {
+            margin: 0 0 0.25rem;
+            font-size: 1.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .demo-banner p {
+            margin: 0;
+            font-size: 1.1rem;
+        }
+        a.big-link {
+            display: block;
+            margin: 1.5rem 0;
+            padding: 1.25rem 1.5rem;
+            border-radius: 0.5rem;
+            background: #1d4ed8;
+            color: #ffffff;
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-align: center;
+            text-decoration: none;
+        }
+        a.big-link span {
+            display: block;
+            font-size: 1rem;
+            font-weight: normal;
+        }
+        a.big-link:hover {
+            background: #1e40af;
+        }
+        a.big-link:focus-visible {
+            outline: 3px solid #f59e0b;
+            outline-offset: 3px;
+        }
         footer {
             margin-top: 2rem;
             font-size: 0.9rem;
@@ -48,6 +91,16 @@
     </style>
 </head>
 <body>
+    <aside class="demo-banner" aria-labelledby="demo-banner-heading">
+        <h2 id="demo-banner-heading">For demo purposes only</h2>
+        <p>
+            This is an experimental accessibility prototype of
+            Snap<em>!</em>, not the official release. Do not use it for real
+            work; projects may not save or load correctly. Use
+            <a href="https://snap.berkeley.edu/snap/snap.html">snap.berkeley.edu</a>
+            instead.
+        </p>
+    </aside>
     <main>
         <h1>Snap<em>!</em> Accessibility Test Launcher</h1>
         <p>
@@ -55,11 +108,24 @@
             with an empty project. These fixtures are also used by the
             automated tests in <code>tests/</code>.
         </p>
+        <a class="big-link" href="/snap-demos/">
+            Snap<em>!</em> &amp; Python prototypes side by side
+            <span>Open /snap-demos/ to compare Python and Snap<em>!</em>
+            prototypes next to each other.</span>
+        </a>
         <ul class="projects">
             <li>
                 <a href="snap.html">
                     <strong>New project</strong>
                     Open the editor with an empty project.
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:tests/fixtures/Execution_Log_Demo.xml">
+                    <strong>Execution Log demo</strong>
+                    Opens in "Blocks only" mode with the Execution Log
+                    extension turned on: click a script and its result is
+                    logged notebook-style next to the scripting area.
                 </a>
             </li>
             <li>

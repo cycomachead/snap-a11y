@@ -10,6 +10,12 @@ const { test, expect } = require('@playwright/test');
 
 const FIXTURES = [
     {
+        file: 'Execution_Log_Demo.xml',
+        projectName: 'Execution Log demo',
+        sceneName: 'Execution Log Demo',
+        sprites: ['Sprite']
+    },
+    {
         file: 'Snap_v11_Map_Colors.xml',
         projectName: 'Snap! v11 Map Colors',
         sprites: ['Map Colors', 'Report Scripts']
@@ -53,6 +59,32 @@ test.describe('tests.html launcher page', () => {
             );
         }
     });
+
+    test('shows a "demo purposes only" banner', async ({ page }) => {
+        const banner = page.getByRole('complementary', {
+            name: /demo purposes only/i
+        });
+        await expect(banner).toBeVisible();
+    });
+
+    test('links to the side-by-side Python and Snap! demos', async ({ page }) => {
+        await expect(
+            page.getByRole('link', { name: /Python prototypes side by side/ })
+        ).toHaveAttribute('href', '/snap-demos/');
+    });
+});
+
+test.describe('index.html', () => {
+    test('redirects to tests.html', async ({ page }) => {
+        await page.goto('/index.html');
+        await page.waitForURL(/\/tests\.html$/);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    });
+
+    test('still forwards #open: deep links to the editor', async ({ page }) => {
+        await page.goto('/index.html#open:tests/fixtures/Execution_Log_Demo.xml');
+        await page.waitForURL(/\/snap\.html#open:/);
+    });
 });
 
 test.describe('fixture projects open in the IDE', () => {
@@ -68,12 +100,14 @@ test.describe('fixture projects open in the IDE', () => {
                         world.children.find(m => m instanceof IDE_Morph);
                     return ide && ide.getProjectName() === expected;
                 },
-                fixture.projectName,
+                fixture.sceneName || fixture.projectName,
                 { timeout: fixture.timeout || 30000 }
             );
             const state = await page.evaluate(() => {
                 const ide = world.children.find(m => m instanceof IDE_Morph);
                 return {
+                    executionLog: ide.scene.executionLog === true &&
+                        ide.executionLog.isVisible,
                     sprites: ide.sprites.asArray().map(s => s.name),
                     scripts: ide.sprites.asArray().reduce(
                         (sum, s) => sum + s.scripts.children.length,
@@ -82,6 +116,7 @@ test.describe('fixture projects open in the IDE', () => {
                 };
             });
             expect(state.sprites.length).toBeGreaterThan(0);
+            expect(state.executionLog).toBe(fixture.file === 'Execution_Log_Demo.xml');
             for (const name of fixture.sprites) {
                 expect(state.sprites).toContain(name);
             }

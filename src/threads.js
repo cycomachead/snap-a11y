@@ -5831,20 +5831,51 @@ Process.prototype.safeStringArray = function (str) {
 
 Process.prototype.lastIndexedText = {str: '', chars: null};
 
+Process.prototype.graphemeSegmenter =
+    (typeof Intl !== 'undefined' && Intl.Segmenter) ?
+            new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
+
 Process.prototype.indexableText = function (str) {
-    // Snap! indexes text by Unicode code point ("character"), whereas
-    // JavaScript strings are indexed by UTF-16 code unit. The two only differ
-    // for text containing surrogates (emoji, rare CJK, etc.), so answer the
-    // string itself if it can be indexed directly, otherwise an array of its
-    // code points. The most recent answer is remembered, which makes looping
-    // over the letters of a text linear instead of quadratic.
+    // Snap! indexes text by what a person reads as one character, e.g.
+    // "é" (even when written as "e" + a combining accent), a flag, or a
+    // family emoji made of several joined emoji. Unicode calls these
+    // "extended grapheme clusters" (UAX #29). JavaScript strings, however,
+    // are indexed by UTF-16 code unit.
+    // Answer the string itself if it can be indexed directly, otherwise an
+    // array of its characters. The most recent answer is remembered, which
+    // makes looping over the letters of a text linear instead of quadratic.
     var cache = Process.prototype.lastIndexedText;
     if (cache.str !== str) {
         cache.str = str;
-        cache.chars = /[\uD800-\uDFFF]/.test(str) ?
-                this.safeStringArray(str) : null;
+        // only text containing a carriage return (CR+LF is one character),
+        // or anything from the combining marks (U+0300) upwards can have
+        // characters longer than one code unit
+        cache.chars = /[\r\u0300-\uFFFF]/.test(str) ?
+                this.textCharacters(str) : null;
     }
     return cache.chars || str;
+};
+
+Process.prototype.textCharacters = function (str) {
+    // private - answer an array of the characters (grapheme clusters) in
+    // the given string. Falls back to Unicode code points in browsers
+    // without Intl.Segmenter, and for extremely long strings
+    var segmenter = this.graphemeSegmenter,
+        chars = [],
+        each;
+    if (!segmenter || str.length > 100e6) {
+        return this.safeStringArray(str);
+    }
+    for (each of segmenter.segment(str)) {
+        chars.push(each.segment);
+    }
+    return chars;
+};
+
+Process.prototype.textLetters = function (str) {
+    // answer a new array of all characters in the given string
+    var chars = this.indexableText(str);
+    return chars === str ? this.safeStringArray(str) : chars.slice();
 };
 
 Process.prototype.reportBasicLetter = function (idx, string) {
@@ -5852,7 +5883,7 @@ Process.prototype.reportBasicLetter = function (idx, string) {
         chars = this.indexableText(str),
         i;
     if (this.inputOption(idx) === 'all') {
-        return new List(this.safeStringArray(str));
+        return new List(this.textLetters(str));
     }
     if (this.inputOption(idx) === 'random') {
         idx = this.reportBasicRandom(1, chars.length);
@@ -5985,7 +6016,7 @@ Process.prototype.reportBasicTextSplit = function (string, delimiter) {
         break;
     case '':
     case 'letter':
-        return new List(this.safeStringArray(str));
+        return new List(this.textLetters(str));
     case 'csv':
         return this.parseCSV(string);
     case 'json':

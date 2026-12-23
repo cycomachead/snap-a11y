@@ -3,6 +3,9 @@
 December 2026. Covers `src/` on `main` (upstream Snap! plus the accessibility
 layer and the Execution Log extension). No source code was changed.
 
+Draft patches for 23 of the fixes recommended here, with before and after
+measurements, are in [PERFORMANCE-PATCHES.md](PERFORMANCE-PATCHES.md).
+
 ## How this was done
 
 - **Static review** of the render loop (`morphic.js`, `accessibility.js`,
@@ -10,8 +13,10 @@ layer and the Execution Log extension). No source code was changed.
   `lists.js`, `execution-log.js`), the stage (`objects.js`, `video.js`) and
   the editor / persistence code (`blocks.js`, `byob.js`, `gui.js`, `store.js`,
   `xml.js`).
-- **Measurement** in headless Chrome (1440×900, device pixel ratio 1, software
-  canvas) driving the real `snap.html`, with the CPU profiler attached. Some
+- **Measurement** in headless Chrome (1440×900, software canvas) driving the
+  real `snap.html`, with the CPU profiler attached. The first pass used device
+  pixel ratio 1; the matrix was then repeated at ratio 2 (see "Device pixel
+  ratio 2" below). Some
   interpreter and list numbers come from code extracted verbatim and run in
   Node 24.
 
@@ -47,7 +52,14 @@ behaviour will not.
    refreshes (it pins the whole previous project), and sound sources that are
    never pruned when playing sample lists.
 6. **Yes, there are quick wins.** The first three in the table below are a few
-   lines each and remove most of the editor slowness.
+   lines each and remove most of the editor slowness. With the drafted patches
+   applied, the 500-block reload drops from 18 s to 1.6 s and a drag
+   mouse-move from 157 ms to 3 ms.
+7. **At device pixel ratio 2, canvas memory quadruples and canvas-bound
+   operations roughly double**, while layout and data costs do not change. A
+   script taller than about 32,700 CSS pixels (roughly 1,900 blocks in one
+   stack) gets a blank drag image and highlight, because its canvas exceeds
+   the browser's size limit.
 
 ## Baseline measurements
 
@@ -88,6 +100,67 @@ Profile of the 1000-block script load:
 | `Node.root` | 17% |
 | `Morph.childChanged` | 16% |
 | `SyntaxElementMorph.fixLayout` (the actual layout) | 3% |
+
+## Device pixel ratio 2
+
+The same benchmarks, run back to back at ratio 1 and ratio 2 on an idle
+machine. Headless Chrome draws canvases in software, so a real GPU will be
+faster in absolute terms at both ratios.
+
+**What does not change.** Anything bound by JavaScript rather than pixels:
+
+| Scenario | Ratio 1 | Ratio 2 |
+|---|---|---|
+| Warped `repeat 300000` | 510 ms | 514 ms |
+| `map` over 1M items | 2.8 s | 2.9 s |
+| `for each` over 1M items | 1.6 s | 1.6 s |
+| Load a 1000-block script | 1.08 s | 1.04 s |
+| Load a 2500-block script | 5.5 s | 5.6 s |
+| One mouse-move dragging a 1000-block script | 157 ms | 160 ms |
+| Duplicate a 1000-block script | 237 ms | 245 ms |
+| Reload a project with one 500-block script | 18.3 s | 18.3 s |
+| JS heap after load | 6.8 MB | 6.6 MB |
+
+So the main finding of this audit (A1) is independent of pixel ratio.
+
+**What gets slower.** Anything that fills pixels:
+
+| Scenario | Ratio 1 | Ratio 2 | Factor |
+|---|---|---|---|
+| Pick up a 1000-block script (drag image) | 0.53 s | 1.0 s | 1.9× |
+| "Running" highlight on a 1000-block script | 0.31 s | 0.74 s | 2.4× |
+| `color at (x, y)`, per call (A3) | 11 ms | 27 ms | 2.4× |
+| Warped pen drawing, 50k segments | 357 ms | 417 ms | 1.2× |
+
+**What uses more memory.** Canvas backing stores scale with the square of the
+ratio. They are outside the JS heap, so they do not show in the heap figure.
+
+| Canvas | Ratio 1 | Ratio 2 |
+|---|---|---|
+| World canvas at 1440×900 | 5.2 MB | 20.7 MB |
+| Stage pen-trails canvas | 0.7 MB | 2.8 MB |
+| Stage cached image | 0.7 MB | 2.8 MB |
+| All canvases in a fresh IDE | 6.6 MB | 26.5 MB |
+| Drag image or highlight of a 1500-block script | 20 MB | 78 MB |
+| Each call to `color at (x, y)` (temporary full-world canvas, A3) | 5.2 MB | 20.7 MB |
+
+Costume canvases are not retina-scaled, so costume memory is the same at both
+ratios.
+
+**What breaks.** Chrome limits a canvas to 65,535 device pixels per side. At
+ratio 2 that is 32,767 CSS pixels. In testing, the image of a 1500-block
+script (26,028 CSS px tall) drew correctly, and the images of 2000- and
+2500-block scripts came back blank with no error. The same call is used for
+the drag image, the highlight and "script pic". At ratio 1 the 2500-block
+image still drew. This strengthens the case for clipping those images to the
+visible area (C3).
+
+**Idle.** The idle profile shows about 22% of time in native browser code at
+ratio 2 against about 6% at ratio 1, with identical JavaScript time. Snap! repaints the
+same small area in both cases (19 of 300 frames, see A6), and fixing that
+repaint did not change the figure. This looks like headless Chrome presenting
+a four-times-larger canvas in software each frame rather than anything Snap!
+does; it should be re-checked on real hardware before drawing conclusions.
 
 ## Findings
 
@@ -141,6 +214,14 @@ projects and a steady tax for large ones.
 **A5. Tables holding sprites or processes redraw every frame** [read].
 `tables.js:852–855` and `877–880` re-arm `wantsUpdate` in `drawData`.
 
+**A6. Corral icons redraw once a second, forever** [measured]. Drawing a
+sprite's icon calls `sprite.render()` (`objects.js:10115`), which stamps
+`sprite.version = Date.now()` (`objects.js:3665`). The icon watches that
+version (`gui.js:13418`), so one second later it sees a "change", rebuilds its
+thumbnail and label, re-runs its layout and draws the sprite again. In an
+idle IDE with one sprite, 19 of 300 frames repainted; with the version
+restored after drawing the icon, 4 did. The cost is per sprite in the corral.
+
 ### B. Accessibility layer (fork)
 
 There is no per-frame polling, and idle cost is nil. The cost is per change
@@ -187,6 +268,44 @@ listeners. `ListMorph.updateActiveDescendant` (`accessibility.js:1335`) writes
   because `destroy` splices during iteration (for example
   `ScrollFrameMorph.setContents`, `morphic.js:10725`). The pattern is upstream;
   with a11y it now leaves DOM nodes behind.
+
+#### Reducing the accessibility cost without much impact
+
+Yes. Most of the cost is the layer doing the same work repeatedly, or doing
+work nobody can observe, so it can be removed without changing what a
+screen-reader or keyboard user experiences. Five changes were drafted and
+tested (patches 4–8 in the patches document); the existing accessibility test
+suite passes unchanged with them.
+
+| Change | What a user could notice | Measured effect (tagged 1000-block script) |
+|---|---|---|
+| Write geometry to the DOM once per frame instead of inside every `changed()`, and skip unchanged values | Node positions trail the canvas by at most one frame | Scroll step 604 → 34 ms |
+| Do not create DOM nodes for morphs on the hand | Nothing: a morph being dragged with the mouse has no keyboard or screen-reader role | Drag mouse-move 243 → 3 ms |
+| Skip the subtree walk when adding to or removing from a morph that is not in a world | Nothing: no DOM node can exist there | Duplicate 206 → 101 ms |
+| Run script tagging from layout at most once per 100 ms; leave unchanged labels alone | During a continuous window resize, a just-added block may get its node up to 100 ms late | First tagging 104 → 58 ms |
+| Rewrite `aria-selected` only on list items that changed | Nothing | Not timed |
+
+The drag and scroll figures also include the Morphic fixes (patches 1–3),
+which the accessibility layer benefits from more than upstream does.
+
+What these do not fix is the size of the parallel DOM: about 2 nodes and 6
+listeners per block of the current sprite. Shrinking that does affect what
+assistive technology can see, so it is a design choice rather than a free
+win. The options, in increasing order of impact:
+
+1. **One delegated listener set on the overlay root** instead of three
+   closures per node. No user-visible change; removes about two thirds of the
+   listeners. Medium effort.
+2. **Tag only scripts that changed**, using a change signal from drops and
+   edits, instead of re-walking every script. No user-visible change. Medium
+   effort.
+3. **Create nodes for inputs only when their block is the active item.**
+   Screen-reader browse mode would list blocks but not their slots until a
+   block is entered. Roughly halves the node count.
+4. **Create nodes only for scripts near the active item** and represent the
+   rest by their header region. Browse mode would see every script's summary
+   but only the current script's blocks. This bounds the DOM regardless of
+   project size, and is the only option that does.
 
 ### C. Block editor and IDE
 
@@ -236,6 +355,14 @@ on `refreshIDE` and on every zoom or language change.
 | `combine` fast path (sum, product, min, max) on a linked list | 40k items | 5.7 s, versus 0.5 ms arrayed | `threads.js:4123` |
 | `append` when a later input is linked | 40k items | 5.9 s | `threads.js:3063` |
 | `List.rank` on a linked list | 40k items | 5.6 s | `lists.js:703` |
+
+For text, the fix has to keep indexing by Unicode character rather than by
+JavaScript's UTF-16 code unit. The approach, drafted as patch 12: test once
+whether the string contains any surrogate; if not, index it directly; if so,
+build the code-point array once and remember it with the string. Results are
+identical to today's, including for emoji and lone surrogates, and the
+20,000-letter loop drops from 2.2 s to 2 ms. The patches document has the
+details and limits.
 
 The same indexing-a-linked-list-in-a-loop pattern appears, by reading only, in
 `width` (and so `columns` / `transpose`), `shape`, `reportUniqueValues` and
@@ -331,6 +458,11 @@ All by reading.
 
 ### Quick wins (under an hour each, low risk)
 
+Fixes 1–17 and the talk-bubble half of 19 have a tested draft in the patches
+document, which uses its own numbering. That document also has drafts for four items from the lists
+below: batched geometry sync, no DOM nodes on the hand, the corral-icon loop
+(A6) and the undo cap.
+
 | # | Fix | Effect |
 |---|---|---|
 | 1 | Make `Node.root` and `Morph.visibleBounds` iterative parent-pointer loops with no arrays (A1) | 1000-block load 1.2 s → 0.63 s; no behaviour change |
@@ -424,11 +556,10 @@ carry as a patch or offer upstream.
 
 ## Not covered
 
-- Retina and GPU-backed canvas behaviour, and canvas memory outside the JS
-  heap (the stage's trails canvas and costume canvases scale with the square
-  of the device pixel ratio).
+- GPU-backed canvas behaviour. Device pixel ratio 2 was measured, but only in
+  headless Chrome with software rendering.
 - Real screen-reader cost of the accessibility DOM.
 - Mobile browsers, Safari and Firefox.
 - Sound, microphone and video beyond reading the code.
-- Fixes #4–#19 were not prototyped in this pass; their effect figures, where
-  given, come from equivalent isolated code.
+- Fixes without a draft patch were not prototyped; their effect figures,
+  where given, come from equivalent isolated code.

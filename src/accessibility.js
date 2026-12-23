@@ -323,6 +323,32 @@ Morph.prototype.updateAccessibleElement = function () {
     }
 };
 
+// geometry changes are queued and written to the DOM once per frame, because
+// a single layout pass or scroll step calls changed() many times per morph
+
+var a11yDirtyMorphs = [];
+
+Morph.prototype.a11yGeometryChanged = function () {
+    if (!this._a11yGeometryDirty) {
+        this._a11yGeometryDirty = true;
+        a11yDirtyMorphs.push(this);
+    }
+};
+
+WorldMorph.prototype.a11yFlushGeometry = function () {
+    // called once per display cycle, after the canvas has been repainted
+    var dirty = a11yDirtyMorphs,
+        i;
+    if (!dirty.length) {return; }
+    a11yDirtyMorphs = [];
+    for (i = 0; i < dirty.length; i += 1) {
+        dirty[i]._a11yGeometryDirty = false;
+        if (dirty[i].a11yIsTagged()) {
+            dirty[i].syncAccessibleGeometry();
+        }
+    }
+};
+
 Morph.prototype.syncAccessibleGeometry = function () {
     // position the parallel node over the morph. Positions are relative to the
     // a11y root (which already sits at the canvas' document position), so we
@@ -334,6 +360,7 @@ Morph.prototype.syncAccessibleGeometry = function () {
         par,
         ox = 0,
         oy = 0,
+        geometry,
         visible;
     if (!el) {return; }
     box = this.a11yBounds();
@@ -347,16 +374,24 @@ Morph.prototype.syncAccessibleGeometry = function () {
         ox = par.a11yBounds().origin.x;
         oy = par.a11yBounds().origin.y;
     }
-    el.style.left = ((origin.x - ox) * zoom) + 'px';
-    el.style.top = ((origin.y - oy) * zoom) + 'px';
-    el.style.width = (box.width() * zoom) + 'px';
-    el.style.height = (box.height() * zoom) + 'px';
+    geometry = 'left:' + ((origin.x - ox) * zoom) + 'px;top:' +
+        ((origin.y - oy) * zoom) + 'px;width:' + (box.width() * zoom) +
+        'px;height:' + (box.height() * zoom) + 'px';
+    if (geometry !== el._a11yGeometry) { // only touch the DOM if I moved
+        el._a11yGeometry = geometry;
+        el.style.left = ((origin.x - ox) * zoom) + 'px';
+        el.style.top = ((origin.y - oy) * zoom) + 'px';
+        el.style.width = (box.width() * zoom) + 'px';
+        el.style.height = (box.height() * zoom) + 'px';
+    }
 
     // hide from AT when hidden (or inside a hidden morph), or when fully
     // clipped out of view by a scroll frame
     visible = this.a11yIsShowing() ? this.visibleBounds() : null;
     if (!visible || visible.width() <= 0 || visible.height() <= 0) {
-        el.setAttribute('aria-hidden', 'true');
+        if (el.getAttribute('aria-hidden') !== 'true') {
+            el.setAttribute('aria-hidden', 'true');
+        }
     } else if (el.getAttribute('aria-hidden') === 'true') {
         el.removeAttribute('aria-hidden');
     }

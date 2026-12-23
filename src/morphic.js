@@ -3983,7 +3983,7 @@ Morph.prototype.changed = function () {
     }
     // accessibility: keep my parallel DOM node and the focus ring glued to me
     if (this.a11yElement) {
-        this.syncAccessibleGeometry();
+        this.a11yGeometryChanged();
     }
     if (w instanceof WorldMorph && w.focusedMorph === this &&
             w.lastInputWasKeyboard) {
@@ -12315,6 +12315,7 @@ WorldMorph.prototype.doOneCycle = function () {
     this.stepFrame();
     this.stepAnimations();
     this.updateBroken();
+    this.a11yFlushGeometry();
 };
 
 WorldMorph.prototype.fillPage = function () {

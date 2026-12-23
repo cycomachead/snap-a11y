@@ -3101,7 +3101,7 @@ IDE_Morph.prototype.setAccessibleRegions = function () {
     }
     this.setAccessibleButtons();
     this.setAccessiblePalette();
-    this.setAccessibleScripts();
+    this.scheduleAccessibleScripts();
     if (added) {
         this.orderAccessibleRegions(); // keep landmark reading order stable
     }
@@ -3622,10 +3622,28 @@ IDE_Morph.prototype.scriptOfItem = function (item) {
     return (m instanceof BlockMorph) ? m : null;
 };
 
+IDE_Morph.prototype.scheduleAccessibleScripts = function () {
+    // tagging walks every block of the current sprite, so limit bursts of
+    // layout changes (window resizing, the stage-size animation, palette
+    // refreshes) to one pass per 100 ms. Focus and clicks still tag right away.
+    if (this._a11yScriptsScheduled) {return; }
+    if (Date.now() - (this._a11yScriptsTagged || 0) > 100) {
+        this.setAccessibleScripts();
+        return;
+    }
+    this._a11yScriptsScheduled = true;
+    setTimeout(() => {
+        this._a11yScriptsScheduled = false;
+        this.setAccessibleScripts();
+    }, 100);
+};
+
 IDE_Morph.prototype.setAccessibleScripts = function () {
     var scripts = this.spriteEditor && this.spriteEditor.contents,
-        myself = this;
+        myself = this,
+        lines;
     if (!scripts || scripts.constructor.name !== 'ScriptsMorph') {return; }
+    this._a11yScriptsTagged = Date.now();
     if (!scripts.isAccessible) {
         scripts.isAccessible = true;
         // 'group' (rather than 'tree') so each script's header can be a
@@ -3651,11 +3669,12 @@ IDE_Morph.prototype.setAccessibleScripts = function () {
     // block (as buttons) and every input (as textboxes), all flattened under
     // the scripting-area element
     this.scriptList().forEach((top, i) => {
+        lines = myself.scriptLines(top);
         myself.tagScriptItem(top, scripts, 'region',
             localize('script') + ' ' + (i + 1) + ': ' +
             myself.blockAccessibleLabel(top) + ', ' +
-            myself.scriptLines(top).length + ' ' + localize('blocks'));
-        myself.scriptLines(top).forEach(line => {
+            lines.length + ' ' + localize('blocks'));
+        lines.forEach(line => {
             if (line !== top) {
                 myself.tagScriptItem(line, scripts, 'button',
                     myself.blockAccessibleLabel(line));
@@ -3695,7 +3714,9 @@ IDE_Morph.prototype.updateScriptsLabel = function () {
 
 IDE_Morph.prototype.tagScriptItem = function (morph, parent, role, label) {
     if (morph._a11yScriptItem && morph.a11yIsTagged()) {
-        morph.setAriaLabel(label); // keep the label fresh
+        if (morph._ariaLabel !== label) {
+            morph.setAriaLabel(label); // keep the label fresh
+        }
         return;
     }
     morph.a11yElement = null;

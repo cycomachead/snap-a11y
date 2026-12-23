@@ -1339,9 +1339,10 @@ ListMorph.prototype.updateActiveDescendant = function () {
         active = this.a11yActiveItem();
     if (!this.a11yElement) {return; }
     this.accessibleItems().forEach(item => {
-        if (item.a11yElement) {
-            item.a11yElement.setAttribute('aria-selected',
-                item === active ? 'true' : 'false');
+        var selected = item === active ? 'true' : 'false';
+        if (item.a11yElement && // only touch the items that changed
+                item.a11yElement.getAttribute('aria-selected') !== selected) {
+            item.a11yElement.setAttribute('aria-selected', selected);
         }
     });
     if (active) {

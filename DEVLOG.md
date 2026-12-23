@@ -2,6 +2,24 @@
 
 ## in development:
 
+### 2026-12-23 — Unicode-aware text input fields
+* morphic: text fields (StringMorph / TextMorph edited through the
+  CursorMorph) treat a user-perceived character ("grapheme cluster") as a
+  single character, however many UTF-16 code units it consists of:
+  surrogate pairs (most emoji), letters with combining marks, flags, skin
+  tone modifiers and emoji joined by a ZWJ. Cursor slots stay UTF-16
+  indices (they mirror the hidden textarea's selection), but clicking,
+  dragging, double-clicking, up / down navigation, word wrapping and the
+  selection highlight never end up inside such a character anymore, and
+  password fields show one "*" per character
+* morphic: new global helpers graphemeInfo(), graphemes(), graphemeCount(),
+  graphemeIndex() and graphemeSlot() (Intl.Segmenter with a fallback), new
+  StringMorph / TextMorph methods displayText(), previousSlot(), nextSlot()
+  and characterAt()
+* morphic: clicking into a text now also moves the textarea's caret, so
+  typing continues where the cursor has been placed
+* tests: new specs/90-unicode-input.spec.js
+
 ### 2026-10-26 — sync with main (accessible dialogs)
 * merged main (PR #5: accessible DialogBoxMorph / ListMorph /
   InputFieldMorph, Open / Save Project and Libraries dialogs, focus rings

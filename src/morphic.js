@@ -1534,6 +1534,129 @@ function isWordChar(aCharacter) {
     return aCharacter.match(/[A-zÀ-ÿ0-9]/);
 }
 
+function graphemeInfo(aString) {
+    // answer the user-perceived characters ("grapheme clusters") of the
+    // given string and the indices ("slots") at which each one starts,
+    // followed by the string's length. A single grapheme can consist of
+    // several UTF-16 code units, e.g. a surrogate pair, a letter followed by
+    // combining marks, a flag, an emoji with a skin tone modifier or several
+    // emoji joined by a ZWJ. Text cursors must never end up inside one.
+    // The (single) most recent answer is cached, do not mutate it.
+    var cache = graphemeInfo.cache,
+        text = isNil(aString) ? '' : aString.toString(),
+        chars = [],
+        slots = [],
+        idx = 0;
+    if (cache && cache.text === text) {
+        return cache;
+    }
+    if (/^[\u0000-\u000C\u000E-\u02FF]*$/.test(text)) {
+        // fast path - every code unit is a grapheme of its own
+        chars = text.split('');
+        slots = chars.map((each, i) => i);
+    } else {
+        if (graphemeInfo.segmenter === undefined) {
+            graphemeInfo.segmenter = window.Intl && Intl.Segmenter ?
+                new Intl.Segmenter(undefined, {granularity: 'grapheme'})
+                    : null;
+        }
+        if (graphemeInfo.segmenter) {
+            for (const each of graphemeInfo.segmenter.segment(text)) {
+                chars.push(each.segment);
+            }
+        } else {
+            chars = fallbackGraphemes(text);
+        }
+        chars.forEach(each => {
+            slots.push(idx);
+            idx += each.length;
+        });
+    }
+    slots.push(text.length);
+    cache = {text: text, chars: chars, slots: slots};
+    graphemeInfo.cache = cache;
+    return cache;
+}
+
+function fallbackGraphemes(aString) {
+    // approximate grapheme clusters for browsers lacking Intl.Segmenter:
+    // keep surrogate pairs, combining marks, variation selectors, emoji
+    // modifiers, ZWJ sequences and flags (regional indicator pairs) together
+    var result = [],
+        joins = false, // the previous code point was a ZWJ
+        flag = false; // the current cluster is a single regional indicator
+    Array.from(aString).forEach(ch => {
+        var code = ch.codePointAt(0),
+            isRegional = code >= 0x1F1E6 && code <= 0x1F1FF,
+            isExtender = (code >= 0x0300 && code <= 0x036F) || // combining
+                (code >= 0x1AB0 && code <= 0x1AFF) ||
+                (code >= 0x1DC0 && code <= 0x1DFF) ||
+                (code >= 0x20D0 && code <= 0x20FF) ||
+                (code >= 0xFE20 && code <= 0xFE2F) ||
+                (code >= 0xFE00 && code <= 0xFE0F) || // variation selectors
+                (code >= 0xE0100 && code <= 0xE01EF) ||
+                (code >= 0x1F3FB && code <= 0x1F3FF) || // skin tones
+                (code >= 0xE0020 && code <= 0xE007F) || // tags
+                code === 0x200D || // zero width joiner
+                code === 0x200C;
+        if (result.length && (
+                isExtender ||
+                joins ||
+                (isRegional && flag) ||
+                (ch === '\n' && result[result.length - 1] === '\r')
+        )) {
+            result[result.length - 1] += ch;
+            flag = false;
+        } else {
+            result.push(ch);
+            flag = isRegional;
+        }
+        joins = code === 0x200D;
+    });
+    return result;
+}
+
+function graphemes(aString) {
+    // answer an array of the user-perceived characters of the given string
+    return graphemeInfo(aString).chars;
+}
+
+function graphemeCount(aString) {
+    // answer the number of user-perceived characters in the given string
+    return graphemeInfo(aString).chars.length;
+}
+
+function graphemeIndex(aString, slot) {
+    // answer the index of the grapheme that the given slot (code unit
+    // index) is a part of, or the number of graphemes if it's at the end
+    var slots = graphemeInfo(aString).slots,
+        low = 0,
+        high = slots.length - 1,
+        mid;
+    if (!(slot > 0)) {
+        return 0;
+    }
+    if (slot >= slots[high]) {
+        return high;
+    }
+    while (low < high) { // find the last grapheme starting at or before slot
+        mid = Math.ceil((low + high) / 2);
+        if (slots[mid] <= slot) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    return low;
+}
+
+function graphemeSlot(aString, slot) {
+    // answer the given slot (code unit index), or, if it is located inside
+    // a grapheme, the slot at which that grapheme starts, so a cursor placed
+    // there never splits up a user-perceived character
+    return graphemeInfo(aString).slots[graphemeIndex(aString, slot)];
+}
+
 function isURLChar(aCharacter) {
     return aCharacter.match(/[A-z0-9./:?&_+%-]/);
 }
@@ -8730,6 +8853,16 @@ StringMorph.prototype.password = function (letter, length) {
     return ans;
 };
 
+StringMorph.prototype.displayText = function (upToSlot) {
+    // answer the text I'm actually showing, optionally only up to the
+    // given slot (index into my text). Passwords are masked showing a
+    // single letter for each user-perceived character (grapheme), so
+    // multi-byte characters and emoji don't give away extra information
+    var txt = isNil(upToSlot) ? this.text : this.text.slice(0, upToSlot);
+    return this.isPassword ?
+        this.password('*', graphemeCount(txt)) : txt;
+};
+
 StringMorph.prototype.font = function () {
     // answer a font string, e.g. 'bold italic 12px sans-serif'
     var font = '';
@@ -8754,8 +8887,7 @@ StringMorph.prototype.fixLayout = function (justMe) {
     // determine my extent depending on my current settings
     var width,
         shadowOffset = this.shadowOffset || ZERO,
-        txt = this.isPassword ?
-            this.password('*', this.text.length) : this.text;
+        txt = this.displayText();
 
     this.measureCtx.font = this.font();
     width = Math.max(
@@ -8781,8 +8913,7 @@ StringMorph.prototype.render = function (ctx) {
     var start, stop, i, p, c, x, y,
         shadowOffset = this.shadowOffset || ZERO,
         shadowColor = this.getShadowRenderColor(),
-        txt = this.isPassword ?
-                this.password('*', this.text.length) : this.text;
+        txt = this.displayText();
 
     // prepare context for drawing text
     ctx.font = this.font();
@@ -8816,17 +8947,21 @@ StringMorph.prototype.render = function (ctx) {
         );
     }
 
-    // draw the selection
+    // draw the selection, one user-perceived character at a time
     start = Math.min(this.startMark, this.endMark);
     stop = Math.max(this.startMark, this.endMark);
-    for (i = start; i < stop; i += 1) {
-        p = this.slotPosition(i).subtract(this.position());
-        c = txt.charAt(i);
-        ctx.fillStyle = this.markedBackgoundColor.toString();
-        ctx.fillRect(p.x, p.y, ctx.measureText(c).width + 1 + x,
-            fontHeight(this.fontSize) + y);
-        ctx.fillStyle = this.markedTextColor.toString();
-        ctx.fillText(c, p.x, fontHeight(this.fontSize) + p.y);
+    if (start < stop) {
+        i = start;
+        graphemes(this.text.slice(start, stop)).forEach(each => {
+            p = this.slotPosition(i).subtract(this.position());
+            c = this.isPassword ? '*' : each;
+            ctx.fillStyle = this.markedBackgoundColor.toString();
+            ctx.fillRect(p.x, p.y, ctx.measureText(c).width + 1 + x,
+                fontHeight(this.fontSize) + y);
+            ctx.fillStyle = this.markedTextColor.toString();
+            ctx.fillText(c, p.x, fontHeight(this.fontSize) + p.y);
+            i += each.length;
+        });
     }
 };
 
@@ -8871,14 +9006,20 @@ StringMorph.prototype.renderWithBlanks = function (ctx, startX, y) {
 StringMorph.prototype.slotPosition = function (slot) {
     // answer the position point of the given index ("slot")
     // where the cursor should be placed
-    var txt = this.isPassword ?
-                this.password('*', this.text.length) : this.text,
-        dest = Math.min(Math.max(slot, 0), txt.length);
+    // slots are indices into my text's UTF-16 code units, the same as
+    // the selection indices of the DOM textarea used for editing. A slot
+    // inside a multi-unit character (e.g. an emoji) is treated as the one
+    // in front of it
+    var dest = graphemeSlot(
+            this.text,
+            Math.min(Math.max(slot, 0), this.text.length)
+        );
 
     this.measureCtx.font = this.font();
     this.pos = dest;
     return new Point(
-        this.left() + this.measureCtx.measureText(txt.slice(0, dest)).width,
+        this.left() +
+            this.measureCtx.measureText(this.displayText(dest)).width,
         this.top()
     );
 };
@@ -8888,31 +9029,28 @@ StringMorph.prototype.slotAt = function (aPoint) {
     // in account how far from the middle of the character it is,
     // so the cursor can be moved accordingly
 
-    var txt = this.isPassword ?
-                this.password('*', this.text.length) : this.text,
+    // Slots are only ever answered in between user-perceived characters
+    // (graphemes), never inside a multi-unit one such as an emoji
+
+    var chars = graphemes(this.text),
+        x = aPoint.x - this.left(),
         idx = 0,
-        charX = 0;
+        charX = 0,
+        i, w;
 
     this.measureCtx.font = this.font();
-    while (aPoint.x - this.left() > charX) {
-        charX += this.measureCtx.measureText(txt[idx]).width;
-        idx += 1;
-        if (idx === txt.length) {
-            if ((this.measureCtx.measureText(txt).width -
-                    (this.measureCtx.measureText(txt[idx - 1]).width / 2)) <
-                    (aPoint.x - this.left())) {
-                return idx;
-            }
+    for (i = 0; i < chars.length; i += 1) {
+        w = this.measureCtx.measureText(
+            this.isPassword ? '*' : chars[i]
+        ).width;
+        // see where our click fell with respect to the middle of the char
+        if (x <= charX + w / 2) {
+            return idx;
         }
+        charX += w;
+        idx += chars[i].length;
     }
-
-    // see where our click fell with respect to the middle of the char
-    if (aPoint.x - this.left() >
-            charX - this.measureCtx.measureText(txt[idx - 1]).width / 2) {
-        return idx;
-    } else {
-        return idx - 1;
-    }
+    return idx;
 };
 
 StringMorph.prototype.upFrom = function (slot) {
@@ -8938,36 +9076,71 @@ StringMorph.prototype.endOfLine = function () {
 StringMorph.prototype.previousWordFrom = function (aSlot) {
     // answer the slot (index) slots indicating the position of the
     // previous word to the left of aSlot
-    var index = aSlot - 1;
+    // stepping over whole user-perceived characters (graphemes)
+    var info = graphemeInfo(this.text),
+        chars = info.chars,
+        index = graphemeIndex(this.text, aSlot) - 1;
 
     // while the current character is non-word one, we skip it, so that
     // if we are in the middle of a non-alphanumeric sequence, we'll get
     // right to the beginning of the previous word
-    while (index > 0 && !isWordChar(this.text[index])) {
+    while (index > 0 && !isWordChar(chars[index])) {
         index -= 1;
     }
 
     // while the current character is a word one, we skip it until we
     // find the beginning of the current word
-    while (index > 0 && isWordChar(this.text[index - 1])) {
+    while (index > 0 && isWordChar(chars[index - 1])) {
         index -= 1;
     }
 
-    return index;
+    return info.slots[Math.max(index, 0)];
 };
 
 StringMorph.prototype.nextWordFrom = function (aSlot) {
-    var index = aSlot;
+    var info = graphemeInfo(this.text),
+        chars = info.chars,
+        slots = info.slots,
+        end = this.endOfLine(),
+        index = graphemeIndex(this.text, aSlot);
 
-    while (index < this.endOfLine() && !isWordChar(this.text[index])) {
+    while (index < chars.length && slots[index] < end &&
+            !isWordChar(chars[index])) {
         index += 1;
     }
 
-    while (index < this.endOfLine() && isWordChar(this.text[index])) {
+    while (index < chars.length && slots[index] < end &&
+            isWordChar(chars[index])) {
         index += 1;
     }
 
-    return index;
+    return slots[index];
+};
+
+StringMorph.prototype.previousSlot = function (slot) {
+    // answer the slot in front of the user-perceived character (grapheme)
+    // to the left of the given one
+    var slots = graphemeInfo(this.text).slots,
+        index = graphemeIndex(this.text, slot);
+    if (slots[index] < slot) { // inside a grapheme
+        return slots[index];
+    }
+    return slots[Math.max(index - 1, 0)];
+};
+
+StringMorph.prototype.nextSlot = function (slot) {
+    // answer the slot behind the user-perceived character (grapheme)
+    // at the given one
+    var slots = graphemeInfo(this.text).slots;
+    return slots[
+        Math.min(graphemeIndex(this.text, slot) + 1, slots.length - 1)
+    ];
+};
+
+StringMorph.prototype.characterAt = function (slot) {
+    // answer the whole user-perceived character (grapheme) located at the
+    // given slot, or an empty string if there is none
+    return graphemes(this.text)[graphemeIndex(this.text, slot)] || '';
 };
 
 StringMorph.prototype.rawHeight = function () {
@@ -9210,6 +9383,9 @@ StringMorph.prototype.mouseClickLeft = function (pos) {
         cursor = this.root().cursor;
         if (cursor) {
             cursor.gotoPos(pos);
+            // keep the textarea's caret where the cursor has been placed,
+            // otherwise typing continues at the end of a freshly edited text
+            cursor.syncTextareaSelectionWith(this);
         }
         this.currentlySelecting = true;
     } else if (this.enableLinks) {
@@ -9247,12 +9423,12 @@ StringMorph.prototype.mouseDoubleClick = function (pos) {
         this.edit();
 
         if (slot === this.text.length) {
-            slot -= 1;
+            slot = this.previousSlot(slot);
         }
 
-        if (this.text[slot] && isWordChar(this.text[slot])) {
+        if (isWordChar(this.characterAt(slot))) {
             this.selectWordAt(slot);
-        } else if (this.text[slot]) {
+        } else if (this.characterAt(slot)) {
             this.selectBetweenWordsAt(slot);
         } else {
             // special case for when we click right after the
@@ -9268,7 +9444,8 @@ StringMorph.prototype.mouseDoubleClick = function (pos) {
 StringMorph.prototype.selectWordAt = function (slot) {
     var cursor = this.root().cursor;
 
-    if (slot === 0 || isWordChar(this.text[slot - 1])) {
+    if (slot === 0 ||
+            isWordChar(this.characterAt(this.previousSlot(slot)))) {
         cursor.gotoSlot(this.previousWordFrom(slot));
         this.startMark = cursor.slot;
         this.endMark = this.nextWordFrom(cursor.slot);
@@ -9288,8 +9465,8 @@ StringMorph.prototype.selectBetweenWordsAt = function (slot) {
     this.endMark = cursor.slot;
 
     while (this.endMark < this.text.length
-            && !isWordChar(this.text[this.endMark])) {
-        this.endMark += 1;
+            && !isWordChar(this.characterAt(this.endMark))) {
+        this.endMark = this.nextSlot(this.endMark);
     }
     this.changed();
 };
@@ -9430,12 +9607,19 @@ TextMorph.prototype.toString = function () {
 
 TextMorph.prototype.font = StringMorph.prototype.font;
 
+TextMorph.prototype.previousSlot = StringMorph.prototype.previousSlot;
+
+TextMorph.prototype.nextSlot = StringMorph.prototype.nextSlot;
+
+TextMorph.prototype.characterAt = StringMorph.prototype.characterAt;
+
 TextMorph.prototype.parse = function () {
     var paragraphs = this.text.split('\n'),
         context = this.measureCtx,
         oldline = '',
         newline,
         w,
+        idx,
         slot = 0;
 
     context.font = this.font();
@@ -9472,7 +9656,10 @@ TextMorph.prototype.parse = function () {
                     w = context.measureText(word).width;
                     if (w > this.maxWidth) {
                         oldline = '';
-                        word.split('').forEach((letter, idx) => {
+                        // break up the word in between user-perceived
+                        // characters (graphemes), never inside of one
+                        idx = 0;
+                        graphemes(word).forEach(letter => {
                             w = context.measureText(oldline + letter).width;
                             if (w > this.maxWidth && oldline.length) {
                                 this.lines.push(oldline);
@@ -9484,6 +9671,7 @@ TextMorph.prototype.parse = function () {
                                 oldline = '';
                             }
                             oldline += letter;
+                            idx += letter.length;
                         });
                     } else {
                         oldline = word + ' ';
@@ -9585,17 +9773,21 @@ TextMorph.prototype.render = function (ctx) {
         ctx.fillText(line, x + offx, y + offy);
     }
 
-    // draw the selection
+    // draw the selection, one user-perceived character at a time
     start = Math.min(this.startMark, this.endMark);
     stop = Math.max(this.startMark, this.endMark);
-    for (i = start; i < stop; i += 1) {
-        p = this.slotPosition(i).subtract(this.position());
-        c = this.text.charAt(i);
-        ctx.fillStyle = this.markedBackgoundColor.toString();
-        ctx.fillRect(p.x, p.y, ctx.measureText(c).width + 1,
-            fontHeight(this.fontSize));
-        ctx.fillStyle = this.markedTextColor.toString();
-        ctx.fillText(c, p.x, p.y + fontHeight(this.fontSize));
+    if (start < stop) {
+        i = start;
+        graphemes(this.text.slice(start, stop)).forEach(each => {
+            p = this.slotPosition(i).subtract(this.position());
+            c = each;
+            ctx.fillStyle = this.markedBackgoundColor.toString();
+            ctx.fillRect(p.x, p.y, ctx.measureText(c).width + 1,
+                fontHeight(this.fontSize));
+            ctx.fillStyle = this.markedTextColor.toString();
+            ctx.fillText(c, p.x, p.y + fontHeight(this.fontSize));
+            i += each.length;
+        });
     }
 };
 
@@ -9636,15 +9828,20 @@ TextMorph.prototype.columnRow = function (slot) {
 TextMorph.prototype.slotPosition = function (slot) {
     // answer the physical position point of the given index ("slot")
     // where the cursor should be placed
+    // a slot inside a multi-unit character (e.g. an emoji) is treated as
+    // the one in front of it
     var colRow = this.columnRow(slot),
         ctx = this.measureCtx,
         shadowHeight = Math.abs(this.shadowOffset.y),
+        line = this.lines[colRow.y],
         xOffset = 0,
         yOffset;
 
     ctx.font = this.font();
     yOffset = colRow.y * (fontHeight(this.fontSize) + shadowHeight);
-    xOffset = ctx.measureText(this.lines[colRow.y].slice(0, colRow.x)).width;
+    xOffset = ctx.measureText(
+        line.slice(0, graphemeSlot(line, colRow.x))
+    ).width;
     return new Point(this.left() + xOffset, this.top() + yOffset);
 };
 
@@ -9652,19 +9849,22 @@ TextMorph.prototype.slotAt = function (aPoint) {
     // answer the slot (index) closest to the given point taking
     // in account how far from the middle of the character it is,
     // so the cursor can be moved accordingly
+    // Slots are only ever answered in between user-perceived characters
+    // (graphemes), never inside a multi-unit one such as an emoji
     var charX,
         row = 0,
         col = 0,
         columnLength,
         shadowHeight = Math.abs(this.shadowOffset.y),
         ctx = this.measureCtx,
-        textWidth;
+        textWidth,
+        chars, i, w;
 
     while (aPoint.y - this.top() >
             ((fontHeight(this.fontSize) + shadowHeight) * row)) {
         row += 1;
     }
-    row = Math.max(row, 1);
+    row = Math.min(Math.max(row, 1), this.lines.length);
 
     ctx.font = this.font();
     textWidth = ctx.measureText(this.lines[row - 1]).width;
@@ -9676,18 +9876,17 @@ TextMorph.prototype.slotAt = function (aPoint) {
         charX = 0;
     }
     columnLength = this.lines[row - 1].length;
-    while (col < columnLength - 1 && aPoint.x - this.left() > charX) {
-        charX += ctx.measureText(this.lines[row - 1][col]).width;
-        col += 1;
+    chars = graphemes(this.lines[row - 1]);
+    for (i = 0; i < chars.length && col < columnLength - 1; i += 1) {
+        w = ctx.measureText(chars[i]).width;
+        // see where our click fell with respect to the middle of the char
+        if (aPoint.x - this.left() <= charX + w / 2) {
+            break;
+        }
+        charX += w;
+        col += chars[i].length;
     }
-
-    // see where our click fell with respect to the middle of the char
-    if (aPoint.x - this.left() >
-            charX - ctx.measureText(this.lines[row - 1][col]).width / 2) {
-        return this.lineSlots[Math.max(row - 1, 0)] + col;
-    } else {
-        return this.lineSlots[Math.max(row - 1, 0)] + col - 1;
-    }
+    return this.lineSlots[row - 1] + col;
 };
 
 TextMorph.prototype.upFrom = function (slot) {
@@ -9701,7 +9900,8 @@ TextMorph.prototype.upFrom = function (slot) {
     if (above.length < colRow.x - 1) {
         return this.lineSlots[colRow.y - 1] + above.length;
     }
-    return this.lineSlots[colRow.y - 1] + colRow.x;
+    // don't end up inside a multi-unit character, e.g. an emoji
+    return this.lineSlots[colRow.y - 1] + graphemeSlot(above, colRow.x);
 };
 
 TextMorph.prototype.downFrom = function (slot) {
@@ -9715,7 +9915,8 @@ TextMorph.prototype.downFrom = function (slot) {
     if (below.length < colRow.x - 1) {
         return this.lineSlots[colRow.y + 1] + below.length;
     }
-    return this.lineSlots[colRow.y + 1] + colRow.x;
+    // don't end up inside a multi-unit character, e.g. an emoji
+    return this.lineSlots[colRow.y + 1] + graphemeSlot(below, colRow.x);
 };
 
 TextMorph.prototype.startOfLine = function (slot) {

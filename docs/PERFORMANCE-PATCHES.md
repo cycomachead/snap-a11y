@@ -5,6 +5,11 @@ for review; none of them is applied to `src/`.
 
 ## Status of these drafts
 
+Patches 4–8 (accessibility) and 12 (text indexing) have since been opened as
+pull requests #9–#14, each measured on its own against `main`. Patch 5 there
+omits the hunk that depends on patch 3. #15 is a follow-up to patch 12 that
+counts text by grapheme cluster.
+
 - All 23 patches were applied, in order, to a scratch copy of this repository
   and tested there. The combined diff applies cleanly to `main` with
   `git apply`.

@@ -155,6 +155,39 @@ the drag image, the highlight and "script pic". At ratio 1 the 2500-block
 image still drew. This strengthens the case for clipping those images to the
 visible area (C3).
 
+**Fixing the blank images.** This is a known limit, and it is hit by
+`fullImage()` (`morphic.js:3909`), which every caller uses without checking
+the size. The options, from smallest to largest:
+
+1. **Fall back to a non-retina canvas when the retina one would be too big.**
+   `newCanvas(extent, true)` already exists. Checking the device-pixel size in
+   `fullImage()` and dropping to ratio 1 doubles the limit (to 65,535 CSS
+   pixels, about 3,800 blocks in the test script) at the cost of a slightly
+   soft image for scripts that are far too long to see whole anyway. A few
+   lines, no visual change for normal scripts. It does not remove the limit
+   or the memory cost.
+2. **Scale down further when even ratio 1 is too big**, and for "script pic",
+   tell the user the picture was reduced. This makes the failure visible
+   instead of silent, and is the right behaviour for exported pictures.
+3. **Do not cache a drag image for oversized morphs.** The hand can draw the
+   morph itself with `fullDrawOn` clipped to the damaged rectangle, which is
+   what the world does for everything else. The drop shadow would be skipped
+   or drawn as a plain offset rectangle. This removes both the limit and the
+   78 MB canvas for dragging.
+4. **Clip the highlight to the visible part of the script.** The glow is
+   built from a blurred image of the whole script (`blocks.js:5840`). Building
+   it only for the intersection with the scripting area's visible bounds, and
+   rebuilding on scroll, bounds its size by the window. Alternatively draw the
+   highlight as a stroked outline of the top-level block shapes, which needs
+   no image at all but changes the look slightly.
+5. **Tile "script pic" exports**: render the script in bands that fit the
+   limit and either stitch them into one PNG through an `OffscreenCanvas` at
+   ratio 1, or offer several images. Only needed if full-resolution pictures
+   of very long scripts matter.
+
+Options 1 and 2 are a quick, safe stopgap. Options 3 and 4 are the real fix
+because they also remove the memory and time cost measured above (C3).
+
 **Idle.** The idle profile shows about 22% of time in native browser code at
 ratio 2 against about 6% at ratio 1, with identical JavaScript time. Snap! repaints the
 same small area in both cases (19 of 300 frames, see A6), and fixing that

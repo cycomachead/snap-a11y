@@ -64,3 +64,38 @@ reminder to promote the corresponding specs.
 
 Keep contract changes in this order: `docs/ACCESSIBILITY.md` first, specs
 second, implementation third.
+
+## Performance projects
+
+`fixtures/perf_*.xml` are large synthetic projects for measuring how the
+editor scales. They are not opened by the automated suite (two of them take
+minutes to open); use them by hand from [`tests.html`](../tests.html) or with
+`snap.html#open:tests/fixtures/<file>`. Background and measurements are in
+[`docs/PERFORMANCE-AUDIT.md`](../docs/PERFORMANCE-AUDIT.md).
+
+| File | Contents | Size | Time to open on `main` | What it stresses |
+|---|---|---|---|---|
+| `perf_many_scripts.xml` | 8 sprites × 40 scripts × 16 blocks (5,120 blocks) | 292 KB | 3.2 s | Typical big project: palette, sprite switching, script tagging by the accessibility layer |
+| `perf_many_sprites.xml` | 60 sprites, 2 costumes each; green flag makes 300 moving clones | 369 KB | 0.7 s | Corral, wardrobe, clones, stage redraw |
+| `perf_big_data.xml` | 100,000-item list, 20,000-row table, two 20,000-letter texts (one with emoji), 8 scripts | 1.9 MB | 0.8 s | List and text primitives, saving and loading data |
+| `perf_long_script.xml` | One script of 1,000 blocks | 61 KB | 129 s | Layout, scrolling, dragging and highlighting of long scripts |
+| `perf_very_long_script.xml` | One script of 2,500 blocks | 140 KB | not measured (much longer) | The same, and the browser's canvas size limit on high-density displays |
+
+Times are from headless Chrome on the development machine; they are for
+comparing before and after a change, not absolute figures.
+
+Nothing runs when a project opens. In `perf_big_data.xml` and the long-script
+projects every script starts with a `when I receive` hat; click a script to
+run it. `perf_many_sprites.xml` starts on the green flag.
+
+To regenerate the files (for example at different sizes), edit and run the
+generator from `tests/` while a server is serving the repository root:
+
+```bash
+python3 -m http.server 8787 --directory .. &
+node helpers/generate-perf-fixtures.js --no-verify
+```
+
+Without `--no-verify` the generator also opens each file again and prints how
+long that took, which is a quick before/after measurement for layout changes:
+`node helpers/generate-perf-fixtures.js --verify-only --only=long_script`.

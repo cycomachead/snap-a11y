@@ -9,6 +9,9 @@
   morphic.js and accessibility.js, tests.html as the landing page, the
   PDF copies of the documents. Conflicts in DEVLOG.md, sw.js,
   tests/README.md and tests/package.json; both sides are kept in each
+* and merged it once more the same day: three commits that arrived in
+  the meantime (the PDF set cut down to the fork's own documents). No
+  conflicts, nothing the pane or the tests use
 * python.html follows snap.html: the script tag of
   stage-accessibility.js and the new version stamps (spec 90-python-pane
   keeps the two lists of scripts identical)
@@ -43,10 +46,14 @@
 * the suite: 418 tests - 396 passed, 22 skipped (the same `fixme` specs
   as before), none failed. 95 of them are the fork's own (61 before
   main's 34 new ones), 323 belong to this work
-* left as they are: docs/pdf/ is main's set of 2026-12-31, made before
-  this merge - the documents of docs/python/ are not in it
-  (`cd tests && npm run docs:pdf` makes a new set); the demo in
-  cycomachead/snap-demos is the copy of 2026-12-21
+* left as they are: docs/pdf/ is main's set of 2026-12-31 (11
+  documents), made on main - the documents of this work are not in it.
+  utilities/docs-to-pdf.js picks them up by itself at its next run
+  (`cd tests && npm run docs:pdf`): tried into another folder, it makes
+  41 documents, 9.4 MB. The nine pages of the manual among them are
+  MyST, which that tool reads as plain Markdown - their figures do not
+  come out; they have a build of their own (docs/python/manual). The
+  demo in cycomachead/snap-demos is the copy of 2026-12-21
 
 ### 2026-12-31 — PDF copies of the documents
 * new utilities/docs-to-pdf.js: compiles this fork's own Markdown

@@ -310,7 +310,10 @@ holds):
 
 The fork's `main` had moved on by 29 commits since the second round. It
 was merged into this branch — a merge, not a rebase, because the branch
-is published. What main brought, as far as this work is concerned:
+is published — and once more the same day, for three commits that
+arrived in the meantime (the PDF set, cut down to the fork's own
+documents; no conflicts). What main brought, as far as this work is
+concerned:
 
 * **playing a project with the keyboard** (`src/stage-accessibility.js`):
   the Stage is a stop of the Tab ring and passes the keys on to the
@@ -362,9 +365,15 @@ The 22 are the same `fixme` specs as before. 95 tests are the fork's own
   gone. A question that follows a withdrawn one faster than that does
   not give the keyboard back to the Stage (seen in a test, which now
   asks the stage to look first; main's code is not changed here).
-* The PDF copies under `docs/pdf` are main's set, made before the merge:
-  the documents of this work are not among them. `npm run docs:pdf` in
-  `tests` makes a new set.
+* The PDF copies under `docs/pdf` are main's set of eleven documents,
+  made on main: the documents of this work are not among them. Main's
+  tool takes every document of the fork, so its next run
+  (`npm run docs:pdf` in `tests`) adds them by itself — 41 documents and
+  9.4 MB when it was tried into another folder. Nine of them are the
+  pages of the manual, which are MyST: that tool reads them as plain
+  Markdown and their figures do not come out. Whether the manual belongs
+  in that set, or is left out there because it has a build of its own,
+  is for whoever keeps the set to say.
 * The demo in `cycomachead/snap-demos` is served by now, at
   `mball.co/snap-demos/` — the "not verified" above no longer holds for
   the pages as such. It is the copy of 2026-12-21, from before this

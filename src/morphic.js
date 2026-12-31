@@ -3988,7 +3988,9 @@ Morph.prototype.rerender = function () {
 };
 
 Morph.prototype.changed = function () {
-    var w = this.root();
+    var w = this.root(),
+        child = this,
+        parent = this.parent;
     if (w instanceof WorldMorph) {
         w.broken.push(this.visibleBounds().spread());
     }
@@ -4000,8 +4002,15 @@ Morph.prototype.changed = function () {
             w.lastInputWasKeyboard) {
         w.updateFocusRing(true);
     }
-    if (this.parent) {
-        this.parent.childChanged(this);
+    // notify the nearest ancestor that actually overrides childChanged(),
+    // instead of recursing all the way up through the inert default
+    while (parent) {
+        if (parent.childChanged !== Morph.prototype.childChanged) {
+            parent.childChanged(child);
+            break;
+        }
+        child = parent;
+        parent = parent.parent;
     }
 };
 

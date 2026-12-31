@@ -2,6 +2,26 @@
 
 ## in development:
 
+### 2026-12-31 — draft notes: playing projects accessibly
+* added docs/A11Y-PLAYING-PROJECTS.md: draft design notes on making it
+  possible to *play* any project (not edit it) with a screen reader,
+  keyboard or switch. Documentation only, no source changes
+* records the measured baseline: the Stage is an empty landmark with no
+  Tab stop; keys stop reaching the project once focus is on a parallel
+  element; `ask` takes focus but never speaks its question; `ask` with a
+  list cannot be operated from the keyboard; `say`, `write` and watchers
+  expose nothing
+* proposals: the Stage as a Tab stop that forwards keys; sprites with
+  click scripts as buttons; a "Project controls" dialog (Control-Shift-?)
+  built from the project's hat blocks; one virtual pointer (Morphic's hand)
+  moved by object, by keyboard or by touch, with the BJC Kaleidoscope
+  project as the case study; announcing and logging `say` / `think`,
+  recording `write` text, naming the `ask` field; position and touching
+  on demand
+* annotated sources on accessible game design, canvas accessibility and
+  how assistive technology handles pointing
+* docs/ACCESSIBILITY.md §3.8 and docs/README.md link to it
+
 ### 2026-12-23 — demo landing page
 * index.html now redirects to the tests.html launcher (URLs with a hash,
   e.g. index.html#open:..., still go straight to snap.html)

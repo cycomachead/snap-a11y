@@ -161,7 +161,11 @@ Everything below remains; the parallel DOM effort has not started.
    the project name is announced properly.
 8. **Stage content accessibility (later).** Speakable descriptions of
    sprites/stage state, watcher values as text, possibly sonification.
-   Separate track; the IDE chrome comes first.
+   Separate track; the IDE chrome comes first. Draft design notes for
+   *playing* a project (focusable sprites, a list of a project's controls,
+   a keyboard-driven pointer, `say` / `write` / `ask`, position and
+   touching, with sources on accessible game design) are in
+   [A11Y-PLAYING-PROJECTS.md](A11Y-PLAYING-PROJECTS.md).
 9. **Performance.** Keep overlay sync off the 60 FPS `doOneCycle` hot path
    (sync on layout/structure changes only); profile with large projects.
 10. **Testing & validation.** Grow the harness in `tests/` (see §5),

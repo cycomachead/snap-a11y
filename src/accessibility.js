@@ -72,7 +72,7 @@
 // Global settings ////////////////////////////////////////////////////////
 
 if (typeof modules !== 'undefined') {
-    modules.accessibility = '2026-08-15';
+    modules.accessibility = '2026-12-31';
 }
 
 // monotonic id source for elements that need a stable DOM id (e.g. menu items
@@ -119,6 +119,7 @@ Morph.prototype.ariaAttributes = null;         // lazy {}: extensible attr bag
 Morph.prototype._ariaLabel = null;             // explicit accessible name
 Morph.prototype.a11yId = null;                 // optional stable element id
 Morph.prototype.a11yHandleKey = null;          // composite widgets set a function
+Morph.prototype.a11yHandleKeyUp = null;        // ... and its keyup counterpart
 Morph.prototype._a11yDomParentMorph = null;    // accessible ancestor I nest under
 Morph.prototype.a11yTrapsFocus = false;        // Tab cycles inside me (dialogs)
 
@@ -323,6 +324,32 @@ Morph.prototype.updateAccessibleElement = function () {
     }
 };
 
+// geometry changes are queued and written to the DOM once per frame, because
+// a single layout pass or scroll step calls changed() many times per morph
+
+var a11yDirtyMorphs = [];
+
+Morph.prototype.a11yGeometryChanged = function () {
+    if (!this._a11yGeometryDirty) {
+        this._a11yGeometryDirty = true;
+        a11yDirtyMorphs.push(this);
+    }
+};
+
+WorldMorph.prototype.a11yFlushGeometry = function () {
+    // called once per display cycle, after the canvas has been repainted
+    var dirty = a11yDirtyMorphs,
+        i;
+    if (!dirty.length) {return; }
+    a11yDirtyMorphs = [];
+    for (i = 0; i < dirty.length; i += 1) {
+        dirty[i]._a11yGeometryDirty = false;
+        if (dirty[i].a11yIsTagged()) {
+            dirty[i].syncAccessibleGeometry();
+        }
+    }
+};
+
 Morph.prototype.syncAccessibleGeometry = function () {
     // position the parallel node over the morph. Positions are relative to the
     // a11y root (which already sits at the canvas' document position), so we
@@ -334,6 +361,7 @@ Morph.prototype.syncAccessibleGeometry = function () {
         par,
         ox = 0,
         oy = 0,
+        geometry,
         visible;
     if (!el) {return; }
     box = this.a11yBounds();
@@ -347,16 +375,24 @@ Morph.prototype.syncAccessibleGeometry = function () {
         ox = par.a11yBounds().origin.x;
         oy = par.a11yBounds().origin.y;
     }
-    el.style.left = ((origin.x - ox) * zoom) + 'px';
-    el.style.top = ((origin.y - oy) * zoom) + 'px';
-    el.style.width = (box.width() * zoom) + 'px';
-    el.style.height = (box.height() * zoom) + 'px';
+    geometry = 'left:' + ((origin.x - ox) * zoom) + 'px;top:' +
+        ((origin.y - oy) * zoom) + 'px;width:' + (box.width() * zoom) +
+        'px;height:' + (box.height() * zoom) + 'px';
+    if (geometry !== el._a11yGeometry) { // only touch the DOM if I moved
+        el._a11yGeometry = geometry;
+        el.style.left = ((origin.x - ox) * zoom) + 'px';
+        el.style.top = ((origin.y - oy) * zoom) + 'px';
+        el.style.width = (box.width() * zoom) + 'px';
+        el.style.height = (box.height() * zoom) + 'px';
+    }
 
     // hide from AT when hidden (or inside a hidden morph), or when fully
     // clipped out of view by a scroll frame
     visible = this.a11yIsShowing() ? this.visibleBounds() : null;
     if (!visible || visible.width() <= 0 || visible.height() <= 0) {
-        el.setAttribute('aria-hidden', 'true');
+        if (el.getAttribute('aria-hidden') !== 'true') {
+            el.setAttribute('aria-hidden', 'true');
+        }
     } else if (el.getAttribute('aria-hidden') === 'true') {
         el.removeAttribute('aria-hidden');
     }
@@ -449,6 +485,12 @@ Morph.prototype.a11yOrderKey = function () {
 //                                (an Array of morphs; unlisted stops follow in
 //                                screen order)
 //   a11yEscape()               - a focus-trapping morph's Escape action
+//   a11yHandleKey(event)       - keydown while I hold the AT focus; answer
+//                                true to consume it (it is preventDefault'ed
+//                                and skips Tab / Enter / Space handling)
+//   a11yHandleKeyUp(event)     - the matching keyup, for morphs that track
+//                                which keys are held (the stage); answer true
+//                                to preventDefault it
 
 // WorldMorph accessibility ///////////////////////////////////////////////
 
@@ -510,6 +552,10 @@ WorldMorph.prototype.initAccessibility = function () {
     // are not editing text.
     this._a11yKeydownListener = event => this.handleA11yKeydown(event);
     document.addEventListener('keydown', this._a11yKeydownListener, true);
+    // ... and its keyup twin, for focused morphs that need to know when a key
+    // is let go (the stage reports "key pressed?" to the running project)
+    this._a11yKeyupListener = event => this.handleA11yKeyup(event);
+    document.addEventListener('keyup', this._a11yKeyupListener, true);
 
     // pointer: remember that input came from a pointer (hides the ring) and set
     // the Tab anchor to whatever was clicked
@@ -960,6 +1006,17 @@ WorldMorph.prototype.handleA11yKeydown = function (event) {
     }
 };
 
+WorldMorph.prototype.handleA11yKeyup = function (event) {
+    // the keyup half of the a11yHandleKey hook. Morphic's own keyup handler
+    // sits on the hidden textarea, so a morph holding real (native) focus on
+    // its parallel element would otherwise never learn that a key was released
+    var focused = this.focusedMorph;
+    if (!this.accessibilityEnabled) {return; }
+    if (focused && focused.a11yHandleKeyUp && focused.a11yHandleKeyUp(event)) {
+        event.preventDefault();
+    }
+};
+
 // --- the focus-visible ring ---------------------------------------------
 
 WorldMorph.prototype.updateFocusRing = function (viaKeyboard) {
@@ -1339,9 +1396,10 @@ ListMorph.prototype.updateActiveDescendant = function () {
         active = this.a11yActiveItem();
     if (!this.a11yElement) {return; }
     this.accessibleItems().forEach(item => {
-        if (item.a11yElement) {
-            item.a11yElement.setAttribute('aria-selected',
-                item === active ? 'true' : 'false');
+        var selected = item === active ? 'true' : 'false';
+        if (item.a11yElement && // only touch the items that changed
+                item.a11yElement.getAttribute('aria-selected') !== selected) {
+            item.a11yElement.setAttribute('aria-selected', selected);
         }
     });
     if (active) {

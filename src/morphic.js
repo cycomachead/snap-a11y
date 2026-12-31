@@ -3141,7 +3141,8 @@ Node.prototype.addChild = function (aNode) {
     // accessibility: build parallel DOM nodes for accessible morphs once
     // they're attached under a world (a no-op for plain decorative leaves)
     if (aNode.createAccessibleElementTree &&
-            (aNode.isAccessible || aNode.children.length)) {
+            (aNode.isAccessible || aNode.children.length) &&
+            aNode.a11yWorld()) { // skip subtrees that aren't on screen
         aNode.createAccessibleElementTree();
     }
 };
@@ -3150,7 +3151,8 @@ Node.prototype.addChildFirst = function (aNode) {
     this.children.splice(0, null, aNode);
     aNode.parent = this;
     if (aNode.createAccessibleElementTree &&
-            (aNode.isAccessible || aNode.children.length)) {
+            (aNode.isAccessible || aNode.children.length) &&
+            aNode.a11yWorld()) { // skip subtrees that aren't on screen
         aNode.createAccessibleElementTree();
     }
 };
@@ -3163,7 +3165,8 @@ Node.prototype.removeChild = function (aNode) {
     // accessibility: tear down the removed subtree's parallel DOM nodes
     // (aNode may be null - the original removeChild tolerates that)
     if (aNode && aNode.destroyAccessibleElementTree &&
-            (aNode.a11yElement || (aNode.children && aNode.children.length))) {
+            (aNode.a11yElement || (aNode.children && aNode.children.length)) &&
+            aNode.a11yWorld()) { // off-screen subtrees have no DOM nodes
         aNode.destroyAccessibleElementTree();
     }
 };
@@ -3171,10 +3174,11 @@ Node.prototype.removeChild = function (aNode) {
 // Node functions:
 
 Node.prototype.root = function () {
-    if (this.parent === null) {
-        return this;
+    var node = this;
+    while (node.parent !== null) {
+        node = node.parent;
     }
-    return this.parent.root();
+    return node;
 };
 
 Node.prototype.depth = function () {
@@ -3236,9 +3240,11 @@ Node.prototype.allLeafs = function () {
 
 Node.prototype.allParents = function () {
     // includes myself
-    var result = [this];
-    if (this.parent !== null) {
-        result = result.concat(this.parent.allParents());
+    var result = [],
+        node = this;
+    while (node) {
+        result.push(node);
+        node = node.parent;
     }
     return result;
 };
@@ -3380,12 +3386,14 @@ Morph.prototype.destroy = function () {
 
 // Morph stepping:
 
-Morph.prototype.stepFrame = function () {
+Morph.prototype.stepFrame = function (now) {
+    // "now" is handed down by my parent, so the clock is only read once
+    // per frame instead of once for every morph in the world
     if (!this.step) {
         return null;
     }
-    var current, elapsed, leftover, nxt;
-    current = Date.now();
+    var current, elapsed, leftover, nxt, children, child, len, i;
+    current = now || Date.now();
     elapsed = current - this.lastTime;
     if (this.fps > 0) {
         leftover = (1000 / this.fps) - elapsed;
@@ -3400,7 +3408,17 @@ Morph.prototype.stepFrame = function () {
             nxt.call(this);
         }
         this.step();
-        this.children.forEach(child => child.stepFrame());
+        children = this.children;
+        len = children.length;
+        for (i = 0; i < len && i < children.length; i += 1) {
+            child = children[i];
+            // skip the many leaf morphs that neither step nor have
+            // anything scheduled, e.g. the labels inside of blocks
+            if (child.step !== nop || child.children.length ||
+                    child.onNextStep) {
+                child.stepFrame(current);
+            }
+        }
     }
 };
 
@@ -3520,21 +3538,106 @@ Morph.prototype.fullBoundsNoShadow = function () {
 Morph.prototype.visibleBounds = function () {
     // answer which part of me is not clipped by a Frame
     var visible = this.bounds,
-        frames = this.allParents().filter(p => p instanceof FrameMorph);
-    frames.forEach(f => visible = visible.intersect(f.bounds));
+        morph = this;
+    while (morph) {
+        if (morph instanceof FrameMorph) {
+            visible = visible.intersect(morph.bounds);
+        }
+        morph = morph.parent;
+    }
     return visible;
 };
 
 // Morph accessing - simple changes:
 
 Morph.prototype.moveBy = function (delta) {
-    var children = this.children,
-        i = children.length;
+    // report my submorphs as one damaged area before and after the move,
+    // instead of twice for every single descendant
+    var hasChildren = this.children.length > 0,
+        world,
+        focus;
     this.changed();
+    if (hasChildren) {
+        this.childrenChanged();
+    }
     this.bounds = this.bounds.translateBy(delta);
     this.changed();
+    if (hasChildren) {
+        this.translateChildrenBy(delta);
+        this.childrenChanged();
+        // accessibility: keep the focus ring glued to a focused submorph
+        world = this.root();
+        focus = world instanceof WorldMorph && world.lastInputWasKeyboard ?
+                world.focusedMorph : null;
+        while (focus && focus !== this) {
+            focus = focus.parent;
+        }
+        if (focus && world.focusedMorph !== this) {
+            world.updateFocusRing(true);
+        }
+    }
+};
+
+Morph.prototype.translateChildrenBy = function (delta) {
+    // private - move all my submorphs without reporting damages
+    var children = this.children,
+        i = children.length,
+        child;
     for (i; i > 0; i -= 1) {
-        children[i - 1].moveBy(delta);
+        child = children[i - 1];
+        if (child.moveBy !== Morph.prototype.moveBy) {
+            child.moveBy(delta); // respect customized behavior, e.g. sprites
+        } else {
+            child.bounds = child.bounds.translateBy(delta);
+            if (child.a11yElement) {
+                child.syncAccessibleGeometry();
+            }
+            if (child.children.length) {
+                child.translateChildrenBy(delta);
+            }
+        }
+    }
+};
+
+Morph.prototype.childrenChanged = function () {
+    // private - report the area covered by my submorphs as damaged
+    var world = this.root(),
+        morph = this,
+        area = [Infinity, Infinity, -Infinity, -Infinity],
+        damaged;
+    if (!(world instanceof WorldMorph)) {return; }
+    this.children.forEach(child => child.addFullBoundsTo(area));
+    if (area[0] > area[2]) {return; } // nothing visible
+    damaged = new Rectangle(area[0], area[1], area[2], area[3]);
+    while (morph) { // clip
+        if (morph instanceof FrameMorph) {
+            damaged = damaged.intersect(morph.bounds);
+        }
+        morph = morph.parent;
+    }
+    world.broken.push(damaged.spread());
+};
+
+Morph.prototype.addFullBoundsTo = function (area) {
+    // private - grow the given [left, top, right, bottom] to include me
+    // and my submorphs. Unlike fullBounds() this skips empty morphs, which
+    // may not have been positioned and would blow up the area, and
+    // doesn't create any intermediate rectangles
+    var bounds = this.bounds,
+        children,
+        i;
+    if (!this.isVisible) {return; }
+    if (bounds.corner.x > bounds.origin.x &&
+            bounds.corner.y > bounds.origin.y) {
+        area[0] = Math.min(area[0], bounds.origin.x);
+        area[1] = Math.min(area[1], bounds.origin.y);
+        area[2] = Math.max(area[2], bounds.corner.x);
+        area[3] = Math.max(area[3], bounds.corner.y);
+    }
+    if (this instanceof FrameMorph) {return; } // clips its submorphs
+    children = this.children;
+    for (i = 0; i < children.length; i += 1) {
+        children[i].addFullBoundsTo(area);
     }
 };
 
@@ -3750,11 +3853,19 @@ Morph.prototype.renderCachedTexture = function (ctx) {
 };
 
 Morph.prototype.drawOn = function (ctx, rect) {
-    var clipped = rect.intersect(this.bounds),
-        pos = this.position(),
-        pic, src, w, h, sl, st;
+    var bounds = this.bounds,
+        clipped, pos, pic, src, w, h, sl, st;
 
-    if (!clipped.extent().gt(ZERO)) {return; }
+    // most morphs are outside the damaged area: find that out without
+    // creating any intermediate rectangles and points
+    if (!(Math.min(rect.corner.x, bounds.corner.x) >
+                Math.max(rect.origin.x, bounds.origin.x) &&
+            Math.min(rect.corner.y, bounds.corner.y) >
+                Math.max(rect.origin.y, bounds.origin.y))) {
+        return;
+    }
+    clipped = rect.intersect(bounds);
+    pos = this.position();
     ctx.save();
     ctx.globalAlpha = this.alpha;
     if (this.isCachingImage) {
@@ -3801,9 +3912,14 @@ Morph.prototype.drawOn = function (ctx, rect) {
 };
 
 Morph.prototype.fullDrawOn = function (aContext, aRect) {
+    var children, len, i;
     if (!this.isVisible) {return; }
     this.drawOn(aContext, aRect);
-    this.children.forEach(child => child.fullDrawOn(aContext, aRect));
+    children = this.children;
+    len = children.length;
+    for (i = 0; i < len && i < children.length; i += 1) {
+        children[i].fullDrawOn(aContext, aRect);
+    }
 };
 
 Morph.prototype.hide = function () {
@@ -3977,20 +4093,29 @@ Morph.prototype.rerender = function () {
 };
 
 Morph.prototype.changed = function () {
-    var w = this.root();
+    var w = this.root(),
+        child = this,
+        parent = this.parent;
     if (w instanceof WorldMorph) {
         w.broken.push(this.visibleBounds().spread());
     }
     // accessibility: keep my parallel DOM node and the focus ring glued to me
     if (this.a11yElement) {
-        this.syncAccessibleGeometry();
+        this.a11yGeometryChanged();
     }
     if (w instanceof WorldMorph && w.focusedMorph === this &&
             w.lastInputWasKeyboard) {
         w.updateFocusRing(true);
     }
-    if (this.parent) {
-        this.parent.childChanged(this);
+    // notify the nearest ancestor that actually overrides childChanged(),
+    // instead of recursing all the way up through the inert default
+    while (parent) {
+        if (parent.childChanged !== Morph.prototype.childChanged) {
+            parent.childChanged(child);
+            break;
+        }
+        child = parent;
+        parent = parent.parent;
     }
 };
 
@@ -11818,7 +11943,7 @@ HandMorph.prototype.processMouseMove = function (event) {
         if (this.children.length > 0) {
             if (newMorph instanceof ScrollFrameMorph &&
                     newMorph.enableAutoScrolling &&
-                    newMorph.contents.allChildren().some(any => {
+                    newMorph.contents.anyChild(any => {
                         return any.wantsDropOf(this.children[0]);
                     })
             ) {
@@ -12315,6 +12440,7 @@ WorldMorph.prototype.doOneCycle = function () {
     this.stepFrame();
     this.stepAnimations();
     this.updateBroken();
+    this.a11yFlushGeometry();
 };
 
 WorldMorph.prototype.fillPage = function () {
@@ -12415,14 +12541,17 @@ WorldMorph.prototype.once = function (
 
 WorldMorph.prototype.getGlobalPixelColor = function (point) {
     // answer the color at the given point.
-    // first, create a new temporary canvas representing the fullImage
-    // and sample that one instead of the actual world canvas
-    // this slows things down but keeps Chrome from crashing
-    // in v119 in the Fall of 2023
-    var dta = Morph.prototype.fullImage.call(this)
-            .getContext('2d')
-            .getImageData(point.x, point.y, 1, 1)
-            .data;
+    // sample a temporary canvas instead of the actual world canvas, which
+    // keeps Chrome from crashing (v119 in the Fall of 2023). Only the one
+    // pixel in question is drawn, instead of an image of the whole world
+    var x = Math.floor(point.x),
+        y = Math.floor(point.y),
+        img = newCanvas(new Point(1, 1), true), // non-retina
+        ctx = img.getContext('2d'),
+        dta;
+    ctx.translate(-x, -y);
+    this.fullDrawOn(ctx, new Rectangle(x, y, x + 1, y + 1));
+    dta = ctx.getImageData(0, 0, 1, 1).data;
     return new Color(dta[0], dta[1], dta[2]);
 };
 

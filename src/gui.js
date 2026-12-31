@@ -87,7 +87,7 @@ HatBlockMorph, ZOOM*/
 
 // Global stuff ////////////////////////////////////////////////////////
 
-modules.gui = '2026-October-26';
+modules.gui = '2026-December-31';
 
 // Declarations
 
@@ -3102,6 +3102,9 @@ IDE_Morph.prototype.setAccessibleRegions = function () {
     this.setAccessibleButtons();
     this.setAccessiblePalette();
     this.setAccessibleScripts();
+    if (this.setAccessibleStage) { // stage-accessibility.js (optional)
+        this.setAccessibleStage();
+    }
     if (added) {
         this.orderAccessibleRegions(); // keep landmark reading order stable
     }

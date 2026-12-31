@@ -43,7 +43,7 @@ npm run report                    # open the HTML report
 | File | Status | Purpose |
 |---|---|---|
 | `specs/00-smoke.spec.js` | passing | harness sanity: Snap! boots, world introspectable |
-| `specs/05-fixtures.spec.js` | passing | `tests.html` launcher is accessible; the three `fixtures/` projects open via `#open:` |
+| `specs/05-fixtures.spec.js` | passing | `tests.html` launcher is accessible; the `fixtures/` projects (incl. the Execution Log demo and the Stage Play Demo) and the example projects listed under "Projects for playing" open via `#open:`; `index.html` redirects to it |
 | `specs/10-document.spec.js` | passing | host-page semantics (lang, title, named keyboard textarea) |
 | `specs/20-landmarks.spec.js` | `fixme` | Phase 1 spec: overlay root, landmarks, live regions |
 | `specs/30-labels.spec.js` | `fixme` | Phases 1/3 spec: accessible names, speakable block labels |
@@ -53,6 +53,7 @@ npm run report                    # open the HTML report
 | `specs/60-aria-snapshot.spec.js` | mixed | baseline: AX tree is ~empty today; spec: target tree shape |
 | `specs/70-axe.spec.js` | passing | WCAG scan with an explicit known-failures allowlist |
 | `specs/80-execution-log.spec.js` | passing | the Execution Log pane (`src/execution-log.js`): setting, logging, landmark + entries, keyboard/drag re-use, export, persistence |
+| `specs/90-stage-play.spec.js` | passing | playing a project (`src/stage-accessibility.js`): the Stage as a Tab stop that passes keys to the project (key down / up, release on blur, Tab never trapped, mouse users unaffected), sprites with click scripts as buttons (Enter / Space / AT click, show / hide, clones), `ask` named by its question, presentation mode |
 
 **Executable specification pattern:** tests tagged `@spec` assert the
 contract in `docs/ACCESSIBILITY.md` §2.1 but are marked `test.fixme()`, so

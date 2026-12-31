@@ -42,6 +42,30 @@ The screen-reader / keyboard accessibility roadmap for this fork, and the
 proposal for the hooks Snap! and Morphic should expose so that work can be
 an extension rather than a set of source patches.
 
+### [A11Y-PLAYING-PROJECTS.md](./A11Y-PLAYING-PROJECTS.md)
+
+Design notes on making it possible to *play* any project with a screen
+reader, a keyboard, or a switch: what the stage exposes, what the engine
+can work out from a project's scripts, and proposals for a list of a
+project's controls, a keyboard-driven pointer, and stage text. The first
+slice is built (the Stage takes keys, sprites with click scripts are
+buttons, `ask` is named by its question); the notes say which parts are
+built and which are proposals. Also covers which controls to give authors
+and students, how the Bootstrap curriculum makes program output speak, and
+sources on accessible game design.
+
+### PDF copies: [pdf/](./pdf/)
+
+This fork's own documents (the accessibility notes, proposals and logs,
+not the guides above that come with Snap!) as PDFs, for reading offline,
+printing or handing on. Each one carries the date its document last
+changed: in the file name, at the top of the first page and at the foot of
+every page. Start with the `INDEX-….pdf` in that folder, which lists them
+all. The PDFs are a snapshot made by
+[`utilities/docs-to-pdf.js`](../utilities/docs-to-pdf.js); after changing
+a document, commit it, run `cd tests && npm run docs:pdf`, and commit the
+new PDFs.
+
 ---
 
 ### [Migrating.md](./Migrating.md)

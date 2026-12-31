@@ -34,6 +34,25 @@ async function loadSnap(page, options = {}) {
 }
 
 /**
+ * Open one of the fixture projects in tests/fixtures/ (or any project file
+ * the test server can reach) via the #open: deep link and wait until the
+ * IDE shows it. `projectName` is what ide.getProjectName() answers once the
+ * project is loaded.
+ */
+async function openProject(page, path, projectName, options = {}) {
+    await page.goto(`/snap.html#open:${path}`);
+    await page.waitForFunction(expected => {
+        const ide = typeof world !== 'undefined' && world !== null &&
+            world.children.find(m => m instanceof IDE_Morph);
+        return ide && ide.getProjectName() === expected;
+    }, projectName, { timeout: options.timeout || 30000 });
+    if (!options.keepNag) {
+        await dismissNagDialogs(page);
+    }
+    return page;
+}
+
+/**
  * Close any "nag" dialogs (e.g. the development-version warning) that
  * Snap! opens on its own at startup.
  */
@@ -150,6 +169,7 @@ async function focusMorphicKeyboard(page) {
 
 module.exports = {
     loadSnap,
+    openProject,
     dismissNagDialogs,
     openExamplesDialog,
     openLibrariesDialog,

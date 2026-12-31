@@ -72,7 +72,7 @@
 // Global settings ////////////////////////////////////////////////////////
 
 if (typeof modules !== 'undefined') {
-    modules.accessibility = '2026-08-15';
+    modules.accessibility = '2026-12-31';
 }
 
 // monotonic id source for elements that need a stable DOM id (e.g. menu items
@@ -119,6 +119,7 @@ Morph.prototype.ariaAttributes = null;         // lazy {}: extensible attr bag
 Morph.prototype._ariaLabel = null;             // explicit accessible name
 Morph.prototype.a11yId = null;                 // optional stable element id
 Morph.prototype.a11yHandleKey = null;          // composite widgets set a function
+Morph.prototype.a11yHandleKeyUp = null;        // ... and its keyup counterpart
 Morph.prototype._a11yDomParentMorph = null;    // accessible ancestor I nest under
 Morph.prototype.a11yTrapsFocus = false;        // Tab cycles inside me (dialogs)
 
@@ -449,6 +450,12 @@ Morph.prototype.a11yOrderKey = function () {
 //                                (an Array of morphs; unlisted stops follow in
 //                                screen order)
 //   a11yEscape()               - a focus-trapping morph's Escape action
+//   a11yHandleKey(event)       - keydown while I hold the AT focus; answer
+//                                true to consume it (it is preventDefault'ed
+//                                and skips Tab / Enter / Space handling)
+//   a11yHandleKeyUp(event)     - the matching keyup, for morphs that track
+//                                which keys are held (the stage); answer true
+//                                to preventDefault it
 
 // WorldMorph accessibility ///////////////////////////////////////////////
 
@@ -510,6 +517,10 @@ WorldMorph.prototype.initAccessibility = function () {
     // are not editing text.
     this._a11yKeydownListener = event => this.handleA11yKeydown(event);
     document.addEventListener('keydown', this._a11yKeydownListener, true);
+    // ... and its keyup twin, for focused morphs that need to know when a key
+    // is let go (the stage reports "key pressed?" to the running project)
+    this._a11yKeyupListener = event => this.handleA11yKeyup(event);
+    document.addEventListener('keyup', this._a11yKeyupListener, true);
 
     // pointer: remember that input came from a pointer (hides the ring) and set
     // the Tab anchor to whatever was clicked
@@ -956,6 +967,17 @@ WorldMorph.prototype.handleA11yKeydown = function (event) {
             return;
         }
         this.activateAccessible(focused, event);
+        event.preventDefault();
+    }
+};
+
+WorldMorph.prototype.handleA11yKeyup = function (event) {
+    // the keyup half of the a11yHandleKey hook. Morphic's own keyup handler
+    // sits on the hidden textarea, so a morph holding real (native) focus on
+    // its parallel element would otherwise never learn that a key was released
+    var focused = this.focusedMorph;
+    if (!this.accessibilityEnabled) {return; }
+    if (focused && focused.a11yHandleKeyUp && focused.a11yHandleKeyUp(event)) {
         event.preventDefault();
     }
 };

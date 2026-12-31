@@ -305,3 +305,67 @@ holds):
   and only imports are certain to come first (`15-examples.md`);
 * the figure Matplotlib draws is a picture of the stage's size: it is
   described in words, but it is not a chart one can explore.
+
+### After main was merged in (2026-12-31)
+
+The fork's `main` had moved on by 29 commits since the second round. It
+was merged into this branch — a merge, not a rebase, because the branch
+is published. What main brought, as far as this work is concerned:
+
+* **playing a project with the keyboard** (`src/stage-accessibility.js`):
+  the Stage is a stop of the Tab ring and passes the keys on to the
+  project, a sprite with a click script is a button inside it, and the
+  answer field of *ask* is named by its question;
+* **speed**: among other things the parallel elements get their place
+  once per display cycle, no longer with every change of a morph;
+* a landing page: `index.html` leads to `tests.html` now, the launcher
+  of the fork's tests and demos;
+* PDF copies of the fork's documents.
+
+Git found four conflicts — the development log, the cache version in
+`sw.js` (both sides had raised it), the table of specs and the scripts
+of `tests/package.json` — and in each both sides are kept. The rest of
+the work was what git does not see:
+
+| What main changed | What it meant here |
+| --- | --- |
+| `snap.html` loads `src/stage-accessibility.js`, with new version stamps | `python.html` is `snap.html` plus two script tags, and takes the changes over (`90-python-pane` keeps the two lists identical) |
+| the fork names the answer field of *ask*, announces the question, and gives the keyboard back to the Stage | two layers named one field. The extension gives the fork's names now (the question on one line; the button is *OK*) and hands the question without words, which only `input()` asks, to the fork's handler. D16 is amended |
+| the Stage can have the keyboard when a question is asked | a bug of the extension showed: a question asked from the pane and withdrawn by Stop left the pane "owed" the keyboard, and it took it after the next answer, whoever had asked. What is owed is kept per question now |
+| parallel elements move once per display cycle | the tests' helpers let a cycle pass before a forced click or a measurement (`tests/helpers/python.js`) |
+| `index.html` leads to `tests.html` | a copy made by `libraries/python/tools/site.js` has no such page; it gets an index of its own |
+
+**Nothing had to change** for a Python program to be played from the
+Stage: key presses reach `@when_key_pressed` and `key_pressed()` under
+either engine, and a sprite with `@when_i_am("clicked")` is a button.
+That is tested now (`94-python-runtime`, two tests; `96-python-console`,
+a question asked with the keyboard on the Stage) and described in the
+manual's page on accessibility.
+
+**The suite.** The first run on the merged tree: 415 tests — 382
+passed, 4 failed, 7 did not run (the rest of a serial group), 22
+skipped. Three failures were clicks and measurements that came before
+the display cycle, the fourth was the answer field's new name. After
+the changes above: **418 tests — 396 passed, 22 skipped, none failed**.
+The 22 are the same `fixme` specs as before. 95 tests are the fork's own
+(61 before main's `90-stage-play` and the new ones of `05-fixtures`);
+323 belong to this work — three more than after the second round:
+`94-python-runtime` has 60, `96-python-console` has 23.
+
+**Limits that came with it.**
+
+* The sentence that describes the Stage, and the buttons for sprites,
+  are made from the blocks. A typed program has them once the status
+  line says *Blocks are up to date*; a handler that a program registers
+  only while it runs is called, but not described.
+* The fork's stage looks four times a second whether a question is
+  gone. A question that follows a withdrawn one faster than that does
+  not give the keyboard back to the Stage (seen in a test, which now
+  asks the stage to look first; main's code is not changed here).
+* The PDF copies under `docs/pdf` are main's set, made before the merge:
+  the documents of this work are not among them. `npm run docs:pdf` in
+  `tests` makes a new set.
+* The demo in `cycomachead/snap-demos` is served by now, at
+  `mball.co/snap-demos/` — the "not verified" above no longer holds for
+  the pages as such. It is the copy of 2026-12-21, from before this
+  merge.

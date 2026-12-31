@@ -267,6 +267,17 @@ the world right after the IDE. Only the texts are DOM, on
 * A test that passes alone and fails in the full run: repeat it
   (`--repeat-each=25`) before calling it a flake, and trace `focusin`
   with a stack — that is how the line above was found.
+* **The parallel elements follow their morphs once per display cycle**
+  (since the merge of main on 2026-12-31: `Morph.prototype.changed`
+  queues, `WorldMorph.prototype.a11yFlushGeometry` writes after the
+  repaint). An element that was just made or moved is still where it was
+  — at the top left, for a new one — until the cycle is over: a forced
+  click there presses something else (Snap!'s logo button, once), a
+  `boundingBox()` reads the old size. `press()` and `layout()` let a
+  cycle pass first (`frame(page)`: two animation frames); a spec that
+  measures an element itself right after an action calls `frame(page)`.
+  Playwright's own `click()` waits for a stable element, and
+  `expect.poll` works as well.
 
 ## Green threads and `import` (D5 and D9 as amended)
 
@@ -400,6 +411,26 @@ the world right after the IDE. Only the texts are DOM, on
 * Tests answer with `answerOnStage(page, text, question)` and look with
   `stageQuestion(page)` (`tests/helpers/python.js`); real key presses go
   to Morphic's key receiver (`world.keyboardHandler`).
+* **The fork handles *ask* too** (`src/stage-accessibility.js`, merged in
+  on 2026-12-31): its wrapper of `doAsk` calls
+  `stage.a11yAskOpened(prompter, question, focus)` — the field's name
+  (the question on one line, trimmed), the button *OK*, the announcement,
+  and the keyboard back to the Stage or the sprite that had it.
+  `bridge.tagPrompter` gives the **same** names, so the order of the two
+  does not matter; keep them the same. `library.askPlain` calls
+  `a11yAskOpened` itself, because a prompter without a question is not
+  put up by `doAsk`.
+* Who gets the keyboard after an answer: the pane's element if the
+  question came while the keyboard was in the pane (`bridge.returnTo`,
+  for one question or a row of answered ones — `bridge.returnFor`), the
+  Stage if it was there (the fork). A question that is withdrawn must not
+  leave `returnTo` behind: it would take the keyboard from the Stage
+  after a later answer.
+* The stage notices that a prompter is gone when it next looks — every
+  250 ms (`StageMorph.prototype.a11ySyncInterval`). A test that opens a
+  question right after another one was withdrawn calls
+  `stage.a11ySync()` first; otherwise the fork takes the new question
+  for one that follows the old.
 
 ## Whose project it is (step 16, D19)
 

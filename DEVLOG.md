@@ -2,6 +2,52 @@
 
 ## in development:
 
+### 2026-12-31 — Snap! + Python: sync with main (playing with the keyboard)
+* merged main, 29 commits: playing a project with the keyboard
+  (src/stage-accessibility.js - the Stage is a Tab stop that passes keys
+  on to the project, sprites are buttons), the performance work in
+  morphic.js and accessibility.js, tests.html as the landing page, the
+  PDF copies of the documents. Conflicts in DEVLOG.md, sw.js,
+  tests/README.md and tests/package.json; both sides are kept in each
+* python.html follows snap.html: the script tag of
+  stage-accessibility.js and the new version stamps (spec 90-python-pane
+  keeps the two lists of scripts identical)
+* `ask` / `input()`: main names the stage's answer field itself by now,
+  and the extension did too, in other words. The extension gives main's
+  names - the question on one line; the button is "OK" (was "Accept the
+  answer") - and says the question in the same words. A question without
+  words (`input()` with nothing in it), which doAsk does not put up, is
+  handed to StageMorph.prototype.a11yAskOpened, so that it gets its
+  place among the things on the stage, its name ("Answer") and the
+  keyboard's way back like any other. D16 is amended
+* fixed, found on the way: after an answer the keyboard went to the code
+  pane although the question had been asked with the keyboard on the
+  Stage - when an earlier question, asked from the pane, had been
+  withdrawn by Stop. Whom the keyboard is owed to is kept per question
+  now (bridge.returnFor)
+* a Python program is played from the Stage region like scripts are, and
+  nothing had to change for it: key presses reach `@when_key_pressed`
+  and `key_pressed()`, a sprite with `@when_i_am("clicked")` is a button.
+  Three new tests (keys, the button, a question asked from the Stage)
+  and a section in the manual's accessibility page. The sentence that
+  describes the Stage is made from the blocks, so it knows a program
+  once "Blocks are up to date"
+* tests: main writes the place of the parallel elements once per display
+  cycle. The helpers let one pass before a forced click or a measurement
+  (`frame()` in tests/helpers/python.js): three of the four tests that
+  failed on the merged tree; the fourth was the name of the answer field
+* libraries/python/tools/site.js: the repository's index.html leads to
+  tests.html now, which a copy does not carry. The copy gets an index of
+  its own, leading to snap.html (or to python.html with `--start`)
+* extension version 0.4.1; sw.js cache version 12.3.6-a11y.10
+* the suite: 418 tests - 396 passed, 22 skipped (the same `fixme` specs
+  as before), none failed. 95 of them are the fork's own (61 before
+  main's 34 new ones), 323 belong to this work
+* left as they are: docs/pdf/ is main's set of 2026-12-31, made before
+  this merge - the documents of docs/python/ are not in it
+  (`cd tests && npm run docs:pdf` makes a new set); the demo in
+  cycomachead/snap-demos is the copy of 2026-12-21
+
 ### 2026-12-31 — PDF copies of the documents
 * new utilities/docs-to-pdf.js: compiles every Markdown document of the
   repository (all but the vendored packages under libraries/) to a PDF

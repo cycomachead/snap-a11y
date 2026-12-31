@@ -1,6 +1,6 @@
 {
   "name": "snap-python-runtime",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "What the Python pane of Snap! needs from third parties - CPython for the browser (Pyodide), the editor (Monaco), a few Python packages - installed into this folder, so that the site serves everything itself. Run `npm ci` here.",
   "license": "AGPL-3.0-or-later",

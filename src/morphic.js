@@ -3539,13 +3539,93 @@ Morph.prototype.visibleBounds = function () {
 // Morph accessing - simple changes:
 
 Morph.prototype.moveBy = function (delta) {
-    var children = this.children,
-        i = children.length;
+    // report my submorphs as one damaged area before and after the move,
+    // instead of twice for every single descendant
+    var hasChildren = this.children.length > 0,
+        world,
+        focus;
     this.changed();
+    if (hasChildren) {
+        this.childrenChanged();
+    }
     this.bounds = this.bounds.translateBy(delta);
     this.changed();
+    if (hasChildren) {
+        this.translateChildrenBy(delta);
+        this.childrenChanged();
+        // accessibility: keep the focus ring glued to a focused submorph
+        world = this.root();
+        focus = world instanceof WorldMorph && world.lastInputWasKeyboard ?
+                world.focusedMorph : null;
+        while (focus && focus !== this) {
+            focus = focus.parent;
+        }
+        if (focus && world.focusedMorph !== this) {
+            world.updateFocusRing(true);
+        }
+    }
+};
+
+Morph.prototype.translateChildrenBy = function (delta) {
+    // private - move all my submorphs without reporting damages
+    var children = this.children,
+        i = children.length,
+        child;
     for (i; i > 0; i -= 1) {
-        children[i - 1].moveBy(delta);
+        child = children[i - 1];
+        if (child.moveBy !== Morph.prototype.moveBy) {
+            child.moveBy(delta); // respect customized behavior, e.g. sprites
+        } else {
+            child.bounds = child.bounds.translateBy(delta);
+            if (child.a11yElement) {
+                child.syncAccessibleGeometry();
+            }
+            if (child.children.length) {
+                child.translateChildrenBy(delta);
+            }
+        }
+    }
+};
+
+Morph.prototype.childrenChanged = function () {
+    // private - report the area covered by my submorphs as damaged
+    var world = this.root(),
+        morph = this,
+        area = [Infinity, Infinity, -Infinity, -Infinity],
+        damaged;
+    if (!(world instanceof WorldMorph)) {return; }
+    this.children.forEach(child => child.addFullBoundsTo(area));
+    if (area[0] > area[2]) {return; } // nothing visible
+    damaged = new Rectangle(area[0], area[1], area[2], area[3]);
+    while (morph) { // clip
+        if (morph instanceof FrameMorph) {
+            damaged = damaged.intersect(morph.bounds);
+        }
+        morph = morph.parent;
+    }
+    world.broken.push(damaged.spread());
+};
+
+Morph.prototype.addFullBoundsTo = function (area) {
+    // private - grow the given [left, top, right, bottom] to include me
+    // and my submorphs. Unlike fullBounds() this skips empty morphs, which
+    // may not have been positioned and would blow up the area, and
+    // doesn't create any intermediate rectangles
+    var bounds = this.bounds,
+        children,
+        i;
+    if (!this.isVisible) {return; }
+    if (bounds.corner.x > bounds.origin.x &&
+            bounds.corner.y > bounds.origin.y) {
+        area[0] = Math.min(area[0], bounds.origin.x);
+        area[1] = Math.min(area[1], bounds.origin.y);
+        area[2] = Math.max(area[2], bounds.corner.x);
+        area[3] = Math.max(area[3], bounds.corner.y);
+    }
+    if (this instanceof FrameMorph) {return; } // clips its submorphs
+    children = this.children;
+    for (i = 0; i < children.length; i += 1) {
+        children[i].addFullBoundsTo(area);
     }
 };
 

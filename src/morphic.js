@@ -12418,14 +12418,17 @@ WorldMorph.prototype.once = function (
 
 WorldMorph.prototype.getGlobalPixelColor = function (point) {
     // answer the color at the given point.
-    // first, create a new temporary canvas representing the fullImage
-    // and sample that one instead of the actual world canvas
-    // this slows things down but keeps Chrome from crashing
-    // in v119 in the Fall of 2023
-    var dta = Morph.prototype.fullImage.call(this)
-            .getContext('2d')
-            .getImageData(point.x, point.y, 1, 1)
-            .data;
+    // sample a temporary canvas instead of the actual world canvas, which
+    // keeps Chrome from crashing (v119 in the Fall of 2023). Only the one
+    // pixel in question is drawn, instead of an image of the whole world
+    var x = Math.floor(point.x),
+        y = Math.floor(point.y),
+        img = newCanvas(new Point(1, 1), true), // non-retina
+        ctx = img.getContext('2d'),
+        dta;
+    ctx.translate(-x, -y);
+    this.fullDrawOn(ctx, new Rectangle(x, y, x + 1, y + 1));
+    dta = ctx.getImageData(0, 0, 1, 1).data;
     return new Color(dta[0], dta[1], dta[2]);
 };
 

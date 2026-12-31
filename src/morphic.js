@@ -11846,7 +11846,7 @@ HandMorph.prototype.processMouseMove = function (event) {
         if (this.children.length > 0) {
             if (newMorph instanceof ScrollFrameMorph &&
                     newMorph.enableAutoScrolling &&
-                    newMorph.contents.allChildren().some(any => {
+                    newMorph.contents.anyChild(any => {
                         return any.wantsDropOf(this.children[0]);
                     })
             ) {

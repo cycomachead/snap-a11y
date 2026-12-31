@@ -3174,10 +3174,11 @@ Node.prototype.removeChild = function (aNode) {
 // Node functions:
 
 Node.prototype.root = function () {
-    if (this.parent === null) {
-        return this;
+    var node = this;
+    while (node.parent !== null) {
+        node = node.parent;
     }
-    return this.parent.root();
+    return node;
 };
 
 Node.prototype.depth = function () {
@@ -3239,9 +3240,11 @@ Node.prototype.allLeafs = function () {
 
 Node.prototype.allParents = function () {
     // includes myself
-    var result = [this];
-    if (this.parent !== null) {
-        result = result.concat(this.parent.allParents());
+    var result = [],
+        node = this;
+    while (node) {
+        result.push(node);
+        node = node.parent;
     }
     return result;
 };
@@ -3523,8 +3526,13 @@ Morph.prototype.fullBoundsNoShadow = function () {
 Morph.prototype.visibleBounds = function () {
     // answer which part of me is not clipped by a Frame
     var visible = this.bounds,
-        frames = this.allParents().filter(p => p instanceof FrameMorph);
-    frames.forEach(f => visible = visible.intersect(f.bounds));
+        morph = this;
+    while (morph) {
+        if (morph instanceof FrameMorph) {
+            visible = visible.intersect(morph.bounds);
+        }
+        morph = morph.parent;
+    }
     return visible;
 };
 

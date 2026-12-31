@@ -1,0 +1,27 @@
+# The chapter "Python in Snap!" - a MyST project (https://mystmd.org), the
+# format of the Snap! Manual (Jupyter Book 2). It builds on its own:
+#
+#     npm ci && npm run build        (a pinned mystmd, installed here)
+#
+# and its files can be put into the manual's tree as they are: the pages
+# only refer to each other and to images/ with relative paths.
+version: 1
+project:
+  title: Python in Snap!
+  description: >-
+    See, edit and run a Snap! project as Python code next to its blocks, in
+    an accessible code pane with a console.
+  keywords: [Snap!, Python, blocks, accessibility]
+  license: CC-BY-NC-SA-4.0
+  toc:
+    - file: index.md
+    - file: blocks-and-code.md
+    - file: running.md
+    - file: turtle.md
+    - file: files.md
+    - file: examples.md
+    - file: accessibility.md
+    - file: reference.md
+    - file: limits.md
+site:
+  template: book-theme

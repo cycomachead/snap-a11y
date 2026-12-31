@@ -1,0 +1,20 @@
+[
+    {
+        "id": "weather",
+        "name": "Weather",
+        "hint": "The url block: a forecast from the web, drawn with the pen",
+        "file": "weather.xml"
+    },
+    {
+        "id": "penguins",
+        "name": "Penguins",
+        "hint": "A table from the web, read by a module of the project, plotted by the sprite",
+        "file": "penguins.xml"
+    },
+    {
+        "id": "planets",
+        "name": "Planets",
+        "hint": "pandas, NumPy and Matplotlib: a figure on the stage",
+        "file": "planets.xml"
+    }
+]

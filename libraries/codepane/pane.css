@@ -1,0 +1,265 @@
+/*
+    pane.css - the native text of the code pane
+
+    Everything around the text - toolbar, tabs, handles, status line, the
+    console's title bar - is drawn by Morphic (morphs.js). What is left for
+    a style sheet is what Morphic does not draw: the editor, and the
+    console's log and input line. They are ordinary HTML in "holes" of the
+    pane.
+
+    The element all of it is inside (#codepane, the parallel element of the
+    pane's morph) gets the class `codepane` - and `codepane-dark` in
+    Snap!'s dark theme - and three properties from the pane:
+
+        --cp-surface    the colour Snap!'s theme puts behind text
+        --cp-bar        the colour of its bars
+        --cp-zoom       the world's magnification
+
+    The colours of the text are declared once per theme. Every text /
+    background pair below meets WCAG AA (4.5:1), focus indicators meet 3:1;
+    tests/specs/91-python-a11y.spec.js checks the text with axe in both
+    themes. (What Morphic draws is checked there too, by computing the
+    contrast of the colours it uses.)
+*/
+
+.codepane {
+    --cp-surface: #ffffff;
+    --cp-bar: #f0f0f5;
+    --cp-zoom: 1;
+    --cp-fg: #1b1b1b;
+    --cp-muted: #4f4f4f;
+    --cp-border: #8a8a8a;
+    --cp-soft-border: #c9c9c9;
+    --cp-focus: #0b5cad;
+    --cp-error: #a4001d;
+    --cp-warning: #6b4a00;
+    --cp-input: #0b4f96;
+    --cp-result: #5b2a91;
+    --cp-mono: ui-monospace, SFMono-Regular, Menlo, Consolas,
+        "Liberation Mono", monospace;
+}
+
+.codepane.codepane-dark {
+    --cp-surface: #292929;
+    --cp-bar: #1e1e1e;
+    --cp-fg: #f0f0f0;
+    --cp-muted: #c2c2c2;
+    --cp-border: #8c8c8c;
+    --cp-soft-border: #4a4a4a;
+    --cp-focus: #8cc4ff;
+    --cp-error: #ff9a91;
+    --cp-warning: #ffd479;
+    --cp-input: #8cc4ff;
+    --cp-result: #d9b3ff;
+}
+
+.codepane *,
+.codepane *::before,
+.codepane *::after {
+    box-sizing: border-box;
+}
+
+.codepane [hidden] {
+    display: none !important;
+}
+
+.cp-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* the two holes. (The elements they are inside are invisible stand-ins
+   whose text is transparent: say what colour text has here.) */
+
+.cp-panel,
+.cp-console-text {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--cp-surface);
+    color: var(--cp-fg);
+    font: calc(14px * var(--cp-zoom)) / 1.4 system-ui, -apple-system,
+        "Segoe UI", Roboto, sans-serif;
+    text-align: left;
+    cursor: auto;
+}
+
+.cp-panel :focus-visible,
+.cp-console-text :focus-visible {
+    outline: calc(2px * var(--cp-zoom)) solid var(--cp-focus);
+    outline-offset: calc(-2px * var(--cp-zoom));
+}
+
+/* editor */
+
+.cp-editor-host {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+.cp-textarea {
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    padding: calc(8px * var(--cp-zoom)) calc(10px * var(--cp-zoom));
+    border: 0;
+    resize: none;
+    background: var(--cp-surface);
+    color: var(--cp-fg);
+    font: calc(13px * var(--cp-zoom)) / 1.5 var(--cp-mono);
+    tab-size: 4;
+    white-space: pre;
+    overflow: auto;
+}
+
+.cp-monaco {
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+}
+
+/* a richer editor shows its cursor, and nothing else, when it has the
+   keyboard: frame it */
+.cp-editor-monaco:focus-within::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: calc(2px * var(--cp-zoom)) solid var(--cp-focus);
+    pointer-events: none;
+    z-index: 20;
+}
+
+/* the text that belongs to the block under the pointer / focus */
+.cp-block-highlight {
+    background: rgba(250, 200, 80, 0.38);
+    outline: 1px solid rgba(190, 120, 0, 0.9);
+    border-radius: 2px;
+}
+
+.cp-problems {
+    flex: 0 0 auto;
+    max-height: 30%;
+    margin: 0;
+    padding: calc(4px * var(--cp-zoom)) calc(8px * var(--cp-zoom));
+    overflow: auto;
+    list-style: none;
+    border-top: 1px solid var(--cp-soft-border);
+    background: var(--cp-bar);
+}
+
+.cp-problem {
+    display: block;
+    width: 100%;
+    padding: calc(2px * var(--cp-zoom)) calc(4px * var(--cp-zoom));
+    border: 0;
+    background: none;
+    color: var(--cp-error);
+    font: calc(12px * var(--cp-zoom)) / 1.4 var(--cp-mono);
+    text-align: left;
+    cursor: pointer;
+}
+
+.cp-problem-warning {
+    color: var(--cp-warning);
+}
+
+.cp-problem-info {
+    color: var(--cp-muted);
+}
+
+/* console: the log, and below it the line of the interactive mode */
+
+.cp-output-frame {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.cp-output {
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 0;
+    padding: calc(6px * var(--cp-zoom)) calc(10px * var(--cp-zoom));
+    overflow: auto;
+    font: calc(13px * var(--cp-zoom)) / 1.45 var(--cp-mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.cp-stream-err {
+    color: var(--cp-error);
+}
+
+.cp-stream-in {
+    color: var(--cp-input);
+}
+
+.cp-stream-result {
+    color: var(--cp-result);
+}
+
+.cp-stream-info {
+    color: var(--cp-muted);
+    font-style: italic;
+}
+
+.cp-input-row {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: calc(6px * var(--cp-zoom));
+    padding: calc(4px * var(--cp-zoom)) calc(10px * var(--cp-zoom))
+        calc(6px * var(--cp-zoom));
+    border-top: 1px solid var(--cp-soft-border);
+}
+
+.cp-prompt {
+    flex: 0 0 auto;
+    padding-top: calc(3px * var(--cp-zoom));
+    color: var(--cp-input);
+    font: 600 calc(13px * var(--cp-zoom)) / 1.45 var(--cp-mono);
+    white-space: pre;
+}
+
+.cp-input {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: calc(26px * var(--cp-zoom));
+    padding: calc(2px * var(--cp-zoom)) calc(6px * var(--cp-zoom));
+    border: 1px solid var(--cp-border);
+    border-radius: 3px;
+    resize: none;
+    background: var(--cp-surface);
+    color: var(--cp-fg);
+    font: calc(13px * var(--cp-zoom)) / 1.45 var(--cp-mono);
+    tab-size: 4;
+}
+
+.cp-input:focus-visible {
+    outline-offset: 0;
+}
+
+/* Windows high contrast and other forced-colour modes: the text takes
+   the system's colours (what Morphic draws around it does not change) */
+
+@media (forced-colors: active) {
+    .cp-panel,
+    .cp-console-text,
+    .cp-textarea,
+    .cp-input {
+        background: Canvas;
+        color: CanvasText;
+    }
+}

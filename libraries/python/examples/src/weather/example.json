@@ -1,0 +1,7 @@
+{
+    "name": "Weather",
+    "order": 1,
+    "view": "split",
+    "hint": "The url block: a forecast from the web, drawn with the pen",
+    "notes": "An example of the Python extension: the url block fetches a forecast, Python's json module reads it, the pen draws it.\n\nWeather data by Open-Meteo.com (CC BY 4.0)."
+}

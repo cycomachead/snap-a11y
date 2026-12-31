@@ -66,6 +66,13 @@ all. The PDFs are a snapshot made by
 a document, commit it, run `cd tests && npm run docs:pdf`, and commit the
 new PDFs.
 
+The manual of the Python pane ([python/manual/](./python/manual/)) is a
+MyST project, and it is not compiled a second time for the set: the PDFs
+of its pages are printed from MyST's own, default compilation of them,
+figures and all. The script uses the compilation that is there, and makes
+it when it is missing or older than the pages — for which the manual's
+builder has to be installed once (`cd docs/python/manual && npm ci`).
+
 ---
 
 ### [Migrating.md](./Migrating.md)

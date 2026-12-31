@@ -1,0 +1,7 @@
+{
+    "name": "Penguins",
+    "order": 2,
+    "view": "split",
+    "hint": "A table from the web, read by a module of the project, plotted by the sprite",
+    "notes": "An example of the Python extension: the url block fetches a table, the module penguins.py reads it with Python's csv and statistics modules, the sprite plots it.\n\nData: Gorman, Williams and Fraser (2014), from the palmerpenguins package by Horst, Hill and Gorman (CC0)."
+}

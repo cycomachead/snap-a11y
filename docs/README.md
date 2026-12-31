@@ -44,11 +44,15 @@ an extension rather than a set of source patches.
 
 ### [A11Y-PLAYING-PROJECTS.md](./A11Y-PLAYING-PROJECTS.md)
 
-Draft design notes on making it possible to *play* any project with a
-screen reader, a keyboard, or a switch: what the stage exposes today, what
-the engine can work out from a project's scripts, and proposals for
-focusable sprites, a list of a project's controls, a keyboard-driven
-pointer, and stage text. Includes sources on accessible game design.
+Design notes on making it possible to *play* any project with a screen
+reader, a keyboard, or a switch: what the stage exposes, what the engine
+can work out from a project's scripts, and proposals for a list of a
+project's controls, a keyboard-driven pointer, and stage text. The first
+slice is built (the Stage takes keys, sprites with click scripts are
+buttons, `ask` is named by its question); the notes say which parts are
+built and which are proposals. Also covers which controls to give authors
+and students, how the Bootstrap curriculum makes program output speak, and
+sources on accessible game design.
 
 ---
 

@@ -1,6 +1,9 @@
 # Playing projects accessibly: draft design notes
 
-*Draft for discussion, December 2026. Nothing described here is implemented.
+*Draft for discussion, last revised 2026-12-31. A first slice is built: the
+Stage takes keyboard focus and passes keys to the project (§5), sprites with
+click scripts are buttons (§6), and the `ask` field is named by its question
+(§10). Everything else is a proposal; each section says which is which.
 Written against this fork (upstream baseline v12.3.6). File and function
 names are given instead of line numbers because lines drift.*
 
@@ -16,9 +19,12 @@ How to read the claims:
 - **Measured** means it was run in this fork in headless Chromium (§3, §6
   and §8).
 - **From source** means read from the code, with the function named.
+- **Built** means it is in `src/stage-accessibility.js` and asserted by
+  `tests/specs/90-stage-play.spec.js`. It has been run in headless Chromium
+  only. Nobody has tried it with a screen reader yet.
 - **Proposed** is a design suggestion. Key bindings in particular are
   placeholders.
-- Bracketed keys such as [GAG] are links to the source. §18 lists every
+- Bracketed keys such as [GAG] are links to the source. §19 lists every
   source and says how much of it was read.
 
 ---
@@ -27,18 +33,19 @@ How to read the claims:
 
 | Ticket item | Recommendation | Confidence |
 |---|---|---|
-| Sprites with click handlers become focus targets | Yes. Expose each visible sprite that has a `when I am clicked` / `pressed` script as a button inside the Stage region; Enter or Space clicks it. The fork's activation path already does the right thing (§6). | High. Small change. |
+| Sprites with click handlers become focus targets | Yes. Expose each visible sprite that has a `when I am clicked` / `pressed` script as a button inside the Stage region; Enter or Space clicks it. **Built**, first version (§6). | High. |
 | Control-Shift-? lists all event handlers | Yes, as a "Project controls" dialog built by reading the project's hat blocks, grouped by trigger rather than by sprite. Each row can also *fire* its handler, which makes the dialog an on-screen controller for switch and touch users (§7). | High for the list; remapping and firing are stretch goals. |
 | Virtual mouse cursor, or swipe like touch VoiceOver? | Both, as **one pointer with three ways to move it**: jump to an object (the swipe model), step freely with the keyboard (the mouse-keys model), or touch. Object navigation is the default; free movement is a mode you enter on purpose. The Kaleidoscope project cannot be played without free movement, and click-target projects are miserable with only free movement (§8). | Medium. The evidence for touch is good, for keyboard pointing it is thin. Needs user testing. |
 | Text on the stage (`say`, `write`) | `say` / `think`: announce through a live region and keep a reviewable log. `write`: record the text and position at the moment it is stamped, because afterwards it is only pixels (§9). | High for `say`; medium for `write` (stale-text heuristics). |
-| `ask` works with a screen reader | Name the answer field with the question. Today the field takes focus but the question is never spoken. `ask` with a list is not keyboard-operable at all, even upstream (§10). | High. Very small change. |
+| `ask` works with a screen reader | Name the answer field with the question. Today the field takes focus but the question is never spoken. `ask` with a list is not keyboard-operable at all, even upstream (§10). **Built** for text questions; the list form is not. | High. |
 | Sprites announce position and who they touch | On demand, not continuously. Position as coordinates plus a coarse region; touching and nearest neighbours computed when asked. Proactive announcements only for a sprite the player chooses to track (§11). | Medium. |
-| Sources on accessible game design | §18. All links were fetched on 2026-12-31; quotes were checked against the fetched pages. | |
+| Sources on accessible game design | §19. All links were fetched on 2026-12-31; quotes were checked against the fetched pages. | |
 
 Two things are not in the ticket but everything else depends on them:
 
-1. **Keys do not reach the project once a keyboard user has tabbed anywhere.**
-   This has to be fixed first (§5).
+1. **Keys did not reach the project once a keyboard user had tabbed
+   anywhere.** This had to be fixed first, and now is: the Stage is a Tab
+   stop that passes keys on (§5).
 2. **The engine can read a project's control surface before it runs**, because
    scripts are data. That is what makes "any random project" tractable (§4).
 
@@ -61,7 +68,8 @@ landmark (measured, §3).
 1. *Engine-supplied*: works for every project with no author effort. Most of
    this document.
 2. *Author-supplied*: descriptions, announcements and keyboard alternatives
-   that an author adds (§14). Tier 1 must not depend on tier 2.
+   that an author adds (§15, which also lists what the student decides).
+   Tier 1 must not depend on tier 2.
 
 **What we should not promise.** Not every project can be made playable. A
 game has to be hard in some way; the IGDA accessibility group puts it as "All
@@ -81,25 +89,30 @@ working out a response, or providing input. Here that maps to output (§9 to
 
 ## 3. Where we are today (measured)
 
-Measured in this fork with two small test projects and the BJC Kaleidoscope
-starter project (§8.1), default IDE layout, 1280×800.
+The baseline was measured in this fork with two small test projects and the
+BJC Kaleidoscope starter project (§8.1), default IDE layout, 1280×800. The
+"Now" column is what `tests/specs/90-stage-play.spec.js` asserts against
+`tests/fixtures/Stage_Play_Demo.xml` since the first slice was built.
 
-| What | Today |
-|---|---|
-| Stage in the parallel DOM | An empty `<section aria-label="Stage">`: no children, not a Tab stop. Of 20 Tab stops in the IDE, none is on or inside the stage. |
-| Presentation mode | Control Bar with four buttons (Presentation mode, Green flag, Pause, Stop) and the empty Stage landmark. |
-| Keys while native focus is on the hidden textarea | Reach the project. `space` started Kaleidoscope's four scripts; `d` put all four pens down. |
-| Keys after tabbing to any parallel element | Do **not** reach the project. With focus on the Green flag button, `d` did nothing. There is no designed keyboard way back to "the stage has the keys". |
-| `ask` (text) | Focus moves to the hidden textarea, which is named "Snap! keyboard input". The question is not announced and is not in the DOM. Typing and Enter work. Afterwards focus stays on the textarea. |
-| `ask` (list) | The picker is exposed as a `menu` named "menu" with its items, but nothing moves focus into it and the keyboard cannot operate it. Enter on the still-focused Green flag button restarted the project. |
-| `say` / `think` | Nothing exposed, nothing announced. The text is in `bubble.data`. |
-| `write` | Pixels only. No record of the text anywhere. |
-| Variable watchers | Not exposed. `labelText` and `currentValue` are there to read. |
-| Clicking a sprite without a mouse | Not possible. But one call to the existing `IDE_Morph.tagAccessibleButton(sprite, sprite.name)` is enough to change that: the sprite gets a `button` inside the Stage region, positioned over it, joins the Tab order, and Enter or Space runs its `when I am clicked` script. |
-| Driving the pointer from code | Works. Calling `world.hand.processMouseMove`, `processMouseDown` and `processMouseUp` produced `mouse-entered`, `pressed`, `clicked`, a drag with `dropped`, and `mouse-departed`, and `mouse x` / `mouse y` / `mouse down?` followed (§8.3). |
+| What | Baseline | Now |
+|---|---|---|
+| Stage in the parallel DOM | An empty `<section aria-label="Stage">`: no children, not a Tab stop. Of 20 Tab stops in the IDE, none was on or inside the stage. | A Tab stop with a one-sentence description, and one button inside it for each sprite that can be clicked (§5, §6). |
+| Presentation mode | Control Bar with four buttons (Presentation mode, Green flag, Pause, Stop) and the empty Stage landmark. | Tab order: the four buttons, the Stage, the clickable sprites. |
+| Keys while native focus is on the hidden textarea | Reach the project. `space` started Kaleidoscope's four scripts; `d` put all four pens down. | Unchanged. This is still how keys arrive after a mouse click. |
+| Keys after tabbing to any parallel element | Did **not** reach the project. With focus on the Green flag button, `d` did nothing. There was no designed keyboard way back to "the stage has the keys". | Reach the project, key up included, while the Stage or a sprite button has focus. On any other element (a toolbar button, say) keys still belong to that element; Tab to the Stage is the way back. |
+| `ask` (text) | Focus moved to the hidden textarea, named "Snap! keyboard input". The question was not announced and not in the DOM. Typing and Enter worked. Afterwards focus stayed on the textarea. | The field and the textarea are named by the question, the question is announced, and focus returns to the stage afterwards (§10). |
+| `ask` (list) | The picker is exposed as a `menu` named "menu" with its items, but nothing moves focus into it and the keyboard cannot operate it. Enter on the still-focused Green flag button restarted the project. | Unchanged. |
+| `say` / `think` | Nothing exposed, nothing announced. The text is in `bubble.data`. | Unchanged. |
+| `write` | Pixels only. No record of the text anywhere. | Unchanged. |
+| Variable watchers | Not exposed. `labelText` and `currentValue` are there to read. | Unchanged. |
+| Clicking a sprite without a mouse | Not possible. | Enter, Space or a screen reader's click on the sprite's button (§6). |
+| Driving the pointer from code | Works. Calling `world.hand.processMouseMove`, `processMouseDown` and `processMouseUp` produced `mouse-entered`, `pressed`, `clicked`, a drag with `dropped`, and `mouse-departed`, and `mouse x` / `mouse y` / `mouse down?` followed (§8.3). | Unchanged; nothing uses it yet. |
 
-So today a screen reader user can press the green flag and stop buttons and
-type an answer to a question they cannot hear.
+At the baseline a screen reader user could press the green flag and stop
+buttons and type an answer to a question they could not hear. Now they can
+also play a project that is driven by key scripts and by clicking sprites,
+and they hear the question. They still hear nothing of what a project says
+or shows.
 
 ---
 
@@ -159,7 +172,7 @@ the end of the scene summary ("Grab balloon to play", [PhET-2018]).
 
 The profile could also be surfaced to authors and on project pages, using the
 industry's shared tag names such as "Playable with Keyboard Only"
-([AGI-tags]). See §14.
+([AGI-tags]). See §15.
 
 ---
 
@@ -191,6 +204,39 @@ Announce on arrival: the summary from §4.2. Keep the region role, add
 `aria-roledescription="stage"` ([ARIA-roledescription] allows this for
 containers).
 
+**Built**, with these decisions:
+
+- The Stage is a Tab stop placed after the scripting area and before the
+  sprite corral, which is where it sits in the landmark order. Ordered by
+  screen position, like the rest of the Tab ring, it would have landed
+  between the category buttons and the palette.
+- `WorldMorph` gained the keyup twin of the keydown hook
+  (`handleA11yKeyup`, `a11yHandleKeyUp`). Both hooks call the stage's own
+  `processKeyDown` / `processKeyUp`, so key hats, `key _ pressed?`,
+  Ctrl+Enter and Escape behave exactly as they do from the textarea.
+- Keys that are down when focus leaves are released. An older bug of the
+  same kind went with it: a key that went down while the textarea had focus
+  and whose release the textarea never saw (Tab, typically, because Tab
+  moves focus into the parallel DOM) stayed pressed for good, which left
+  `key (any key) pressed?` stuck on true.
+- Only plain keys have their browser default suppressed (Space and the
+  arrows would scroll the page). Ctrl, Cmd and Alt combinations and the
+  function keys keep working, apart from the few Ctrl combinations Snap!
+  already overrides.
+- Mouse users are unaffected. After a mouse click on the stage the textarea
+  holds native focus, Morphic's handlers deliver the keys, and the new path
+  does nothing; no focus ring appears around the stage.
+- Instead of a role description, the region has a *description*
+  (`aria-describedby`): one sentence built from the project, refreshed while
+  it runs. For the test fixture: "Keys you press here go to the project.
+  Scripts start on these keys: right arrow, left arrow, space, … Sprites you
+  can click: Alonzo, Bell. Press Tab to move on." It names the keys of
+  `when _ key pressed` hats only. Keys a script polls with `key _ pressed?`
+  are not found yet; the full profile in §4.2 would find them.
+
+Not built: the Ctrl+Shift commands of §5.3, and any speech beyond that
+description.
+
 ### 5.3 Which keys the engine keeps for itself
 
 A sighted player has two input channels at once, the keyboard and the
@@ -205,6 +251,8 @@ one-shot commands, an explicit mode only for sustained pointer movement.
 | Everything else, focus on the Stage | Sent to the project. | This is what sighted keyboard users have today. |
 | Enter, Space, focus on a sprite | Click the sprite (§6). Other keys still go to the project. | Standard button behaviour. |
 | Ctrl+Shift+*key* | Engine commands: controls list, where am I, repeat last speech, read status, pause, pointer mode. | The key hat cannot name a chord. Only `any key` scripts would see them, and the engine swallows them first. |
+
+Built: the first three rows. The Ctrl+Shift commands are not.
 
 Notes:
 
@@ -255,6 +303,29 @@ The ticket's first example. Proposed:
   off stage ([XAG-113]); when a focused sprite hides or is deleted, focus
   returns to the Stage.
 
+**Built**, first version:
+
+- A sprite is exposed while it is on the stage, visible, and has a `when I
+  am clicked` or `when I am pressed` script. The stage checks four times a
+  second, so buttons come and go as sprites show, hide, are cloned or are
+  deleted. If the focused sprite goes away, focus returns to the Stage.
+- The button is named after the sprite; a clone is "*name* clone". It sits
+  over the sprite (repositioned at most ten times a second) and follows the
+  Stage in the Tab order, in reading order.
+- Enter, Space or a screen reader's click run the sprite's `pressed`
+  scripts, then its `clicked` scripts. Every other key still goes to the
+  project.
+- At most 100 sprites are exposed at a time.
+- Measured cost: with 3,000 clones on the stage one check takes 0.3 ms, and
+  moving every sprite takes the same time with and without the buttons.
+
+Not built yet, from the list above and the issues below: activation through
+the pointer (so `mouse down?`, `mouse x` and `touching [mouse-pointer]?` do
+not change when a sprite is activated), better names, the "what changed"
+echo, grouping of many targets, hover. The stage itself is not a keyboard
+click target: Enter and Space on the Stage belong to the project. A screen
+reader's click on the Stage region does click the stage.
+
 Why real, positioned elements rather than a list somewhere else: the HTML
 standard's own advice for canvas is "a one-to-one mapping of interactive
 regions to focusable areas in the fallback content" ([HTML-canvas]). Figma
@@ -273,7 +344,7 @@ Issues:
   are `Sprite`, `Sprite(2)`, `Sprite(3)`, `Sprite(4)`, all the default arrow,
   differing only in pen colour. Proposed fallbacks: costume name when the
   sprite name is a default; a colour word for costume-less sprites ("blue
-  arrow"); author descriptions when they exist (§14).
+  arrow"); author descriptions when they exist (§15).
 - **Moving targets.** Focus follows the object, not the location. In BJC's
   Click Alonzo game the whole challenge is hitting a sprite that jumps
   around; with focus on Alonzo, Enter always hits. The game becomes playable
@@ -435,7 +506,7 @@ the coordinate plane, and that survives without the picture:
   sprites (§13).
 
 The other first-month BJC projects ([BJC-U1]) cover the remaining input
-styles and make a good test set (§16): Click Alonzo (a moving click target,
+styles and make a good test set (§17): Click Alonzo (a moving click target,
 visual-only feedback), Gossip (`say`), Follow the Leader (`go to mouse`,
 `touching`), Pong (arrow keys and timing).
 
@@ -721,7 +792,8 @@ Because a plain list loses layout (§8.2), each row carries position in
 words and numbers, and the list is in spatial order. p5.js does this
 automatically for arbitrary sketches: a summary, a list of shapes with
 coarse positions ("a red circle at middle covering 3% of the canvas"), and
-a grid version ([p5]).
+a grid version ([p5]). WeScheme, the editor of the Bootstrap curriculum,
+describes a scene in the same way, child by child with positions (§14).
 
 A later version could let arrow keys move between items directly on the
 stage, by direction. Directional neighbour navigation is hard to get right
@@ -734,7 +806,7 @@ on irregular layouts ([iSonic]), so the list comes first.
   with the pen and tested with `touching color`.
 
 Partial help: "colour under the pointer" as a query; sprite and costume
-names; author descriptions (§14). One cheap idea to investigate: expose a
+names; author descriptions (§15). One cheap idea to investigate: expose a
 snapshot of the stage as an `img`, so the image-description features that
 screen readers now ship can be pointed at it. The canvas itself is
 `aria-hidden`.
@@ -768,9 +840,22 @@ Proposed:
 - A question that is not text (a list, a picture) falls back to the value
   to text conversion in §9.1.
 
-`ask` with a list (`StagePickerMorph`): it is added to the stage without
-taking keyboard focus (`StagePickerMorph.popup`), so it is mouse-only even
-in upstream Snap!. It inherits `MenuMorph`'s parallel element and shows up
+**Built**, for text questions:
+
+- The field is a `textbox` named by the question, inside the Stage region,
+  and the hidden textarea takes the same name while the answer is typed.
+  The "Alonzo asks:" prefix is not there yet.
+- The question is also sent to the live region. The textarea often has
+  focus already when the question appears, and a changed name alone is not
+  reliably spoken. When focus does move, some screen readers may say the
+  question twice; that needs a real screen reader to judge.
+- The ✓ button is a button named "OK".
+- When the prompt closes, answered or stopped, focus returns to the Stage
+  or to the sprite button that had it.
+
+`ask` with a list (`StagePickerMorph`) is not built. The picker is added to
+the stage without taking keyboard focus (`StagePickerMorph.popup`), so it
+is mouse-only even in upstream Snap!. It inherits `MenuMorph`'s parallel element and shows up
 as an unreachable menu called "menu". Proposed: name it, move focus into
 it, and let arrows and Enter choose. Menus are already keyboard-navigable
 and accessible in this fork once they have focus. This is a keyboard fix
@@ -822,7 +907,9 @@ track:
 
 ### 11.2 Not continuous
 
-A sprite that moves every frame cannot be narrated every frame. Rules:
+A sprite that moves every frame cannot be narrated every frame. Bootstrap's
+team tried describing every frame of an animation and judged it "unlikely to
+work well in practice" ([Bootstrap-2020], §14). Rules:
 
 - Sprite elements keep a name only. Position and state are computed when
   focus arrives or a query is made, not on every move.
@@ -889,44 +976,214 @@ settings, and sounds off by default.
 
 ---
 
-## 14. What authors can add
+## 14. Prior art: how Bootstrap makes program output speak
 
-Engine access comes first. But authors, mostly students, can do better than
-any heuristic, and building an accessible project is worth teaching.
+Bootstrap ([Bootstrap]) is the nearest relative found. It is a school
+curriculum in which students write Racket in the WeScheme editor (and,
+more recently, Pyret), build pictures by composing functions, and finish
+the algebra course by programming a small video game. With Sina Bahram of
+Prime Access Consulting, its team set out to make the *output* of student
+programs accessible, not only the editor, and wrote down how. It is the
+most detailed account found of a teaching environment doing this.
 
-Proposed, roughly in order of value:
+### 14.1 What they documented
 
-1. **Project notes as instructions.** They exist; show them in the controls
-   dialog (§7).
-2. **Descriptions** for sprites and costumes, edited next to the name. The
-   p5.js equivalent is `describeElement` ([p5]).
-3. **An `announce` block** that speaks through the same log as `say`, for
-   feedback that is otherwise only visual. Extension primitives are the
-   precedent: the Execution Log adds `log_clear()` and friends through
-   `SnapExtensions.primitives`.
-4. **A check for authors.** The interaction profile (§4.2) can tell an
-   author "this project cannot be started or played without a mouse" and
-   list sprites with default names. The tag names the games industry agreed
-   on ([AGI-tags]) are a ready vocabulary, and could later appear on
-   community project pages. Platform-level recommendations ask for exactly
-   that ([IGDA-platform]).
-5. **A predicate** such as `accessibility on?`, reflecting the player's
-   Snap! setting, so a project can adapt. Web pages cannot detect a screen
-   reader, and should not try.
+Four blog posts from December 2016 to June 2017 ([Bootstrap-1],
+[Bootstrap-2], [Bootstrap-3], [Bootstrap-4]) and a short paper, "Adapting
+Student IDEs for Blind Programmers" ([Bootstrap-2020]). Their two
+better-known papers on an accessible block editor ([Bootstrap-2018],
+[Bootstrap-2019]) are about editing only; the 2019 study "chose to focus
+strictly on navigation".
 
-Stored descriptions change the project file format, so they need upstream
-agreement before anything is built.
+| Output | What a screen reader user gets | Where |
+|---|---|---|
+| A value in the interactions area | The value, then its type: `3` is read "three", `"3"` is read "three, a string". The type comes second so the important part is heard first. Each kind of value builds its own label "at the runtime level". | [Bootstrap-1], [Bootstrap-2020] |
+| A picture | A sentence composed from how the picture was built, not from its pixels. Every image function leaves a node in a scene graph, each node carries a phrase, and the phrases nest the way the pictures do. `(circle 40 "solid" "green")` is "a solid green circle of radius 40"; an overlay of two circles is "an overlay: a solid red circle of radius 50 centered above a solid blue circle of radius 100". | [Bootstrap-2], [Bootstrap-2020] |
+| Colour | Always spoken: "Just because a programmer can't see colors doesn't mean it's appropriate to hide that piece of information!" A colour with no name is converted to LAB colour space and given the name of the nearest named colour. | [Bootstrap-2] |
+| A picture loaded from a file | A label from an image recognition service (Google's Vision API). The paper adds: "This api is not free." | [Bootstrap-2], [Bootstrap-2020] |
+| An error | Announced like a result. | [Bootstrap-1] |
+| An animation, and the game | Every frame is described in turn. The authors call this naïve: it is "unlikely to work well in practice", "A smarter solution would keep track of just what has changed between frames", and "We leave this as a challenge for future work." | [Bootstrap-2], [Bootstrap-2020] |
+
+Their stated goal was "that a blind student could usefully complete the
+first half of the curriculum". That is the half with pictures. The game
+half is the part they left open.
+
+What they tested ([Bootstrap-4]): one workshop at the Alabama STEM Wars
+event at Auburn University in April 2017, where most students were visually
+impaired. Two findings matter here. "Visually-impaired students enjoyed
+making images"; the team had expected the opposite and says its hypothesis
+"turned out to be dead wrong". And "Students are not familiar with
+screen-readers": the team had assumed the students knew the basic keyboard
+commands and spoken feedback, and many did not.
+
+### 14.2 How it is exposed (from their code)
+
+The posts and the paper do not say how the descriptions reach the screen
+reader. This comes from reading the JavaScript that wescheme.org serves
+([WeScheme-runtime], [WeScheme-editor], [WeScheme-page]) and the Pyret
+sources ([Pyret-image], [CPO-output], [CPO-repl]). It is a reading of code,
+not a statement by its authors, and none of it was run with a screen
+reader.
+
+- Every image object has a `getAriaText(depth)` method. Nesting stops at
+  depth 6, after which a short fallback such as "overlay image" is used.
+- A scene, the nearest thing to a stage, reads: "a Scene that is *W* by
+  *H*. children are: child 1: …, positioned at *x*,*y*".
+- A result gets its description as an `aria-label`, and the same text is
+  put into a hidden list with `aria-live="assertive"`, where it stays for
+  one second. The help dialog lists Alt-1, Alt-2 and so on as "Speak
+  History", to hear earlier results again.
+- An animation or game runs in a node with `role='log'` and
+  `aria-live='polite'`. Every redraw appends the whole scene description as
+  hidden text. No throttling and no comparison between frames was found.
+- Pyret's image library has the same design (an `ariaText` property and a
+  `colorToSpokenString` function), and code.pyret.org speaks each result
+  ("… evaluates to …"). Its release notes call this "pre-alpha
+  infrastructure" ([Pyret-2020]). How Pyret treats animations was not
+  looked into.
+
+Racket itself offers nothing comparable that we found. The `2htdp/image`
+documentation does not mention screen readers or accessibility
+([Racket-image]), and an issue titled "DrRacket Is Inaccessible with
+Screenreaders", opened in 2018, is still open ([DrRacket-219]).
+
+### 14.3 What carries over to Snap!
+
+1. **Describe from the model, not from the pixels.** Bootstrap could do
+   this because it owns the runtime that builds the picture. Snap! owns
+   more: a sprite has a name, a costume with a name, a position, a size, a
+   direction, a layer, and possibly a speech bubble, and it keeps its
+   identity from one frame to the next. Their scene sentence is the stage
+   contents list of §9.4. Pen drawings and stamps are where Snap! has no
+   such model, unless they are recorded as they are made (§9.2, §9.5).
+2. **Say the colour, by its nearest name.** Their method is small and
+   needs no service. It fits costume-less sprites that differ only in
+   colour (§6), pen colour, and a "colour under the pointer" query (§9.5).
+3. **Value first, type second, and a limit on depth.** For `say` with a
+   list or another non-text value (§9.1), and for how much a description
+   says before it stops.
+4. **A label, an announcement, and a way to hear it again.** Their three
+   pieces are the three routes of §9: the label on the thing, the live
+   region, and a history key.
+5. **Do not narrate frames.** Their own verdict on describing every frame
+   supports §11.2. The idea they left for later, describing only what
+   changed, is what the "what changed" echo after a click (§6) and events
+   for a tracked sprite (§11.2) do on a small scale. Snap! can compare
+   named sprites instead of whole scene graphs, which is easier.
+6. **Do not assume the player knows their screen reader.** The stage
+   summary and the controls dialog have to spell the keys out (§5, §7).
+7. **Automatic descriptions of bitmaps cost money and send pictures to a
+   third party.** For costumes, a description written by a person comes
+   first (§15).
+
+What it does not give us: anything about *playing*. There is nothing on
+key help, score, collisions or timing, and their evidence is about making
+still pictures. Their paper says of visual output generally: "Most
+curricula that are focused on visual media are largely silent on this
+problem."
+
+One more thing from the workshop, for the bar set in §17. A visually
+impaired teacher who was in the room told them that such students in
+mainstream classes are "often given 'blindwork' which is different from the
+work given to sighted kids, and they feel that" ([Bootstrap-4]). The aim is
+the same assignment.
 
 ---
 
-## 15. How this fits the fork
+## 15. Controls for authors and for students
+
+Engine access comes first (§2). But some things only a person can supply,
+and some things only the player can decide. This section lists the controls
+to expose, and to whom.
+
+Two kinds of people, two places to keep what they set:
+
+- An **author** is whoever made the project: a curriculum writer, a
+  teacher, or a student. What an author sets is saved in the project and
+  travels with it.
+- A **student** is the person in front of the project, playing it or
+  working in it, with a screen reader, a keyboard, a switch, a magnifier,
+  or simply more time. What a student sets is a preference, kept with
+  Snap!'s other settings (`IDE_Morph.saveSetting`; the fork already has
+  `IDE_Morph.accessibilityMenu`), not in the project.
+
+Students are authors most of the time, so the controls that fit both come
+first. None of this is built.
+
+| Control | Who | The author's side (in the project) | The student's side (a preference) | Discussed in |
+|---|---|---|---|---|
+| Description (alt text) of a costume or background | Both | Writes it next to the costume's name. One sentence on what it shows. | Adds or corrects one for themselves when the project has none. Kept locally; offered back to the project if it is theirs. May ask for an automatic description, clearly marked as such. | [§6](#6-sprites-as-focus-targets) (names), [§9.5](#95-what-we-cannot-read), [§14.3](#143-what-carries-over-to-snap) |
+| Description of a sprite: what it is for ("the paddle you move") | Both | Writes it next to the sprite's name. | Gives a sprite a name of their own when the author left "Sprite(2)". | [§6](#6-sprites-as-focus-targets), [§11.1](#111-queries) |
+| How to play: the project notes | Both | Writes them (the notes dialog exists). | Hears them on reaching the stage and in the controls dialog, including in presentation mode. | [§7.1](#71-contents), [§4.2](#42-an-interaction-profile) |
+| Keys | Both | Picks them in the hat blocks. Can describe a control by attaching a comment to its hat block. | Remaps a key for this project. Fires a control from the controls dialog instead of pressing a key. | [§7.2](#72-rows-that-do-something-stretch), [§5.3](#53-which-keys-the-engine-keeps-for-itself) |
+| What is spoken | Both | Adds speech for things that are only visible, with an `announce` block. Chooses self-voicing with the text-to-speech library. | Sets how much is spoken unasked: bubbles, watchers, position. Can always ask for the last line, the status, or "where am I". | [§9.1](#91-say-and-think), [§9.3](#93-watchers), [§11.1](#111-queries) |
+| Sound cues | Both | Uses sound for feedback in the project. | Switches the engine's own cues on and off, one by one, and sets their volume against the project's sound. | [§13](#13-sound) |
+| Time | Both | Offers a slower mode or untimed play in the project. | Pauses at any moment. Sets a speed. Holds timed speech bubbles until acknowledged. | [§12](#12-time-pause-and-speed), [§18](#18-open-questions) question 8 |
+| Which sprite is "me" | Both | Marks the player's sprite. | Picks the sprite to track, overriding the guess. | [§11.2](#112-not-continuous) |
+| What is a target | Author | Marks a sprite as decoration (never a button), or sets the order of targets. | | [§6](#6-sprites-as-focus-targets) (many targets) |
+| A check before sharing | Author | Runs "can this be played without a mouse? without sight?" on the project: no way to start, pointer-only input, default sprite names, costumes without a description. | | [§4.2](#42-an-interaction-profile) |
+| An `accessibility on?` block | Author | Lets a project adapt when the student has Snap!'s accessibility setting on. | | below |
+| Stage access as a whole | Student | | Turns it on or off, and its parts (sprite buttons, summary, speech). | [§16](#16-how-this-fits-the-fork), [A11Y-API-PROPOSAL.md](A11Y-API-PROPOSAL.md) Tier 3, "Preference" |
+| The pointer | Student | | Step size, gliding or steps, the key that locks the button, how the pointer is drawn. | [§8.3](#83-proposal-one-pointer-three-ways-to-move-it) |
+| Engine commands without chords | Student | | Every Ctrl+Shift command also as a button in the controls dialog; sticky keys respected. | [§5.3](#53-which-keys-the-engine-keeps-for-itself), [§7](#7-listing-a-projects-controls-control-shift-) |
+| Pause when the controls dialog opens | Student | | On or off. | [§7.2](#72-rows-that-do-something-stretch), [§18](#18-open-questions) question 7 |
+
+Rules that follow from the two audiences:
+
+1. **The student's setting wins.** A project can suggest; it cannot switch
+   off speech, force a speed, or take a key the student has remapped.
+2. **A student never has to edit a project to use it.** Everything in the
+   student column works on a project they cannot or do not want to change.
+   This is tier 1 not depending on tier 2 (§2).
+3. **One place to write a description, whoever writes it.** The field next
+   to a costume's name is the same field for the curriculum writer
+   preparing a starter project, the student making their own, and the
+   student or aide filling in what an author left out. Only where it is
+   saved differs.
+4. **An empty author column must cost nothing.** A project whose author did
+   none of this gets the engine's defaults, never less.
+5. **Writing descriptions is worth teaching.** Building an accessible
+   project is a skill, and students are the authors here. A check that
+   says "three costumes have no description" shows the gap to the person
+   who can close it.
+
+Notes on single rows:
+
+- **Descriptions.** The p5.js equivalent is `describeElement` ([p5]).
+  Stored descriptions change the project file format (a
+  `description` next to `name` on sprites and costumes), so they need
+  upstream agreement before anything is built. A student's local
+  descriptions need no format change. An automatic description is a
+  fallback at best: it costs money, it sends the picture to a service
+  ([Bootstrap-2020]), and for a drawn costume called "alonzo" the name is
+  usually the better description already.
+- **Comments on hat blocks.** The controls dialog reads a script aloud to
+  describe a control (§7.1). When the script does not explain itself, a
+  comment attached to its hat block could be read instead. Comments are
+  already saved with the project, so this is an author control that needs
+  no format change at all.
+- **`announce`.** It speaks through the same log as `say` (§9.1), for
+  feedback that is otherwise only visual. Extension primitives are the
+  precedent: the Execution Log adds `log_clear()` and others through
+  `SnapExtensions.primitives`.
+- **The check.** The interaction profile (§4.2) already knows the answers.
+  The tag names the games industry agreed on ([AGI-tags]) are a ready
+  vocabulary and could later appear on community project pages, which is
+  what platform-level recommendations ask for ([IGDA-platform]).
+- **`accessibility on?`.** It reflects the student's Snap! setting, not
+  whether a screen reader is running. Web pages cannot detect a screen
+  reader, and should not try.
+
+---
+
+## 16. How this fits the fork
 
 What already exists and can be reused:
 
 | Need | Existing piece |
 |---|---|
 | Region for the stage | `IDE_Morph.accessibleRegions` / `tagAccessibleRegion` |
-| Per-morph key hook | `a11yHandleKey` in `WorldMorph.handleA11yKeydown` (keydown only) |
+| Per-morph key hook | `a11yHandleKey` in `WorldMorph.handleA11yKeydown`, and now `a11yHandleKeyUp` in `handleA11yKeyup` |
 | Activating a sprite | `WorldMorph.activateAccessible` → `mouseClickLeft` |
 | Focus ring on the canvas | `FocusIndicatorMorph` |
 | Naming the hidden textarea during text entry | `WorldMorph.a11yPrepareTextEdit` |
@@ -944,19 +1201,28 @@ What is new:
   These are the "IDE-level notification channel" the API proposal asks for
   ([A11Y-API-PROPOSAL.md](A11Y-API-PROPOSAL.md), Tier 2). Each is a
   one-line `reactTo…` call that could go upstream without the rest.
-- Keyup forwarding for a focused stage.
+- Keyup forwarding for a focused stage (built).
 - A log-style live region.
 - The profile scan, the controls dialog, pointer mode.
+
+What is built lives in one additive file, `src/stage-accessibility.js`,
+loaded after `gui.js`. It adds methods to `StageMorph`, `SpriteMorph` and
+`IDE_Morph`, and wraps `StageMorph.prototype.step` (for the periodic check)
+and `Process.prototype.doAsk` instead of editing them. The only edits to
+existing files are the keyup hook in `accessibility.js` and one guarded
+call in `IDE_Morph.setAccessibleRegions`. Leaving the file out of
+`snap.html` restores the old behaviour.
 
 Performance is the main risk. Sprites move every frame, and the geometry
 sync currently runs from `changed()`. For stage children:
 
 - Create elements only for click targets, text and watchers, not for every
-  sprite, and cap the count.
+  sprite, and cap the count. (Built for click targets: cap of 100.)
 - Update positions a few times a second at most, and immediately when
-  focus arrives.
+  focus arrives. (Built: at most ten times a second.)
 - Build nothing until the stage is first focused or touched. Flutter makes
-  its whole semantics tree opt-in for the same reason ([Flutter]).
+  its whole semantics tree opt-in for the same reason ([Flutter]). (Not
+  built: the buttons exist whenever accessibility is on.)
 - Clones appear and vanish at high rates. Never create an element per
   clone per frame.
 
@@ -969,46 +1235,62 @@ argues it belongs in the engine or middleware, not in each game
 
 ---
 
-## 16. Suggested order of work
+## 17. Suggested order of work
 
 Each step is useful alone. Each should be tried with screen reader and
 keyboard-only users before the next is designed in detail.
 
-1. **Keys and speech.** Stage as a Tab stop that forwards keys (§5). `ask`
-   named by its question, `ask` with a list operable (§10). `say` and
-   `think` through a log (§9.1). Stage summary on arrival (§4.2).
+1. **Keys and speech.** Stage as a Tab stop that forwards keys (§5,
+   **built**). `ask` named by its question (**built**), `ask` with a list
+   operable (§10). `say` and `think` through a log (§9.1). Stage summary on
+   arrival (§4.2; a short version is **built**).
    *After this, key-driven and text-driven projects are playable: Gossip,
-   Pong apart from its timing, quizzes.*
-2. **Click targets and the controls dialog.** Sprites as buttons with the
-   "what changed" echo (§6). Control-Shift-? with the handler list and the
-   stage contents list (§7, §9.4). Watchers and `write` text (§9.2, §9.3).
+   Pong apart from its timing, quizzes. What is missing for that today is
+   `say`.*
+2. **Click targets and the controls dialog.** Sprites as buttons (§6,
+   **built**) with the "what changed" echo. Control-Shift-? with the
+   handler list and the stage contents list (§7, §9.4). Watchers and
+   `write` text (§9.2, §9.3).
    *Click Alonzo and most beginner projects.*
 3. **The pointer.** Activation through the hand, pointer mode, button lock,
    pick up and drop (§8.3). Where and touching queries (§11).
    *Kaleidoscope, Follow the Leader.*
 4. **Beyond.** Touch screen reader pass, sound (§13), speed (§12), rows
-   that fire and remap (§7.2), author features (§14).
+   that fire and remap (§7.2), author features (§15).
 
-Test projects to add as fixtures (with permission where needed): the
-Kaleidoscope starter, and the BJC Unit 1 projects, which together cover a
-moving click target, speech, pointer following, `touching`, and arrow-key
-play with timing. A realistic bar for step 3: a blind student can complete
-the first month of BJC labs alongside classmates.
+Test projects are listed on the launcher page, `tests.html`, under
+"Projects for playing":
 
-Following the repo's rule, the contract table in ACCESSIBILITY.md §2.1
-should gain the stage rows before any of this is implemented, then specs,
-then code.
+- `tests/fixtures/Stage_Play_Demo.xml`, written for the automated tests:
+  key scripts, a polled key, a `clicked` and a `pressed` sprite, a hidden
+  sprite, clones, and both kinds of `ask`.
+- The bundled example projects that take input: Animal Game and Count
+  Change (`ask` and `say`), Copter, Swimmer, Vee, Live Tree and Icecream
+  Visual (keys), Tree (pointer).
+- BJC starter projects, opened from the curriculum's own servers rather
+  than copied into this repository (they are licensed separately):
+  Kaleidoscope, Pong and Gossip. Together with Click Alonzo, which students
+  build from an empty starter, they cover a moving click target, speech,
+  pointer following, `touching`, and arrow-key play with timing.
+
+A realistic bar for step 3: a blind student can complete the first month of
+BJC labs alongside classmates. Bootstrap's team set itself the same kind of
+bar, the first half of its algebra course (§14).
+
+The repo's rule is contract first, then specs, then code. The Stage,
+Sprites and `ask` rows of the contract table in ACCESSIBILITY.md §2.1
+describe what is built; each later step should start there too.
 
 ---
 
-## 17. Open questions
+## 18. Open questions
 
 1. Focus on a sprite: does the pointer move there (hover), or only on
    activation?
 2. Enter and Space on a focused sprite click it. Should Space go to the
    project instead when the project has a `space` key script?
-3. Tab order of click targets: reading order, layer order, or creation
-   order? What about a hundred clones?
+3. Tab order of click targets: reading order (built, for now), layer
+   order, or creation order? What about a hundred clones?
 4. Pointer mode: fixed steps, gliding, 3×3 grid, or turtle-style? Which
    keys for diagonals?
 5. Chord namespace: is Ctrl+Shift safe across NVDA, JAWS, VoiceOver,
@@ -1025,11 +1307,11 @@ then code.
 11. Where do sprite and costume descriptions live in the project file?
 12. Touch: is the pass-through gesture good enough for drawing projects on
     an iPad?
-13. Which of the hooks in §15 would upstream take now?
+13. Which of the hooks in §16 would upstream take now?
 
 ---
 
-## 18. Sources
+## 19. Sources
 
 All links were fetched on 2026-12-31. "Read" means the page or paper text
 was read; "abstract" means only the abstract was. ACM's site blocks
@@ -1168,6 +1450,39 @@ content.
   [starter project][Kaleidoscope-xml]. Read. **[BJC-U1]** BJC Unit 1 lab
   list. Read.
 
+### Bootstrap, Racket and Pyret
+
+- **[Bootstrap]** Bootstrap, the curriculum's home page. Read.
+- **[Bootstrap-1]** "Accessibility (Part 1): User Interface", Bootstrap
+  blog, posted 31 December 2016. **[Bootstrap-2]** "Accessibility (Part 2):
+  Images", 2017. **[Bootstrap-3]** "Accessibility (Part 3): Writing Code",
+  posted 30 April 2017 (the editor only). **[Bootstrap-4]** "Accessibility
+  (Part 4): User Testing", posted 16 June 2017. All four read. The posts
+  carry no author names.
+- **[Bootstrap-2020]** Schanzer, Bahram, Krishnamurthi, "Adapting Student
+  IDEs for Blind Programmers", Koli Calling 2020. Read ([author
+  copy][Bootstrap-2020-copy]). The main written source on output.
+- **[Bootstrap-2019]** Schanzer, Bahram, Krishnamurthi, "Accessible
+  AST-Based Programming for Visually-Impaired Programmers", SIGCSE 2019.
+  Read ([author copy][Bootstrap-2019-copy]). **[Bootstrap-2018]** the same
+  authors, "Building an Accessible Block Environment", Blocks and Beyond
+  workshop 2018. Read. Both are about the editor, not about output.
+- **[Pyret-2020]** Pyret release notes, summer 2020. Read.
+- **[WeScheme-runtime]**, **[WeScheme-editor]**, **[WeScheme-page]** The
+  JavaScript and the editor page that wescheme.org serves, minified. Read
+  for the strings and functions named in §14.2. **[Pyret-image]**,
+  **[CPO-output]**, **[CPO-repl]** Pyret's image library and
+  code.pyret.org's output and interactions code, `horizon` branch. Read the
+  same way. Statements based on these are a reading of the code.
+- **[Racket-image]** `2htdp/image` documentation. Searched for mentions of
+  accessibility and screen readers; none. **[DrRacket-219]**
+  racket/drracket issue 219, opened June 2018, open when fetched. Read.
+
+Looked for and not found: any statement on whether the Bootstrap game can
+be built or played by a blind student, anything about charts or tables for
+screen readers in Pyret's documentation, and a source repository for the
+current WeScheme.
+
 ### How assistive technology points
 
 - **[VO-gestures]** VoiceOver gestures on iPhone. **[VO-direct]**
@@ -1279,3 +1594,22 @@ content.
 [AccessOverlays-copy]: https://faculty.washington.edu/wobbrock/pubs/uist-11.02.pdf
 [iSonic]: https://doi.org/10.1145/1352782.1352786
 [iSonic-copy]: https://www.cs.umd.edu/users/ben/papers/Zhao2008Data.pdf
+[Bootstrap]: https://www.bootstrapworld.org/
+[Bootstrap-1]: https://bootstrapworld.org/blog/accessibility/User-Interface-REPL.shtml
+[Bootstrap-2]: https://bootstrapworld.org/blog/accessibility/Describing-Images-Screenreaders.shtml
+[Bootstrap-3]: https://bootstrapworld.org/blog/accessibility/Text-Navigation.shtml
+[Bootstrap-4]: https://bootstrapworld.org/blog/accessibility/User-Testing.shtml
+[Bootstrap-2020]: https://doi.org/10.1145/3428029.3428051
+[Bootstrap-2020-copy]: https://cs.brown.edu/~sk/Publications/Papers/Published/sbk-adap-stud-ide-blind-prog/paper.pdf
+[Bootstrap-2019]: https://doi.org/10.1145/3287324.3287499
+[Bootstrap-2019-copy]: https://cs.brown.edu/~sk/Publications/Papers/Published/sbk-accessible-ast-blocks/paper.pdf
+[Bootstrap-2018]: https://cs.wellesley.edu/~blocksplus/2018/pdfs/blocksplus18-paper21.pdf
+[Pyret-2020]: https://www.pyret.org/release-notes/summer-2020.html
+[WeScheme-runtime]: https://www.wescheme.org/static/mzscheme-vm/support-min.js
+[WeScheme-editor]: https://www.wescheme.org/static/js/openEditor/openEditor-calc-min.js
+[WeScheme-page]: https://www.wescheme.org/openEditor
+[Pyret-image]: https://github.com/brownplt/pyret-lang/blob/horizon/src/js/trove/image-lib.js
+[CPO-output]: https://github.com/brownplt/code.pyret.org/blob/horizon/src/web/js/output-ui.js
+[CPO-repl]: https://github.com/brownplt/code.pyret.org/blob/horizon/src/web/js/repl-ui.js
+[Racket-image]: https://docs.racket-lang.org/teachpack/2htdpimage.html
+[DrRacket-219]: https://github.com/racket/drracket/issues/219

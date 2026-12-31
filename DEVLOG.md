@@ -2,6 +2,45 @@
 
 ## in development:
 
+### 2026-12-31 — playing a project: the Stage takes keys, sprites are buttons
+* new src/stage-accessibility.js (additive, loaded after gui.js; leaving
+  it out of snap.html restores the old behaviour). First slice of
+  docs/A11Y-PLAYING-PROJECTS.md:
+  * the Stage region is a Tab stop (after the scripting area, before the
+    sprite corral). While it has focus every key press and release goes to
+    the project, so `when _ key pressed` and `key _ pressed?` work for a
+    keyboard / screen reader user who has tabbed anywhere. Tab is never
+    passed on; keys still down when focus leaves are released; browser
+    shortcuts keep working; after a mouse click Morphic's own path
+    delivers the keys as before
+  * every visible sprite with a `when I am clicked` / `pressed` script is
+    a button inside the Stage region, named after the sprite and placed
+    over it. Enter, Space or a screen reader click run its scripts. The
+    set follows the running project (show, hide, clones, delete); focus
+    returns to the Stage when the focused sprite goes away; at most 100
+  * the Stage is described by one sentence: which keys start scripts,
+    which sprites can be clicked
+  * `ask`: the answer field is named by the question, the question is
+    announced, and focus returns to the stage afterwards
+* accessibility.js: keyup twin of the per-morph key hook
+  (`handleA11yKeyup` / `a11yHandleKeyUp`); gui.js: one guarded call in
+  `setAccessibleRegions`
+* also fixes: a key that went down in the hidden textarea just before
+  focus moved to a parallel element (Tab, typically) stayed "pressed"
+  forever, leaving `key (any key) pressed?` true
+* not covered yet: `say` / `think`, `write`, watchers, `ask` with a list,
+  the keyboard pointer, the controls dialog
+* docs/ACCESSIBILITY.md §2.1: contract rows for Stage, Sprites on the
+  stage, `ask`
+* tests: new specs/90-stage-play.spec.js (19 tests) and fixture
+  tests/fixtures/Stage_Play_Demo.xml; tests.html gained a "Projects for
+  playing" section (the fixture, the bundled examples that take input,
+  BJC starter projects by URL), covered by 05-fixtures.spec.js
+* notes: docs/A11Y-PLAYING-PROJECTS.md now marks what is built, and adds
+  §14 (how the Bootstrap curriculum makes program output accessible, with
+  sources) and §15 (controls for authors and for students)
+* sw.js cache version is now 12.3.6-a11y.3
+
 ### 2026-12-31 — draft notes: playing projects accessibly
 * added docs/A11Y-PLAYING-PROJECTS.md: draft design notes on making it
   possible to *play* any project (not edit it) with a screen reader,

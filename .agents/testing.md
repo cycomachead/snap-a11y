@@ -57,7 +57,7 @@ handler") — when they break, update them and activate the matching specs.
 
 ## Fixtures (`tests/fixtures/`)
 
-Three real projects of increasing size, opened via
+Real projects of increasing size plus two made for the tests, opened via
 `snap.html#open:tests/fixtures/<file>`:
 
 | File | Project name | Size | Use |
@@ -65,6 +65,27 @@ Three real projects of increasing size, opened via
 | `Snap_v11_Map_Colors.xml` | Snap! v11 Map Colors | 24 KB | quick non-empty project; known sprites "Map Colors", "Report Scripts" |
 | `manual_cover_scripts.xml` | manual cover scripts | 162 KB | medium project |
 | `CS10_SP22_Final_Main.xml` | CS10 SP22 Final Main | 4.2 MB | stress/perf; loading takes tens of seconds — tests use a 90 s timeout |
+| `Execution_Log_Demo.xml` | Execution Log Demo | 10 KB | opens in "Blocks only" mode with the Execution Log on |
+| `Stage_Play_Demo.xml` | Stage Play Demo | 17 KB | made for `90-stage-play.spec.js`: key scripts (arrows, Space, A = `ask`, L = `ask` with a list, G / X show / hide Ghost, C / K clone / delete), a polled key (H), click targets Alonzo (`clicked`) and Bell (`pressed`), Rock without scripts |
 
-`05-fixtures.spec.js` keeps all three loading successfully and keeps
-`tests.html` itself accessible.
+`05-fixtures.spec.js` keeps them all loading successfully and keeps
+`tests.html` itself accessible. `tests.html` also lists "Projects for
+playing": the fixture above, the bundled `Examples/` that take input, and
+BJC starter projects that open from the curriculum's servers (links only;
+the tests never fetch them).
+
+## Playing a project (`90-stage-play.spec.js`)
+
+- Use the `openProject(page, path, name)` helper to load a fixture.
+- The stage re-checks its click targets every 250 ms
+  (`StageMorph.a11ySyncInterval`), so wait with auto-retrying assertions
+  (`expect(locator).toHaveCount`, `expect.poll`), never a fixed sleep.
+- Press one key at a time and wait for its effect: Snap! does not restart
+  a `when _ key pressed` script that is still running, so two fast presses
+  of the same key can count as one (this made the suite flaky under
+  parallel load once).
+- `locator.focus()` puts real focus on a parallel element, which is what
+  makes keys take the new path. After a `page.mouse.click()` on the canvas
+  the hidden textarea has focus and keys take Morphic's own path.
+- `stage.a11ySync()` forces a check from `page.evaluate` if a test needs
+  one immediately.

@@ -1006,7 +1006,15 @@ isSnapObject, isNil*/
         // the questions, if one follows the other)
         if (active && CodePane.dock.contains(active)) {
             this.returnTo = active;
+        } else if (this.returnTo && !(this.returnFor &&
+                this.returnFor.isDone && this.isNowhere(active, world))) {
+            // not a question that follows an answer: the one that was
+            // asked from the pane has been withdrawn (Stop), or the
+            // keyboard has gone somewhere else since - to the stage, where
+            // the fork itself gives it back (stage-accessibility.js)
+            this.returnTo = null;
         }
+        this.returnFor = this.returnTo ? prompter : null;
         // (said once, in the same words, also where the fork has said
         // it already: the later announcement replaces the earlier one)
         if (world && world.announce && text) {
@@ -1039,7 +1047,16 @@ isSnapObject, isNil*/
         }
     };
 
-    bridge.returnTo = null; // the element of the pane that had the keyboard
+    bridge.returnTo = null;  // the element of the pane that had the keyboard
+    bridge.returnFor = null; // ... and the question it is owed the keyboard for
+
+    bridge.isNowhere = function (element, world) {
+        // the keyboard is with nobody in particular: with the page, the
+        // canvas, or the field Morphic types into
+        return !element || element === document.body ||
+            (!!world && (element === world.keyboardHandler ||
+                element === world.worldCanvas));
+    };
 
     bridge.returnFocus = function () {
         // after an answer: back to where the user was typing - unless the
@@ -1055,9 +1072,8 @@ isSnapObject, isNil*/
             return;
         }
         this.returnTo = null;
-        if (document.contains(back) && (!now || now === document.body ||
-                (world && (now === world.keyboardHandler ||
-                    now === world.worldCanvas)))) {
+        this.returnFor = null;
+        if (document.contains(back) && this.isNowhere(now, world)) {
             back.focus();
         }
     };

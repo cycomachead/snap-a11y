@@ -599,6 +599,90 @@ test.describe('python console: the prompt is interactive mode, input() asks on t
         await setScripts(page, []);
     });
 
+    test('asked while the keyboard is on the Stage, the question gives it back to the Stage', async () => {
+        // The Stage is a stop of the Tab ring that passes keys on to the
+        // project (src/stage-accessibility.js). The fork names the answer
+        // field of an "ask" there, announces the question and returns
+        // the keyboard; input() is that "ask" - and a question without
+        // words, which only input() puts up, is handed to the same code.
+        const page = shared.page;
+        const live = () => page.evaluate(() => world.a11yLiveRegion.textContent);
+        const stop = page.getByRole('toolbar', { name: 'Code pane' })
+            .getByRole('button', { name: 'Stop' });
+        // (a question that was asked from the pane and then withdrawn is
+        // not owed the keyboard any more: the next answer does not send
+        // it there)
+        await input(page).focus();
+        await page.evaluate(() => {
+            window.CodePane.pane.setText('sprite:Sprite', 'input("Never answered: ")\n');
+            return window.SnapPython.runtime.run().then(() => true);
+        });
+        await expect.poll(() => stageQuestion(page).then(asked =>
+            asked && asked.question)).toBe('Never answered: ');
+        await press(stop);
+        await settled(page);
+        // (the stage looks at what is on it four times a second, and so
+        // learns that the question is gone - sooner than a person gets
+        // from Stop to the Stage, but not sooner than a test does)
+        await page.evaluate(() => window.SnapPython.ide.stage.a11ySync());
+        await page.evaluate(() => {
+            window.CodePane.pane.clearConsole();
+            window.CodePane.pane.setText('sprite:Sprite', [
+                '@when_key_pressed("a")',
+                'def with_words():',
+                '    print("hi", input("Who  are you? "))',
+                '',
+                '@when_key_pressed("b")',
+                'def without():',
+                '    print("got", input())',
+                ''
+            ].join('\n'));
+            return window.SnapPython.runtime.run().then(() => true);
+        });
+        await expect.poll(() => runState(page)).toBe('listening');
+        const stage = page.getByRole('region', { name: 'Stage' });
+        await stage.focus();
+        await page.keyboard.press('a');
+        // one name, one line: the question as it is asked is in the
+        // bubble and in the log, its name is what a voice can say
+        await expect.poll(() => stageQuestion(page)).toMatchObject({
+            question: 'Who  are you? ',
+            bubble: 'Who  are you? ',
+            name: 'Who are you?',
+            button: 'OK',
+            keyboard: 'Who are you?',
+            hasKeyboard: true
+        });
+        await expect.poll(live).toBe('Who are you?');
+        await expect(stage.locator('#snap-answer')).toHaveCount(1);
+        // (the pane is not waiting for the keyboard: the question that
+        // was asked from there is gone)
+        expect(await page.evaluate(() =>
+            window.SnapPython.bridge.returnTo === null)).toBe(true);
+        await answerOnStage(page, 'Ada', 'Who  are you? ');
+        await expect.poll(() => consoleText(page)).toBe('Who  are you? Ada\nhi Ada\n');
+        await expect(stage).toBeFocused();
+        // the program goes on listening, and a question without words is
+        // treated the same
+        await page.keyboard.press('b');
+        await expect.poll(() => stageQuestion(page)).toMatchObject({
+            question: '',
+            bubble: null,
+            name: 'Answer',
+            button: 'OK',
+            keyboard: 'Answer',
+            hasKeyboard: true
+        });
+        await expect.poll(live).toBe('Answer');
+        await expect(stage.locator('#snap-answer')).toHaveCount(1);
+        await answerOnStage(page, 'word', '');
+        await expect.poll(() => consoleText(page))
+            .toBe('Who  are you? Ada\nhi Ada\nword\ngot word\n');
+        await expect(stage).toBeFocused();
+        await press(stop);
+        await settled(page);
+    });
+
     test('the pane and the answer field are accessible with a question showing', async () => {
         const page = shared.page;
         await page.evaluate(() => window.CodePane.pane.clearConsole());

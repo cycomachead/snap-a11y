@@ -715,7 +715,8 @@ question without words, which only `input()` puts up, is handed to the
 fork's handler (`StageMorph.prototype.a11yAskOpened`) so that it is
 treated like any other. What stays the extension's own: the log of
 question and answer, and the keyboard going back to the *pane* — for one
-question, or for a row of them.
+question, or for a row of them; a question that was withdrawn (Stop) is
+owed nothing.
 
 **Rejected.** Keeping the question in the console and only relabelling
 it more clearly (still one field for two things, and *ask* and `input`

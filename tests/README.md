@@ -71,7 +71,7 @@ are answered from `fixtures/web/` (`helpers/python-examples.js`,
 | File | Status | Purpose |
 |---|---|---|
 | `specs/00-smoke.spec.js` | passing | harness sanity: Snap! boots, world introspectable |
-| `specs/05-fixtures.spec.js` | passing | `tests.html` launcher is accessible; the three `fixtures/` projects open via `#open:` |
+| `specs/05-fixtures.spec.js` | passing | `tests.html` launcher is accessible; the `fixtures/` projects (incl. the Execution Log demo and the Stage Play Demo) and the example projects listed under "Projects for playing" open via `#open:`; `index.html` redirects to it |
 | `specs/10-document.spec.js` | passing | host-page semantics (lang, title, named keyboard textarea) |
 | `specs/20-landmarks.spec.js` | `fixme` | Phase 1 spec: overlay root, landmarks, live regions |
 | `specs/30-labels.spec.js` | `fixme` | Phases 1/3 spec: accessible names, speakable block labels |
@@ -87,6 +87,7 @@ are answered from `fixtures/web/` (`helpers/python-examples.js`,
 | `specs/88-python-docs.spec.js` | passing | the documentation in `docs/python`: chapters, links and pictures exist, every picture is described and made by the screenshot script, the table of blocks is up to date, plans have outcomes, named files exist |
 | `specs/89-codepane-languages.spec.js` | passing | the pane is language-neutral: the registry, the Language menu, Snap<em>!</em>'s Lisp notation as a second language (both ways, console), a generate-only language |
 | `specs/90-python-pane.spec.js` | passing | the Python code pane (`libraries/codepane`, `libraries/python`): the three ways in, `snap.html` untouched, the geometry of IDE and pane sharing the world (sides, resizing, views, the stage's share), document tabs |
+| `specs/90-stage-play.spec.js` | passing | playing a project (`src/stage-accessibility.js`): the Stage as a Tab stop that passes keys to the project (key down / up, release on blur, Tab never trapped, mouse users unaffected), sprites with click scripts as buttons (Enter / Space / AT click, show / hide, clones), `ask` named by its question, presentation mode |
 | `specs/91-python-a11y.spec.js` | passing | accessibility of the pane: axe in both themes (pane, dialogs, whole page), the contrast of what Morphic draws computed from its colours, roles and names (ARIA snapshot), toolbar / tabs / separators / F6 with the keyboard, the help dialog, one Tab ring with Snap!'s own controls |
 | `specs/92-python-editor.spec.js` | passing | the Monaco editor in the pane: name / description, typing, undo, Tab / Escape contract, markers, themes, axe, fallback to the text area |
 | `specs/93-python-generate.spec.js` | passing | blocks → Python: the block map, ≈ 120 block / text cases (`helpers/python-cases.js`, also run backwards by `95`), the whole palette and the fixtures compile as Python, live view, block ⇄ text highlighting |

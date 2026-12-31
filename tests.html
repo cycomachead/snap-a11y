@@ -41,6 +41,68 @@
             display: block;
             font-size: 1.1rem;
         }
+        ul.projects a .tries {
+            display: block;
+            margin-top: 0.25rem;
+            font-size: 0.9rem;
+        }
+        h2 {
+            margin-top: 2.5rem;
+        }
+        h3 {
+            margin: 1.75rem 0 0;
+            font-size: 1.05rem;
+        }
+        kbd {
+            padding: 0 0.3em;
+            border: 1px solid currentColor;
+            border-radius: 0.25em;
+            font-family: inherit;
+            font-size: 0.9em;
+        }
+        .demo-banner {
+            margin: 0 0 1.5rem;
+            padding: 1.25rem 1.5rem;
+            border: 4px solid #b45309;
+            border-radius: 0.5rem;
+            background: #fef3c7;
+            color: #451a03;
+            text-align: center;
+        }
+        .demo-banner h2 {
+            margin: 0 0 0.25rem;
+            font-size: 1.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .demo-banner p {
+            margin: 0;
+            font-size: 1.1rem;
+        }
+        a.big-link {
+            display: block;
+            margin: 1.5rem 0;
+            padding: 1.25rem 1.5rem;
+            border-radius: 0.5rem;
+            background: #1d4ed8;
+            color: #ffffff;
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-align: center;
+            text-decoration: none;
+        }
+        a.big-link span {
+            display: block;
+            font-size: 1rem;
+            font-weight: normal;
+        }
+        a.big-link:hover {
+            background: #1e40af;
+        }
+        a.big-link:focus-visible {
+            outline: 3px solid #f59e0b;
+            outline-offset: 3px;
+        }
         footer {
             margin-top: 2rem;
             font-size: 0.9rem;
@@ -48,18 +110,43 @@
     </style>
 </head>
 <body>
+    <aside class="demo-banner" aria-labelledby="demo-banner-heading">
+        <h2 id="demo-banner-heading">For demo purposes only</h2>
+        <p>
+            This is an experimental accessibility prototype of
+            Snap<em>!</em>, not the official release. Do not use it for real
+            work; projects may not save or load correctly. Use
+            <a href="https://snap.berkeley.edu/snap/snap.html">snap.berkeley.edu</a>
+            instead.
+        </p>
+    </aside>
     <main>
         <h1>Snap<em>!</em> Accessibility Test Launcher</h1>
         <p>
             Pick a project to open it in the Snap<em>!</em> editor, or start
-            with an empty project. These fixtures are also used by the
-            automated tests in <code>tests/</code>.
+            with an empty project. The projects in
+            <code>tests/fixtures/</code> are also used by the automated tests
+            in <code>tests/</code>.
         </p>
-        <ul class="projects">
+        <a class="big-link" href="/snap-demos/">
+            Snap<em>!</em> &amp; Python prototypes side by side
+            <span>Open /snap-demos/ to compare Python and Snap<em>!</em>
+            prototypes next to each other.</span>
+        </a>
+        <h2 id="editor-projects">Projects for the editor</h2>
+        <ul class="projects" aria-labelledby="editor-projects">
             <li>
                 <a href="snap.html">
                     <strong>New project</strong>
                     Open the editor with an empty project.
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:tests/fixtures/Execution_Log_Demo.xml">
+                    <strong>Execution Log demo</strong>
+                    Opens in "Blocks only" mode with the Execution Log
+                    extension turned on: click a script and its result is
+                    logged notebook-style next to the scripting area.
                 </a>
             </li>
             <li>
@@ -82,6 +169,152 @@
                     Large project: a CS10 final with many sprites, custom
                     blocks, and media (4.2&nbsp;MB) — useful for performance
                     checks.
+                </a>
+            </li>
+        </ul>
+
+        <h2 id="play-projects">Projects for playing</h2>
+        <p>
+            For trying out how a project is <em>played</em> with the keyboard
+            and a screen reader (see
+            <a href="docs/A11Y-PLAYING-PROJECTS.md">docs/A11Y-PLAYING-PROJECTS.md</a>).
+            Press <kbd>Tab</kbd> until you reach the Stage: while the Stage
+            has the focus, the keys you press go to the project. Sprites that
+            react to a click are buttons right after the Stage;
+            <kbd>Enter</kbd> or <kbd>Space</kbd> clicks them.
+            <kbd>Ctrl</kbd>+<kbd>Enter</kbd> is the green flag and
+            <kbd>Esc</kbd> stops the project. Each entry says what the
+            project listens for.
+        </p>
+
+        <h3 id="play-fixture">Made for the tests</h3>
+        <ul class="projects" aria-labelledby="play-fixture">
+            <li>
+                <a href="snap.html#open:tests/fixtures/Stage_Play_Demo.xml">
+                    <strong>Stage Play Demo</strong>
+                    One of everything, used by the automated tests: key
+                    scripts, a polled key, click targets, a hidden sprite,
+                    clones, and both kinds of <code>ask</code>.
+                    <span class="tries">Try: left / right arrow move Alonzo;
+                    Space; A asks a question; L asks with a list; G shows the
+                    Ghost and X hides it; C clones Bell and K deletes the
+                    clones. Alonzo, Bell and the Ghost can be clicked.</span>
+                </a>
+            </li>
+        </ul>
+
+        <h3 id="play-examples">Snap<em>!</em> example projects</h3>
+        <p>
+            The bundled examples (Open… → Examples) that take input while
+            they run.
+        </p>
+        <ul class="projects" aria-labelledby="play-examples">
+            <li>
+                <a href="snap.html#open:Examples/animal-game.xml">
+                    <strong>Animal Game</strong>
+                    A guessing game played through <code>ask</code> and
+                    <code>say</code>; it learns the animals you teach it.
+                    <span class="tries">Listens for: typed answers. (Left
+                    arrow, then right arrow, makes it forget them.)</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/count-change.xml">
+                    <strong>Count Change</strong>
+                    Asks for an amount of money in cents, then shows how to
+                    pay it in coins.
+                    <span class="tries">Listens for: one typed answer.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/copter.xml">
+                    <strong>Copter</strong>
+                    A copter with four rotor sprites that moves by itself and
+                    reacts to touching a wall; everything it shows is motion
+                    and pen drawing.
+                    <span class="tries">Listens for: up, down and left arrow,
+                    Space.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/swimmer.xml">
+                    <strong>Swimmer</strong>
+                    An animated swimmer built from 13 sprites.
+                    <span class="tries">Listens for: left and right
+                    arrow.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/vee.xml">
+                    <strong>Vee</strong>
+                    The recursive pen drawing every Snap<em>!</em> release is
+                    tested with.
+                    <span class="tries">Listens for: up and down arrow,
+                    Space.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/live-tree.xml">
+                    <strong>Live Tree</strong>
+                    A fractal tree, drawn with the pen when Space is pressed.
+                    <span class="tries">Listens for: Space.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/icecream-visual.xml">
+                    <strong>Icecream Visual</strong>
+                    Draws every possible ice cream serving (green flag) or
+                    pizza serving (Space) and labels each with
+                    <code>say</code> (796&nbsp;KB).
+                    <span class="tries">Listens for: Space.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:Examples/tree.xml">
+                    <strong>Tree</strong>
+                    A pen-drawn tree shaped by where the mouse pointer is.
+                    Not playable from the keyboard yet: there is no
+                    keyboard-driven pointer.
+                    <span class="tries">Listens for: mouse position.</span>
+                </a>
+            </li>
+        </ul>
+
+        <h3 id="play-bjc">From the Beauty and Joy of Computing curriculum</h3>
+        <p>
+            Student starter projects from BJC Unit&nbsp;1 and the CS10
+            drawing labs. These open straight from the curriculum's own
+            servers, so they need a network connection and are not part of
+            the automated tests.
+        </p>
+        <ul class="projects" aria-labelledby="play-bjc">
+            <li>
+                <a href="snap.html#open:https://cs10.org/bjc-r/prog/drawing/kaleidoscope_framework.xml">
+                    <strong>Kaleidoscope (starter)</strong>
+                    Four sprites follow the mouse pointer and draw. The case
+                    study in the design notes; not playable from the keyboard
+                    yet beyond its key commands.
+                    <span class="tries">Listens for: Space (start), D (pen
+                    down), U (pen up), C (clear), mouse position.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:https://bjc.edc.org/bjc-r/prog/1-introduction/U1L5-pong-student.xml">
+                    <strong>Pong (student starter)</strong>
+                    A Paddle that moves with the arrow keys and a Ball whose
+                    script the student still has to write.
+                    <span class="tries">Listens for: up and down
+                    arrow.</span>
+                </a>
+            </li>
+            <li>
+                <a href="snap.html#open:https://bjc.edc.org/bjc-r/prog/1-introduction/U1L2-Gossip.xml">
+                    <strong>Gossip (starter)</strong>
+                    Two sprites and the <code>gossip</code> blocks; all
+                    output is speech bubbles. The blocks are run by clicking
+                    them in the editor.
+                    <span class="tries">Listens for: nothing; all output is
+                    speech bubbles.</span>
                 </a>
             </li>
         </ul>

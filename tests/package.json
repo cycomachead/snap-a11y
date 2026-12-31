@@ -11,10 +11,12 @@
     "report": "playwright show-report",
     "docs:reference": "playwright test -c tools/docs.config.js docs-reference",
     "docs:screenshots": "playwright test -c tools/docs.config.js docs-screenshots",
-    "examples:build": "playwright test -c tools/docs.config.js examples-build"
+    "examples:build": "playwright test -c tools/docs.config.js examples-build",
+    "docs:pdf": "node ../utilities/docs-to-pdf.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
-    "@playwright/test": "^1.62.1"
+    "@playwright/test": "^1.62.1",
+    "markdown-it": "^14.5.0"
   }
 }

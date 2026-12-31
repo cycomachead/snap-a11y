@@ -10097,7 +10097,8 @@ SpriteMorph.prototype.thumb = function (extentPoint) {
     var myself = this,
         thumb = new Morph(),
         ext = extentPoint.divideBy(3),
-        i = 0;
+        i = 0,
+        version;
 
     thumb.render = function (ctx) {
         var w = myself.width(),
@@ -10112,7 +10113,9 @@ SpriteMorph.prototype.thumb = function (extentPoint) {
         ctx.save();
         ctx.scale(scale, scale);
         ctx.translate(xOffset / scale, yOffset / scale);
+        version = myself.version;
         myself.render(ctx);
+        myself.version = version; // drawing my icon doesn't change me
         ctx.restore();
   
         if (myself.anchor) {

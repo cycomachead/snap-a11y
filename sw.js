@@ -7,7 +7,7 @@ if (self.location.hostname === 'localhost' ||
     // Prevent caching during development
     cacheBuster = Date.now();
 }
-var snapVersion = '12.3.6-a11y.9',
+var snapVersion = '12.3.6-a11y.10',
     cacheName = `snap-pwa-${snapVersion}`,
     filesToCache = [
         'snap.html',
@@ -75,6 +75,7 @@ var snapVersion = '12.3.6-a11y.9',
         'src/cloud.js',
         'src/api.js',
         'src/execution-log.js',
+        'src/stage-accessibility.js',
         'src/embroider.js',
         'src/sha512.js',
         'src/FileSaver.min.js',

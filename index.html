@@ -1,17 +1,23 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
+    <meta charset="UTF-8">
     <script>
+    // Land on the demo / test launcher. Deep links that carry a hash
+    // (e.g. index.html#open:..., #present:...) still go straight to the
+    // editor so existing Snap! URLs keep working.
     if (window.location) {
-      window.location = 'snap.html' + window.location.hash;
+      window.location.replace(
+        window.location.hash ? 'snap.html' + window.location.hash
+          : 'tests.html'
+      );
     }
-    </script> 
-    <meta HTTP-EQUIV="REFRESH" content="0.1; url=snap.html">
-    <title>Redirecting to Snap!</title> 
+    </script>
+    <meta http-equiv="refresh" content="0.1; url=tests.html">
+    <title>Redirecting to the Snap! Accessibility Demos</title>
   </head>
   <body>
-    <p>If you are not automatically redirected to Snap<i>!</i>,
-      <a href="snap.html">please click here.</a> </p> 
-  </body> 
+    <p>If you are not automatically redirected,
+      <a href="tests.html">please click here</a>.</p>
+  </body>
 </html>
-

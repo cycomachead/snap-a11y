@@ -413,10 +413,16 @@ TableCellMorph.prototype.render = function (ctx) {
 };
 
 TableCellMorph.prototype.dataRepresentation = function (dta) {
+    var version, pic;
     this.userMenu = () => null;
     if (dta instanceof Morph) {
         if (isSnapObject(dta)) {
-            return dta.thumbnail(new Point(40, 40), null, true); // no watchers
+            // drawing a picture of a sprite stamps it with a new version,
+            // undo that, so the table doesn't mistake it for a change
+            version = dta.version;
+            pic = dta.thumbnail(new Point(40, 40), null, true); // no watchers
+            dta.version = version;
+            return pic;
         }
         return dta;
     } else if (isString(dta)) {
@@ -689,6 +695,9 @@ TableMorph.prototype.init = function (
 
     // cached property for updating (don not persist):
     this.wantsUpdate = false;
+    this.hasLiveCells = false; // some cells show sprites or processes
+    this.shownLiveVersion = 0;
+    this.lastLiveUpdate = 0;
 
     // initialize inherited properties:
     // make sure not to draw anything just yet
@@ -818,6 +827,7 @@ TableMorph.prototype.buildCells = function () {
     var cell, r, c, dta,
         pos = this.position();
 
+    this.hasLiveCells = false;
     // delete all existing cells
     this.children = [];
 
@@ -849,7 +859,7 @@ TableMorph.prototype.buildCells = function () {
             this.add(cell);
             dta = cell.getData();
             if (isSnapObject(dta) || (dta instanceof Process)) {
-                this.wantsUpdate = true;
+                this.hasLiveCells = true;
             }
         }
     }
@@ -861,6 +871,7 @@ TableMorph.prototype.buildCells = function () {
 TableMorph.prototype.drawData = function (noScrollUpdate) {
     // redraw all cells with their current data or label
     var cell, cellIdx = 0, r, c, dta;
+    this.hasLiveCells = false;
     for (c = 0; c <= this.columns.length; c += 1) {
         for (r = 0; r <= this.rows; r += 1) {
             cell = this.children[cellIdx];
@@ -873,7 +884,7 @@ TableMorph.prototype.drawData = function (noScrollUpdate) {
             );
             dta = cell.getData();
             if (isSnapObject(dta) || (dta instanceof Process)) {
-                this.wantsUpdate = true;
+                this.hasLiveCells = true;
             }
         }
     }
@@ -938,7 +949,8 @@ TableMorph.prototype.update = function () {
                 this.startCol,
                 this.columns.length
             ) : this.table.lastChanged;
-    if (this.tableVersion === version && !this.wantsUpdate) {
+    if (this.tableVersion === version && !this.wantsUpdate &&
+            !this.liveCellsChanged()) {
         return;
     }
     this.wantsUpdate = false;
@@ -957,6 +969,42 @@ TableMorph.prototype.update = function () {
         this.drawData();
     }
     this.tableVersion = version;
+    this.shownLiveVersion = this.liveVersion();
+    this.lastLiveUpdate = Date.now();
+};
+
+TableMorph.prototype.liveCellsChanged = function () {
+    // private - answer whether the live pictures in my cells are out of
+    // date, but not more often than a few times per second, because a
+    // sprite gets a new version every time it is repainted on the stage,
+    // which my own redrawing can cause if I'm overlapping it
+    return this.hasLiveCells &&
+        Date.now() - this.lastLiveUpdate >= this.liveUpdateInterval &&
+        this.liveVersion() !== this.shownLiveVersion;
+};
+
+TableMorph.prototype.liveUpdateInterval = 250; // msecs between live redraws
+
+TableMorph.prototype.liveVersion = function () {
+    // private - cells showing a sprite or the stage display a live picture
+    // of it. Answer a number that changes whenever one of those changes its
+    // appearance, so I only need to redraw then instead of on every frame.
+    // Processes have no version, answer NaN (never equal) to keep redrawing
+    var version = 0,
+        cells = this.children,
+        i,
+        dta;
+    if (!this.hasLiveCells) {return version; }
+    for (i = 0; i < cells.length; i += 1) {
+        dta = cells[i].getData ? cells[i].getData() : null;
+        if (dta instanceof Process) {
+            return NaN;
+        }
+        if (isSnapObject(dta)) {
+            version = Math.max(version, dta.version || 0);
+        }
+    }
+    return version;
 };
 
 // TableMorph layout helpers (all private):

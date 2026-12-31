@@ -3383,12 +3383,14 @@ Morph.prototype.destroy = function () {
 
 // Morph stepping:
 
-Morph.prototype.stepFrame = function () {
+Morph.prototype.stepFrame = function (now) {
+    // "now" is handed down by my parent, so the clock is only read once
+    // per frame instead of once for every morph in the world
     if (!this.step) {
         return null;
     }
-    var current, elapsed, leftover, nxt;
-    current = Date.now();
+    var current, elapsed, leftover, nxt, children, child, len, i;
+    current = now || Date.now();
     elapsed = current - this.lastTime;
     if (this.fps > 0) {
         leftover = (1000 / this.fps) - elapsed;
@@ -3403,7 +3405,17 @@ Morph.prototype.stepFrame = function () {
             nxt.call(this);
         }
         this.step();
-        this.children.forEach(child => child.stepFrame());
+        children = this.children;
+        len = children.length;
+        for (i = 0; i < len && i < children.length; i += 1) {
+            child = children[i];
+            // skip the many leaf morphs that neither step nor have
+            // anything scheduled, e.g. the labels inside of blocks
+            if (child.step !== nop || child.children.length ||
+                    child.onNextStep) {
+                child.stepFrame(current);
+            }
+        }
     }
 };
 
@@ -3753,11 +3765,19 @@ Morph.prototype.renderCachedTexture = function (ctx) {
 };
 
 Morph.prototype.drawOn = function (ctx, rect) {
-    var clipped = rect.intersect(this.bounds),
-        pos = this.position(),
-        pic, src, w, h, sl, st;
+    var bounds = this.bounds,
+        clipped, pos, pic, src, w, h, sl, st;
 
-    if (!clipped.extent().gt(ZERO)) {return; }
+    // most morphs are outside the damaged area: find that out without
+    // creating any intermediate rectangles and points
+    if (!(Math.min(rect.corner.x, bounds.corner.x) >
+                Math.max(rect.origin.x, bounds.origin.x) &&
+            Math.min(rect.corner.y, bounds.corner.y) >
+                Math.max(rect.origin.y, bounds.origin.y))) {
+        return;
+    }
+    clipped = rect.intersect(bounds);
+    pos = this.position();
     ctx.save();
     ctx.globalAlpha = this.alpha;
     if (this.isCachingImage) {
@@ -3804,9 +3824,14 @@ Morph.prototype.drawOn = function (ctx, rect) {
 };
 
 Morph.prototype.fullDrawOn = function (aContext, aRect) {
+    var children, len, i;
     if (!this.isVisible) {return; }
     this.drawOn(aContext, aRect);
-    this.children.forEach(child => child.fullDrawOn(aContext, aRect));
+    children = this.children;
+    len = children.length;
+    for (i = 0; i < len && i < children.length; i += 1) {
+        children[i].fullDrawOn(aContext, aRect);
+    }
 };
 
 Morph.prototype.hide = function () {

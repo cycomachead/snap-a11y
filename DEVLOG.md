@@ -49,17 +49,20 @@
   cycomachead/snap-demos is the copy of 2026-12-21
 
 ### 2026-12-31 — PDF copies of the documents
-* new utilities/docs-to-pdf.js: compiles every Markdown document of the
-  repository (all but the vendored packages under libraries/) to a PDF
+* new utilities/docs-to-pdf.js: compiles this fork's own Markdown
+  documents (the accessibility notes, proposals and logs) to PDFs, each
   with its date on it: in the file name, in a box at the top (file, last
   changed, when and from which commit the PDF was made) and in the footer
   of every page. The date is the day (UTC) of the last commit that touched
   the file. Links between documents point to the other PDF, links to
   other repository files point to GitHub, headings become the PDF's
   outline, the PDFs are tagged
-* docs/pdf/: the set (26 documents and an index), made from
-  the commit that added the script. It mirrors the repository's folders;
-  a new run replaces the whole set
+* left out: the documents that come with Snap! itself (README, HISTORY,
+  the developer guides in docs/, help/), the agent notes in .agents/ and
+  the vendored packages under libraries/. The first set had all of them
+  (26 documents); it was cut down to the fork's own the same day
+* docs/pdf/: the set (11 documents and an index). It mirrors the
+  repository's folders; a new run replaces the whole set
 * tests/: `npm run docs:pdf` runs it. It uses the harness's Chromium, plus
   markdown-it as a new dev dependency; package-lock.json now also carries
   the name and version that package.json has

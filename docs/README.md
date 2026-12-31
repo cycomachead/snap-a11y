@@ -56,7 +56,8 @@ sources on accessible game design.
 
 ### PDF copies: [pdf/](./pdf/)
 
-Every Markdown document of this repository as a PDF, for reading offline,
+This fork's own documents (the accessibility notes, proposals and logs,
+not the guides above that come with Snap!) as PDFs, for reading offline,
 printing or handing on. Each one carries the date its document last
 changed: in the file name, at the top of the first page and at the foot of
 every page. Start with the `INDEX-….pdf` in that folder, which lists them

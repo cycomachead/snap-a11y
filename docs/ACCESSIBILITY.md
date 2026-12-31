@@ -109,7 +109,9 @@ first, then in tests, then in implementation.
 | Block category selector | `[role="tablist"][aria-label="Block categories"]` with one `[role="tab"]` per category (`aria-selected` on the current one) |
 | Palette | `[role="listbox"][aria-label="Block palette"]`; each block template an `[role="option"]` named with its speakable label (e.g. "move 10 steps"); palette buttons ("Make a variable") are plain named `button`s in the same region |
 | Scripts pane | `[role="region"][aria-label^="Scripts"]` containing `[role="tree"][aria-label^="Scripts for"]`; each top-level script a `[role="treeitem"]`, nested blocks as nested tree items, named by speakable label |
-| Stage | `[role="region"][aria-label="Stage"]` |
+| Stage | `[role="region"][aria-label="Stage"]`, **one Tab stop** (after the scripting area, before the sprite corral), described (`aria-describedby`) by a one-sentence summary: keys go to the project, the keys named in `when _ key pressed` hats, the sprites that can be clicked. While it, or a sprite button inside it, holds real focus, every keydown / keyup is passed to the stage exactly as from the hidden textarea, so `when _ key pressed` and `key _ pressed?` work. Tab / Shift+Tab are never passed on and always move on (no keyboard trap); keys still held when focus leaves are released; browser shortcuts (Ctrl / Cmd / Alt combinations, F-keys) keep their default action. When the hidden textarea holds native focus (after a mouse click) Morphic's own handlers deliver the keys and this path stays out of the way. A screen reader "click" on the region clicks the stage; Enter / Space do not |
+| Sprites on the stage | Each visible sprite with a `when I am clicked` or `when I am pressed` script: a `button` named after the sprite (clones: "*name* clone"), child of the Stage region, positioned over the sprite, next in Tab order after the Stage in reading order. Enter / Space / a screen reader "click" run its `pressed`, then its `clicked` scripts; every other key still goes to the project. The set follows the running project (checked 4× a second): buttons appear and disappear as sprites show, hide, are cloned or deleted, and if the focused one goes away focus returns to the Stage. At most 100 at a time. Not exposed: sprites without such a script, speech bubbles, `write` text, watchers (later) |
+| `ask` | The answer field is a `textbox` named by the question, inside the Stage region, with an `OK` `button`; the hidden textarea takes the same name while the answer is typed, and the question is announced. When the question has been answered, focus returns to where it was on the stage. (`ask` with a list of options is not covered yet) |
 | Editor view tabs | `[role="tablist"][aria-label="Editor views"]` with tabs Scripts / Costumes / Sounds |
 | Sprite corral | `[role="tablist"][aria-label="Sprites"]`, one `[role="tab"]` per sprite plus the stage |
 | Dialogs | `[role="dialog"][aria-modal="true"]` labeled by the dialog title (static body text as its accessible description); real DOM focus trap (Tab / Shift+Tab cycle the dialog's own stops, wrapping); Escape cancels; focus restored to the opener on close. Inside: buttons are named `button`s (source / mode toggles carry `aria-pressed`), toggles are `checkbox` / `radio`, input fields are `textbox`es (editing starts on keyboard focus; the hidden textarea takes the field's name while editing), notes are multi-line `textbox`es (`aria-readonly` when not editable). Open / Save Project: `textbox` "Project name" / "Search projects", `listbox` "Projects", `textbox` "Project notes", source buttons Cloud / Examples / Computer. Import library: `textbox` "Search libraries", `listbox` "Libraries", `textbox` "Library description" |
@@ -161,7 +163,16 @@ Everything below remains; the parallel DOM effort has not started.
    the project name is announced properly.
 8. **Stage content accessibility (later).** Speakable descriptions of
    sprites/stage state, watcher values as text, possibly sonification.
-   Separate track; the IDE chrome comes first.
+   Separate track; the IDE chrome comes first. Draft design notes for
+   *playing* a project (focusable sprites, a list of a project's controls,
+   a keyboard-driven pointer, `say` / `write` / `ask`, position and
+   touching, with sources on accessible game design) are in
+   [A11Y-PLAYING-PROJECTS.md](A11Y-PLAYING-PROJECTS.md). The first slice
+   of that is built (`src/stage-accessibility.js`, specs in
+   `tests/specs/90-stage-play.spec.js`): the Stage is a Tab stop that
+   passes keys to the project, sprites with click scripts are buttons
+   inside it, and the `ask` field is named by its question (the Stage,
+   Sprites and `ask` rows in §2.1).
 9. **Performance.** Keep overlay sync off the 60 FPS `doOneCycle` hot path
    (sync on layout/structure changes only); profile with large projects.
 10. **Testing & validation.** Grow the harness in `tests/` (see §5),

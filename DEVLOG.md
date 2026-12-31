@@ -2,6 +2,84 @@
 
 ## in development:
 
+### 2026-12-31 — PDF copies of the documents
+* new utilities/docs-to-pdf.js: compiles this fork's own Markdown
+  documents (the accessibility notes, proposals and logs) to PDFs, each
+  with its date on it: in the file name, in a box at the top (file, last
+  changed, when and from which commit the PDF was made) and in the footer
+  of every page. The date is the day (UTC) of the last commit that touched
+  the file. Links between documents point to the other PDF, links to
+  other repository files point to GitHub, headings become the PDF's
+  outline, the PDFs are tagged
+* left out: the documents that come with Snap! itself (README, HISTORY,
+  the developer guides in docs/, help/), the agent notes in .agents/ and
+  the vendored packages under libraries/. The first set had all of them
+  (26 documents); it was cut down to the fork's own the same day
+* docs/pdf/: the set (11 documents and an index). It mirrors the
+  repository's folders; a new run replaces the whole set
+* tests/: `npm run docs:pdf` runs it. It uses the harness's Chromium, plus
+  markdown-it as a new dev dependency; package-lock.json now also carries
+  the name and version that package.json has
+
+### 2026-12-31 — playing a project: the Stage takes keys, sprites are buttons
+* new src/stage-accessibility.js (additive, loaded after gui.js; leaving
+  it out of snap.html restores the old behaviour). First slice of
+  docs/A11Y-PLAYING-PROJECTS.md:
+  * the Stage region is a Tab stop (after the scripting area, before the
+    sprite corral). While it has focus every key press and release goes to
+    the project, so `when _ key pressed` and `key _ pressed?` work for a
+    keyboard / screen reader user who has tabbed anywhere. Tab is never
+    passed on; keys still down when focus leaves are released; browser
+    shortcuts keep working; after a mouse click Morphic's own path
+    delivers the keys as before
+  * every visible sprite with a `when I am clicked` / `pressed` script is
+    a button inside the Stage region, named after the sprite and placed
+    over it. Enter, Space or a screen reader click run its scripts. The
+    set follows the running project (show, hide, clones, delete); focus
+    returns to the Stage when the focused sprite goes away; at most 100
+  * the Stage is described by one sentence: which keys start scripts,
+    which sprites can be clicked
+  * `ask`: the answer field is named by the question, the question is
+    announced, and focus returns to the stage afterwards
+* accessibility.js: keyup twin of the per-morph key hook
+  (`handleA11yKeyup` / `a11yHandleKeyUp`); gui.js: one guarded call in
+  `setAccessibleRegions`
+* also fixes: a key that went down in the hidden textarea just before
+  focus moved to a parallel element (Tab, typically) stayed "pressed"
+  forever, leaving `key (any key) pressed?` true
+* not covered yet: `say` / `think`, `write`, watchers, `ask` with a list,
+  the keyboard pointer, the controls dialog
+* docs/ACCESSIBILITY.md §2.1: contract rows for Stage, Sprites on the
+  stage, `ask`
+* tests: new specs/90-stage-play.spec.js (19 tests) and fixture
+  tests/fixtures/Stage_Play_Demo.xml; tests.html gained a "Projects for
+  playing" section (the fixture, the bundled examples that take input,
+  BJC starter projects by URL), covered by 05-fixtures.spec.js
+* notes: docs/A11Y-PLAYING-PROJECTS.md now marks what is built, and adds
+  §14 (how the Bootstrap curriculum makes program output accessible, with
+  sources) and §15 (controls for authors and for students)
+* sw.js cache version is now 12.3.6-a11y.3
+
+### 2026-12-31 — draft notes: playing projects accessibly
+* added docs/A11Y-PLAYING-PROJECTS.md: draft design notes on making it
+  possible to *play* any project (not edit it) with a screen reader,
+  keyboard or switch. Documentation only, no source changes
+* records the measured baseline: the Stage is an empty landmark with no
+  Tab stop; keys stop reaching the project once focus is on a parallel
+  element; `ask` takes focus but never speaks its question; `ask` with a
+  list cannot be operated from the keyboard; `say`, `write` and watchers
+  expose nothing
+* proposals: the Stage as a Tab stop that forwards keys; sprites with
+  click scripts as buttons; a "Project controls" dialog (Control-Shift-?)
+  built from the project's hat blocks; one virtual pointer (Morphic's hand)
+  moved by object, by keyboard or by touch, with the BJC Kaleidoscope
+  project as the case study; announcing and logging `say` / `think`,
+  recording `write` text, naming the `ask` field; position and touching
+  on demand
+* annotated sources on accessible game design, canvas accessibility and
+  how assistive technology handles pointing
+* docs/ACCESSIBILITY.md §3.8 and docs/README.md link to it
+
 ### 2026-12-23 — demo landing page
 * index.html now redirects to the tests.html launcher (URLs with a hash,
   e.g. index.html#open:..., still go straight to snap.html)

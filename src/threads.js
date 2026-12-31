@@ -5829,21 +5829,70 @@ Process.prototype.safeStringArray = function (str) {
     return Array.from(str.toString());
 };
 
+Process.prototype.lastIndexedText = {str: '', chars: null};
+
+Process.prototype.graphemeSegmenter =
+    (typeof Intl !== 'undefined' && Intl.Segmenter) ?
+            new Intl.Segmenter(undefined, {granularity: 'grapheme'}) : null;
+
+Process.prototype.indexableText = function (str) {
+    // Snap! indexes text by what a person reads as one character, e.g.
+    // "é" (even when written as "e" + a combining accent), a flag, or a
+    // family emoji made of several joined emoji. Unicode calls these
+    // "extended grapheme clusters" (UAX #29). JavaScript strings, however,
+    // are indexed by UTF-16 code unit.
+    // Answer the string itself if it can be indexed directly, otherwise an
+    // array of its characters. The most recent answer is remembered, which
+    // makes looping over the letters of a text linear instead of quadratic.
+    var cache = Process.prototype.lastIndexedText;
+    if (cache.str !== str) {
+        cache.str = str;
+        // only text containing a carriage return (CR+LF is one character),
+        // or anything from the combining marks (U+0300) upwards can have
+        // characters longer than one code unit
+        cache.chars = /[\r\u0300-\uFFFF]/.test(str) ?
+                this.textCharacters(str) : null;
+    }
+    return cache.chars || str;
+};
+
+Process.prototype.textCharacters = function (str) {
+    // private - answer an array of the characters (grapheme clusters) in
+    // the given string. Falls back to Unicode code points in browsers
+    // without Intl.Segmenter, and for extremely long strings
+    var segmenter = this.graphemeSegmenter,
+        chars = [],
+        each;
+    if (!segmenter || str.length > 100e6) {
+        return this.safeStringArray(str);
+    }
+    for (each of segmenter.segment(str)) {
+        chars.push(each.segment);
+    }
+    return chars;
+};
+
+Process.prototype.textLetters = function (str) {
+    // answer a new array of all characters in the given string
+    var chars = this.indexableText(str);
+    return chars === str ? this.safeStringArray(str) : chars.slice();
+};
+
 Process.prototype.reportBasicLetter = function (idx, string) {
     var str = isNil(string) ? '' : string.toString(),
-        char_array = this.safeStringArray(str),
+        chars = this.indexableText(str),
         i;
     if (this.inputOption(idx) === 'all') {
-        return new List(char_array);
+        return new List(this.textLetters(str));
     }
     if (this.inputOption(idx) === 'random') {
-        idx = this.reportBasicRandom(1, char_array.length);
+        idx = this.reportBasicRandom(1, chars.length);
     }
     if (this.inputOption(idx) === 'last') {
-        idx = char_array.length;
+        idx = chars.length;
     }
     i = +(idx || 0);
-    return char_array[i - 1] || '';
+    return chars[i - 1] || '';
 };
 
 Process.prototype.reportTextAttribute = function (choice, text) {
@@ -5868,7 +5917,7 @@ Process.prototype.reportTextAttribute = function (choice, text) {
 
 Process.prototype.reportStringSize = function (data) {
     return this.hyper(
-        str => isString(str) ? this.safeStringArray(str).length
+        str => isString(str) ? this.indexableText(str).length
                 : (parseFloat(str) === +str ? str.toString().length : 0),
         data
     );
@@ -5967,7 +6016,7 @@ Process.prototype.reportBasicTextSplit = function (string, delimiter) {
         break;
     case '':
     case 'letter':
-        return new List(this.safeStringArray(str));
+        return new List(this.textLetters(str));
     case 'csv':
         return this.parseCSV(string);
     case 'json':

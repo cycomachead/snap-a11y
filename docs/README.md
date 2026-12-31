@@ -54,6 +54,17 @@ built and which are proposals. Also covers which controls to give authors
 and students, how the Bootstrap curriculum makes program output speak, and
 sources on accessible game design.
 
+### PDF copies: [pdf/](./pdf/)
+
+Every Markdown document of this repository as a PDF, for reading offline,
+printing or handing on. Each one carries the date its document last
+changed: in the file name, at the top of the first page and at the foot of
+every page. Start with the `INDEX-….pdf` in that folder, which lists them
+all. The PDFs are a snapshot made by
+[`utilities/docs-to-pdf.js`](../utilities/docs-to-pdf.js); after changing
+a document, commit it, run `cd tests && npm run docs:pdf`, and commit the
+new PDFs.
+
 ---
 
 ### [Migrating.md](./Migrating.md)

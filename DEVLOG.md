@@ -2,6 +2,22 @@
 
 ## in development:
 
+### 2026-12-31 — PDF copies of the documents
+* new utilities/docs-to-pdf.js: compiles every Markdown document of the
+  repository (all but the vendored packages under libraries/) to a PDF
+  with its date on it: in the file name, in a box at the top (file, last
+  changed, when and from which commit the PDF was made) and in the footer
+  of every page. The date is the day (UTC) of the last commit that touched
+  the file. Links between documents point to the other PDF, links to
+  other repository files point to GitHub, headings become the PDF's
+  outline, the PDFs are tagged
+* docs/pdf/: the set (26 documents and an index), made from
+  the commit that added the script. It mirrors the repository's folders;
+  a new run replaces the whole set
+* tests/: `npm run docs:pdf` runs it. It uses the harness's Chromium, plus
+  markdown-it as a new dev dependency; package-lock.json now also carries
+  the name and version that package.json has
+
 ### 2026-12-31 — playing a project: the Stage takes keys, sprites are buttons
 * new src/stage-accessibility.js (additive, loaded after gui.js; leaving
   it out of snap.html restores the old behaviour). First slice of

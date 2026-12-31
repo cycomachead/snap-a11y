@@ -2,6 +2,38 @@
 
 ## in development:
 
+### 2026-12-31 — the PDF set has the manual as MyST compiles it
+* utilities/docs-to-pdf.js: a folder with a myst.yml is a MyST project -
+  docs/python/manual, the manual of the Python pane, is one. Its pages
+  are MyST Markdown, which markdown-it printed as it stood: no figures,
+  the directives as text. They are not compiled a second time any more.
+  Their PDFs are printed from MyST's own, default compilation
+  (`myst build --html`, in the project's _build/html): the page as it
+  is, less the bar of the web site at the top, plus the box with the
+  date, and with the lines of code folded that are longer than the page.
+  A link to another page of the manual points to that page's PDF
+* the compilation that is there is used as it is when it is the one of
+  the pages as they are now (MyST records a checksum of each page; a
+  picture is compared with MyST's copy of it). One that is missing or out
+  of date is made first, with the project's own builder - once:
+  `cd docs/python/manual && npm ci`. Where that cannot be done the script
+  says how, and leaves the set that is there alone
+* nothing is fetched from elsewhere while a page is printed: the three
+  style sheets MyST's theme takes from a CDN are left out (the manual's
+  pages are the same without them, pixel for pixel on the page compared)
+* new: paths after the output directory compile a part of the set, for
+  trying something out
+  (`node utilities/docs-to-pdf.js <directory> docs/python/manual`); a
+  part is never written into docs/pdf/
+* docs/pdf/: the set made anew. 41 documents and an index (11 before):
+  the documents of the Python work are in it, the nine pages of the
+  manual among them as MyST compiles them
+* tests: 88-python-docs has a test that prints the manual's pages into a
+  folder it throws away, and looks for the figures, for the links from
+  PDF to PDF, and for anything that still points at the server the
+  pages were printed from. It is skipped where the manual's builder is
+  not installed; the workflow installs it
+
 ### 2026-12-31 — Snap! + Python: sync with main (playing with the keyboard)
 * merged main, 29 commits: playing a project with the keyboard
   (src/stage-accessibility.js - the Stage is a Tab stop that passes keys

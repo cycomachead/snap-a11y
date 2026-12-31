@@ -426,6 +426,17 @@ the world right after the IDE. Only the texts are DOM, on
   Stage if it was there (the fork). A question that is withdrawn must not
   leave `returnTo` behind: it would take the keyboard from the Stage
   after a later answer.
+* **The manual's PDF copies are MyST's pages.** `utilities/docs-to-pdf.js`
+  (main's tool for `docs/pdf/`) does not compile `docs/python/manual/*.md`
+  itself: it prints the pages of the manual's own build
+  (`_build/html`, made by `npm run build` there) and makes that build
+  when it is missing or stale. It reads `myst.xref.json` (the pages),
+  each page's JSON (`location`, `sha256`, `mdast` for pictures and links)
+  and hides `.myst-top-nav` - if a newer mystmd lays its build out
+  differently, the test "its PDF copies are the pages as MyST compiles
+  them" in `88-python-docs` is where it shows. After changing a chapter:
+  commit, `cd tests && npm run docs:pdf`, commit the PDFs
+  (`docs/README.md`).
 * The stage notices that a prompter is gone when it next looks — every
   250 ms (`StageMorph.prototype.a11ySyncInterval`). A test that opens a
   question right after another one was withdrawn calls

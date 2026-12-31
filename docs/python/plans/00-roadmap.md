@@ -365,15 +365,21 @@ The 22 are the same `fixme` specs as before. 95 tests are the fork's own
   gone. A question that follows a withdrawn one faster than that does
   not give the keyboard back to the Stage (seen in a test, which now
   asks the stage to look first; main's code is not changed here).
-* The PDF copies under `docs/pdf` are main's set of eleven documents,
-  made on main: the documents of this work are not among them. Main's
-  tool takes every document of the fork, so its next run
-  (`npm run docs:pdf` in `tests`) adds them by itself — 41 documents and
-  9.4 MB when it was tried into another folder. Nine of them are the
-  pages of the manual, which are MyST: that tool reads them as plain
-  Markdown and their figures do not come out. Whether the manual belongs
-  in that set, or is left out there because it has a build of its own,
-  is for whoever keeps the set to say.
+* The PDF copies under `docs/pdf` were main's set of eleven documents,
+  made on main, without the documents of this work — and main's tool
+  read the nine pages of the manual, which are MyST, as plain Markdown:
+  no figures. **Settled the same day**: *"no need to recompile the
+  manual — but we should include the default myst compilation"*. The
+  tool does not compile the manual's pages a second time; it prints
+  them from MyST's own, default compilation (`myst build --html`), as
+  they are, and the set was made anew with the 30 documents of this
+  work in it (41 in all). `88-python-docs` has a test for it, which
+  brings the suite to 419 tests. What the HTML that MyST makes is *not*:
+  part of the repository. It is 23 MB in 600 files (16 MB of them the
+  theme's scripts), it names its files from the root of a web server,
+  and its folders begin with an underscore, which the fork's site
+  (GitHub Pages with Jekyll) does not serve; the workflow keeps it as an
+  artifact of every run instead.
 * The demo in `cycomachead/snap-demos` is served by now, at
   `mball.co/snap-demos/` — the "not verified" above no longer holds for
   the pages as such. It is the copy of 2026-12-21, from before this

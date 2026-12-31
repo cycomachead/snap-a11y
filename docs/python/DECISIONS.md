@@ -672,9 +672,9 @@ else, read from the one input line of the console; and that line was the
    session — for either engine.
 4. **Accessible.** The answer field of the stage is a text box in the
    parallel DOM, named by the question (*Answer* if there is none), with
-   a button *Accept the answer*; the question is announced. Whoever was
-   typing in the pane when the question came — in the editor, at the
-   prompt — gets the keyboard back after the last answer.
+   a button *OK*; the question is announced. Whoever was typing in the
+   pane when the question came — in the editor, at the prompt — gets the
+   keyboard back after the last answer.
 
 **Why.** A learner who moves from *ask* to `input()` should find the same
 thing, not a second way of being asked that lives in another corner of
@@ -701,6 +701,21 @@ return the keyboard. The *ask* block of a project that never opens the
 pane is not changed by this — though while the extension is loaded its
 answer field is named too, which plain Snap<em>!</em> in this fork does
 not do yet (a candidate for `src/accessibility.js`).
+
+**Amended on 2026-12-31: the fork names the field itself.** With the
+merge of main the fork got `src/stage-accessibility.js`: the Stage is a
+stop of the Tab ring that passes keys on to the project, and for every
+*ask* it names the answer field after the question, announces the
+question and gives the keyboard back to the Stage if that is where it
+was. Two layers that name the same field must not disagree, so the
+extension now gives exactly the fork's names — the question on one line,
+without the spaces around it, and *OK* for the button (it was *Accept
+the answer*) — and it makes no difference which of the two was first. A
+question without words, which only `input()` puts up, is handed to the
+fork's handler (`StageMorph.prototype.a11yAskOpened`) so that it is
+treated like any other. What stays the extension's own: the log of
+question and answer, and the keyboard going back to the *pane* — for one
+question, or for a row of them.
 
 **Rejected.** Keeping the question in the console and only relabelling
 it more clearly (still one field for two things, and *ask* and `input`

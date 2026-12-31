@@ -113,5 +113,8 @@ Done as planned; the decision is D16. What the plan did not foresee:
 * The accessible name of the answer field comes from the extension
   (`bridge.js`); plain `snap.html` without the extension does not name
   it. Proposed for `src/accessibility.js` in `EXTENSION-API.md`.
+  (No longer so since main was merged in on 2026-12-31: the fork names
+  the field of every *ask* in `src/stage-accessibility.js`, and the
+  extension gives the same names — see the amendment of D16.)
 * Not tried with a screen reader by a person; the names and roles are
   asserted, the speech is not.

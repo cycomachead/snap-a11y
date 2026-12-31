@@ -51,9 +51,10 @@
     questions   input() in Python is Snap!'s "ask": the question is asked
                 on the stage by Snap!'s own prompter, for either engine
                 (DECISIONS.md, D16). Added here: the answer field has a
-                name for assistive technology, question and answer are
-                written to the pane's console, and whoever was typing in
-                the pane is taken back there.
+                name for assistive technology - the one the fork's own
+                stage-accessibility.js gives it, where that is loaded -,
+                question and answer are written to the pane's console,
+                and whoever was typing in the pane is taken back there.
 
     variables   Python's and Snap!'s are two sets, and nothing here keeps
                 them equal (docs/python/DECISIONS.md, D15). What crosses,
@@ -921,26 +922,38 @@ isSnapObject, isNil*/
             typeof question === 'boolean' ? String(question) : '';
     };
 
+    bridge.questionName = function (question) {
+        // the question as a name: one line, nothing around it
+        return this.questionText(question).replace(/\s+/g, ' ').trim();
+    };
+
     bridge.tagPrompter = function (prompter, question) {
         // the answer field of the stage, for assistive technology: a text
         // box that is named by the question it answers (the question
-        // itself is a picture: a speech bubble, or a label on the canvas)
-        var text = this.questionText(question),
-            field = prompter.inputField,
+        // itself is a picture: a speech bubble, or a label on the canvas).
+        //
+        // The fork names the field of an "ask" itself by now
+        // (stage-accessibility.js, StageMorph.prototype.a11yAskOpened);
+        // what is given here are the same names, for what that does not
+        // see - a prompter that is not put up by doAsk, a Snap! without
+        // that file - and the ids by which the two elements are found.
+        var field = prompter.inputField,
             button = prompter.button;
-        prompter.pythonQuestion = text;
+        prompter.pythonQuestion = this.questionText(question);
         if (field) {
             field.isAccessible = true;
             field.ariaRole = 'textbox';
             field.a11yId = 'snap-answer';
-            field.setAriaLabel(text || localize('Answer'));
+            field.setAriaLabel(
+                this.questionName(question) || localize('Answer')
+            );
         }
         if (button) {
             button.isAccessible = true;
             button.ariaRole = 'button';
             button.ariaTag = 'button';
             button.a11yId = 'snap-answer-accept';
-            button.setAriaLabel(localize('Accept the answer'));
+            button.setAriaLabel(localize('OK'));
         }
     };
 
@@ -994,8 +1007,10 @@ isSnapObject, isNil*/
         if (active && CodePane.dock.contains(active)) {
             this.returnTo = active;
         }
+        // (said once, in the same words, also where the fork has said
+        // it already: the later announcement replaces the earlier one)
         if (world && world.announce && text) {
-            world.announce(text);
+            world.announce(this.questionName(question));
         }
         if (runtime && runtime.isActive()) {
             runtime.status(localize('Waiting for an answer on the stage'),

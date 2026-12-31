@@ -827,7 +827,7 @@ localize, detect*/
         // a question without words: the answer field alone, at the bottom
         // of the stage. (Snap!'s "ask" does not ask at all then; Python's
         // input() does.) Process.prototype.doAsk, without the bubble.
-        var active, prompter;
+        var active, prompter, world, focus;
         stage.keysPressed = {};
         if (proc.readyToTerminate) {return undefined; }
         if (!proc.prompter) {
@@ -835,6 +835,8 @@ localize, detect*/
                 morph instanceof StagePrompterMorph ||
                     morph instanceof StagePickerMorph);
             if (!active) {
+                world = stage.world();
+                focus = world ? world.focusedMorph : null;
                 prompter = new StagePrompterMorph(null);
                 if (stage.scale < 1) {
                     prompter.setWidth(stage.width() - 10);
@@ -848,6 +850,14 @@ localize, detect*/
                 proc.prompter = prompter;
                 prompter.inputField.edit();
                 stage.changed();
+                if (typeof stage.a11yAskOpened === 'function') {
+                    // the fork's stage (stage-accessibility.js) treats
+                    // this like any question that doAsk puts up: the
+                    // field's place among the things on the stage, its
+                    // name ("Answer"), and where the keyboard goes back
+                    // to once the answer is in
+                    stage.a11yAskOpened(prompter, '', focus);
+                }
             }
         } else if (proc.prompter.isDone) {
             stage.lastAnswer = proc.prompter.answer;

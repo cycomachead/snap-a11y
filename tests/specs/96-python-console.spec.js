@@ -427,9 +427,9 @@ test.describe('python console: the prompt is interactive mode, input() asks on t
             question: 'Who are you? ',
             bubble: 'Who are you? ',
             label: null,
-            name: 'Who are you? ',
-            button: 'Accept the answer',
-            keyboard: 'Who are you? ',
+            name: 'Who are you?',
+            button: 'OK',
+            keyboard: 'Who are you?',
             hasKeyboard: true
         });
         // the console is not involved: its line is Python's prompt, as
@@ -620,10 +620,10 @@ test.describe('python console: the prompt is interactive mode, input() asks on t
         `);
         // the answer field of the stage, in the parallel DOM of the canvas
         await expect(page.locator('#snap-answer')).toHaveRole('textbox');
-        await expect(page.locator('#snap-answer')).toHaveAccessibleName('A question? ');
+        await expect(page.locator('#snap-answer')).toHaveAccessibleName('A question?');
         await expect(page.locator('#snap-answer-accept')).toHaveRole('button');
         await expect(page.locator('#snap-answer-accept'))
-            .toHaveAccessibleName('Accept the answer');
+            .toHaveAccessibleName('OK');
         expect(await axeViolations(page, '#snap-answer')).toEqual([]);
         await answerOnStage(page, 'fine', 'A question? ');
         await settled(page);

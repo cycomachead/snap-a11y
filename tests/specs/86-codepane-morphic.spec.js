@@ -12,7 +12,7 @@
 
 const { test, expect } = require('@playwright/test');
 const {
-    press,
+    press, frame,
     loadPython, ideEval, layout, focused, setBrightTheme, setScripts,
     axeViolations
 } = require('../helpers/python');
@@ -23,9 +23,6 @@ const toolbar = page => page.getByRole('toolbar', { name: 'Code pane' });
 const button = (page, name) =>
     toolbar(page).getByRole('button', { name, exact: true });
 const editor = page => page.locator('#cp-textarea');
-const frame = page => page.evaluate(() =>
-    new Promise(resolve => requestAnimationFrame(() =>
-        requestAnimationFrame(() => resolve()))));
 
 // where something of the pane is drawn, in CSS pixels: a path from the
 // pane's morph ('editorHole', 'toolbar', ...) or a button's id ('#run')

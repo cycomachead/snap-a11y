@@ -19,7 +19,7 @@ const { test, expect } = require('@playwright/test');
 const AxeBuilder = require('@axe-core/playwright').default;
 const { snapEval } = require('../helpers/snap');
 const {
-    press,
+    press, frame,
     AXE_TAGS, loadPython, ideEval, layout, axeViolations, focused,
     setBrightTheme
 } = require('../helpers/python');
@@ -338,8 +338,10 @@ test.describe('python pane a11y: keyboard', () => {
 
     test('the console separator resizes the console with the arrow keys', async ({ page }) => {
         const splitter = page.getByRole('separator', { name: 'Resize console' });
-        const height = async () =>
-            (await page.locator('#cp-console').boundingBox()).height;
+        const height = async () => {
+            await frame(page); // (the element follows its morph)
+            return (await page.locator('#cp-console').boundingBox()).height;
+        };
         const start = await height();
         await splitter.focus();
         await page.keyboard.press('ArrowUp');

@@ -39,8 +39,29 @@ const VENDOR = '/libraries/python/vendor';
  */
 const PRESS = { force: true };
 
+/**
+ * Let Morphic finish a display cycle: `await frame(page)`.
+ *
+ * The elements that stand in for morphs are not moved at the moment
+ * their morphs move. Snap!'s accessibility layer puts them where the
+ * morphs are once per display cycle, after the canvas has been repainted
+ * (accessibility.js, WorldMorph.prototype.a11yFlushGeometry) - a moment
+ * later, like the picture itself. Whoever asks where an element is, or
+ * presses the mouse there, right after something was laid out lets a
+ * cycle pass first. (Two frames: the first may be under way already.)
+ */
+function frame(page) {
+    return page.evaluate(() => new Promise(resolve =>
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => resolve(true)))));
+}
+
 async function press(locator, options = {}) {
     await expect(locator).toBeEnabled();
+    // (the element is where its morph is drawn - once the cycle is over
+    // in which the morph was put there: a button that was only just made
+    // or moved would be pressed where it was before)
+    await frame(locator.page());
     await locator.click({ ...PRESS, ...options });
     await locator.page().waitForFunction(() =>
         typeof world === 'undefined' || !world.onNextStep);
@@ -161,7 +182,10 @@ function ideEval(page, fn, arg) {
  * the page (its place in the parallel accessibility tree), `paneMorph`
  * what Morphic draws.
  */
-function layout(page) {
+async function layout(page) {
+    // (the pane's element follows its morph at the end of the display
+    // cycle, see frame())
+    await frame(page);
     return page.evaluate(() => {
         const canvas = world.worldCanvas.getBoundingClientRect(),
             pane = document.getElementById('codepane'),
@@ -656,6 +680,7 @@ module.exports = {
     VENDOR,
     PRESS,
     press,
+    frame,
     stageQuestion,
     answerOnStage,
     watchForeignHosts,

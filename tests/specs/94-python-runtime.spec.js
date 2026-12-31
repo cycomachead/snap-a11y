@@ -1169,6 +1169,65 @@ def on_any(key):
         await expect.poll(async () => (await spriteState(page)).x).toBe(25);
     });
 
+    test('so does a key press with the keyboard on the Stage region', async () => {
+        // The Stage is a stop of the Tab ring: whoever has the keyboard
+        // there - with a screen reader, or without a mouse - plays the
+        // project (src/stage-accessibility.js passes the keys on). That
+        // holds for a Python program as it does for scripts.
+        const { page } = shared;
+        await runPython(page, [
+            '@when_key_pressed("right arrow")',
+            'def go():',
+            '    change_x(25)',
+            '',
+            '@when_key_pressed("space")',
+            'def say_so():',
+            '    print("space")',
+            ''
+        ].join('\n'));
+        const stage = page.getByRole('region', { name: 'Stage' });
+        await stage.focus();
+        await expect(stage).toBeFocused();
+        await page.keyboard.press('ArrowRight');
+        await expect.poll(async () => (await spriteState(page)).x).toBe(25);
+        await page.keyboard.press('Space');
+        await expect.poll(async () => (await programState(page)).out).toBe('space\n');
+        // the keyboard is still there, and Tab takes it on
+        await expect(stage).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(stage).not.toBeFocused();
+    });
+
+    test('a sprite with a click handler is a button on the Stage, and pressing it starts the handler', async () => {
+        // (the stage finds what can be clicked in the blocks - and the
+        // blocks are there for the text that was typed)
+        const { page } = shared;
+        await press(page.getByRole('tab', { name: 'Sprite', exact: true }));
+        await page.locator('#cp-textarea').fill(
+            '@when_i_am("clicked")\ndef on_click():\n    print("clicked")\n'
+        );
+        await page.waitForFunction(() =>
+            /up to date/.test(window.CodePane.pane.statusText), null, { timeout: 15000 });
+        await page.evaluate(() => {
+            window.CodePane.pane.clearConsole();
+            return window.SnapPython.runtime.run().then(() => true);
+        });
+        await expect.poll(() => runState(page)).toBe('listening');
+        const button = page.getByRole('region', { name: 'Stage' })
+            .getByRole('button', { name: 'Sprite' });
+        await button.focus();
+        await page.keyboard.press('Enter');
+        await expect.poll(async () => (await programState(page)).out).toBe('clicked\n');
+        await button.dispatchEvent('click'); // what a screen reader's click is
+        await expect.poll(async () => (await programState(page)).out)
+            .toBe('clicked\nclicked\n');
+        await page.evaluate(() => window.SnapPython.runtime.stop(true).then(() => true));
+        await page.locator('#cp-textarea').fill('');
+        await page.waitForFunction(() =>
+            /up to date/.test(window.CodePane.pane.statusText), null, { timeout: 15000 });
+        await setScripts(page, []);
+    });
+
     test('clicks belong to the sprite that was clicked', async () => {
         const { page } = shared;
         await runPython(page,

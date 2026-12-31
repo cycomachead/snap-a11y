@@ -41,6 +41,24 @@ there.
 The menus list what can be done at the moment. *Remove this file*, for
 one, is in the *File* menu only while a file is showing.
 
+## Playing the program without a mouse
+
+The **Stage** is one of the stops of the **Tab** ring. With the keyboard
+there, the keys you press go to the program: they start its
+`@when_key_pressed` handlers, and `key_pressed("space")` sees them — for
+a Python program as for scripts. **Tab** is never taken by the program:
+it moves on.
+
+A sprite with a `@when_i_am("clicked")` handler is a button inside the
+Stage, named like the sprite; **Enter** or **Space** clicks it. And a
+question that is asked while the keyboard is on the Stage gives the
+keyboard back to the Stage once it is answered.
+
+A screen reader reads the Stage with a sentence that says which keys
+start something and which sprites can be clicked. The sentence is made
+from the blocks, so it knows a typed program once the status line says
+*Blocks are up to date*.
+
 ## The editor
 
 The editor is Monaco, the editor of Visual Studio Code, with its screen

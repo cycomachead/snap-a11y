@@ -14,7 +14,10 @@
 // documentation sources, node_modules, the tools.
 //
 //   --start <page>      index.html of the folder leads to that page
-//                       (python.html) instead of to snap.html
+//                       (python.html) instead of to snap.html. The
+//                       folder gets an index of its own either way: the
+//                       repository's leads to tests.html, the launcher
+//                       of the fork's tests, which is not in the copy
 //   --keep-analytics    leave Snap!'s usage counter in the pages. It
 //                       reports to the Snap! team's server; a copy on
 //                       another site should not be counted there, so by
@@ -27,8 +30,8 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 
-const FILES = ['snap.html', 'python.html', 'index.html', 'sw.js',
-    'manifest.json', 'LICENSE'];
+const FILES = ['snap.html', 'python.html', 'sw.js', 'manifest.json',
+    'LICENSE'];
 const FOLDERS = ['src', 'locale', 'libraries', 'Costumes', 'Backgrounds',
     'Sounds', 'Examples', 'help', 'img'];
 // (relative to the repository, with forward slashes)
@@ -77,7 +80,7 @@ function main() {
     const args = process.argv.slice(2),
         keepAnalytics = args.includes('--keep-analytics'),
         startAt = args.indexOf('--start'),
-        start = startAt > -1 ? args[startAt + 1] : null,
+        start = startAt > -1 ? args[startAt + 1] : 'snap.html',
         target = args.find((arg, index) =>
             !arg.startsWith('--') && (startAt < 0 || index !== startAt + 1)),
         counts = { files: 0, bytes: 0 };
@@ -87,7 +90,8 @@ function main() {
         fail('usage: node tools/site.js <folder> [--start python.html] ' +
             '[--keep-analytics]');
     }
-    if (start && !/^[A-Za-z0-9._-]+\.html$/.test(start)) {
+    if (!start || !/^[A-Za-z0-9._-]+\.html$/.test(start) ||
+            start === 'index.html') {
         fail('--start takes the name of a page, like python.html');
     }
     out = path.resolve(target);
@@ -119,29 +123,32 @@ function main() {
             fs.writeFileSync(file, text.replace(ANALYTICS, '\n'));
         });
     }
-    if (start) {
-        if (!fs.existsSync(path.join(out, start))) {
-            fail('there is no page ' + start);
-        }
-        fs.writeFileSync(path.join(out, 'index.html'), [
-            '<!DOCTYPE html>',
-            '<html lang="en">',
-            '  <head>',
-            '    <meta charset="utf-8">',
-            '    <title>Snap! and Python</title>',
-            '    <script>',
-            '      window.location.replace(' + JSON.stringify(start) +
-                ' + window.location.search + window.location.hash);',
-            '    </script>',
-            '    <meta http-equiv="refresh" content="1; url=' + start + '">',
-            '  </head>',
-            '  <body>',
-            '    <p><a href="' + start + '">Snap<i>!</i> and Python, side by side</a></p>',
-            '  </body>',
-            '</html>',
-            ''
-        ].join('\n'));
+    // the folder's own index: to the start page, with what the address
+    // carries (a view, an example, #open:... of a link to a project)
+    if (!fs.existsSync(path.join(out, start))) {
+        fail('there is no page ' + start);
     }
+    fs.writeFileSync(path.join(out, 'index.html'), [
+        '<!DOCTYPE html>',
+        '<html lang="en">',
+        '  <head>',
+        '    <meta charset="utf-8">',
+        '    <title>' + (start === 'snap.html' ? 'Snap!' :
+            'Snap! and Python') + '</title>',
+        '    <script>',
+        '      window.location.replace(' + JSON.stringify(start) +
+            ' + window.location.search + window.location.hash);',
+        '    </script>',
+        '    <meta http-equiv="refresh" content="1; url=' + start + '">',
+        '  </head>',
+        '  <body>',
+        '    <p><a href="' + start + '">' + (start === 'snap.html' ?
+                'Snap<i>!</i>' : 'Snap<i>!</i> and Python, side by side') +
+            '</a></p>',
+        '  </body>',
+        '</html>',
+        ''
+    ].join('\n'));
 
     missing = precached(out).filter(file =>
         !fs.existsSync(path.join(out, file)));

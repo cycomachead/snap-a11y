@@ -260,6 +260,9 @@ protects and what it does not.
 
 `node libraries/python/tools/site.js <folder>` (after `npm ci` in
 `libraries/python`) puts together what a static web server needs — and
-nothing else — with every address relative. `--start python.html` makes
-the folder's `index.html` lead to the Python page; Snap<em>!</em>'s usage
-counter is taken out of the pages unless `--keep-analytics` is given.
+nothing else — with every address relative. The folder gets an
+`index.html` of its own that leads to `snap.html`, or with `--start
+python.html` to the Python page (the repository's own index leads to
+`tests.html`, the launcher of the fork's tests, which is not part of a
+copy); Snap<em>!</em>'s usage counter is taken out of the pages unless
+`--keep-analytics` is given.

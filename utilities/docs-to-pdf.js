@@ -2,8 +2,8 @@
 /*
     docs-to-pdf.js
 
-    Compile the repository's Markdown documents to PDF, one PDF per
-    document, with the date of each document on it.
+    Compile this fork's Markdown documents to PDF, one PDF per document,
+    with the date of each document on it.
 
         cd tests && npm install && npx playwright install chromium
         npm run docs:pdf                    (writes to docs/pdf/)
@@ -13,8 +13,17 @@
     markdown-it turns Markdown into HTML, Playwright's Chromium prints
     the HTML.
 
-    Which documents: every Markdown file git knows about (tracked, or new
-    and not ignored), except the vendored packages under libraries/.
+    Which documents: this fork's own - the accessibility notes, proposals
+    and logs. That is every Markdown file git knows about (tracked, or new
+    and not ignored) that is not in the LEFT_OUT list below. Left out are
+
+      * the documents that come with Snap! itself: README.md, HISTORY.md,
+        the developer guides in docs/ and everything in help/
+      * the notes for coding agents in .agents/
+      * the vendored packages under libraries/
+
+    A new document of the fork is picked up by itself; a new document that
+    arrives from upstream Snap! has to be added to LEFT_OUT.
 
     Where the date goes:
 
@@ -31,13 +40,14 @@
 
     Links: a link to another document of the set points to that
     document's PDF (as a relative path, so the folder can be moved or
-    zipped as a whole); a link to any other file of the repository points
-    to the file on the web; links inside a document work inside the PDF.
+    zipped as a whole); a link to any other file of the repository, the
+    left-out documents among them, points to the file on the web; a link
+    to a file that is not in the repository loses its link and keeps its
+    words; links inside a document work inside the PDF.
 
     Running it again replaces the whole set: the dated PDFs already in
     the output directory are deleted first, so that old dates do not pile
-    up. Nothing else in that directory is touched. A dot-directory is
-    written without its dot (.agents/ -> agents/).
+    up. Nothing else in that directory is touched.
 */
 
 'use strict';
@@ -94,13 +104,25 @@ try {
 
 // the documents ///////////////////////////////////////////////////////////
 
+const LEFT_OUT = [
+    // what comes with Snap! itself
+    /^README\.md$/,
+    /^HISTORY\.md$/,
+    /^docs\/(README|API|CONTRIBUTING|Extensions|Migrating|Offline|Syntax)\.md$/,
+    /^help\//,
+    // notes for coding agents
+    /^\.agents\//,
+    // vendored packages
+    /^libraries\//,
+    /(^|\/)node_modules\//
+];
+
 const outInRepo = path.relative(REPO, OUT).split(path.sep).join('/');
-const SKIP = [/^libraries\//, /(^|\/)node_modules\//];
 const files = git(
     'ls-files', '--cached', '--others', '--exclude-standard', '--', '*.md'
 ).split('\n').filter(file =>
     file &&
-        !SKIP.some(pattern => pattern.test(file)) &&
+        !LEFT_OUT.some(pattern => pattern.test(file)) &&
         !(outInRepo && !outInRepo.startsWith('..') &&
             file.startsWith(outInRepo + '/')) &&
         fs.existsSync(path.join(REPO, file))
@@ -181,25 +203,28 @@ function render(file) {
     };
 
     // links: to another document -> its PDF; to another file of the
-    // repository -> the file on the web; all others stay as they are
+    // repository -> the file on the web; to nothing that is there (a
+    // path quoted in a chat log, say) -> the words stay, the link goes;
+    // all others stay as they are
     const linkOpen = md.renderer.rules.link_open || plain;
     md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
         const href = tokens[idx].attrGet('href') || '';
         if (isRelative(href)) {
             const [target, fragment] = href.split('#');
             const resolved = inRepo(file, target);
-            let isDir = false;
+            const onDisk = path.join(REPO, resolved);
             if (files.includes(resolved)) {
                 tokens[idx].attrSet('href',
                     PLACEHOLDER + encodeURI(pdfPathFor(resolved)));
-            } else if (REMOTE && !resolved.startsWith('..')) {
-                try {
-                    isDir = fs.statSync(path.join(REPO, resolved))
-                        .isDirectory();
-                } catch (err) { /* not there: link it all the same */ }
+            } else if (resolved.startsWith('..') || !fs.existsSync(onDisk)) {
+                tokens[idx].attrs = tokens[idx].attrs.filter(
+                    attr => attr[0] !== 'href');
+            } else if (REMOTE) {
                 tokens[idx].attrSet('href',
-                    REMOTE + (isDir ? '/tree/' : '/blob/') + 'main/' +
-                        encodeURI(resolved) +
+                    REMOTE +
+                        (fs.statSync(onDisk).isDirectory() ?
+                                '/tree/' : '/blob/') +
+                        'main/' + encodeURI(resolved) +
                         (fragment ? '#' + fragment : ''));
             }
         }
@@ -254,7 +279,8 @@ p, ul, ol, table, pre, blockquote { margin: 0 0 7pt; }
 ul, ol { padding-left: 17pt; }
 li { margin: 1.5pt 0; }
 li > p { margin: 0 0 3pt; }
-a { color: #1d4ed8; text-decoration: underline; overflow-wrap: anywhere; }
+a { overflow-wrap: anywhere; }
+a[href] { color: #1d4ed8; text-decoration: underline; }
 code { font-family: "Liberation Mono", "DejaVu Sans Mono", monospace;
     font-size: 0.88em; background: #f0f0f0; padding: 0 2pt;
     border-radius: 2pt; overflow-wrap: anywhere; }
@@ -307,12 +333,14 @@ function indexPage(index) {
 </tr>`).join('\n');
     return html('snap-a11y documents, PDF set of ' + TODAY, `
 <h1>snap-a11y documents</h1>
-<p>PDF set made ${madeFrom}. ${index.length} documents: every Markdown
-file in the repository except the vendored packages under
-<code>libraries/</code>. "Last changed" is the day (UTC) of the last commit
-that touched the file, or the day the PDF was made if the file has changes
-that are not committed yet. The same date is in each file name, at the top
-of each document and at the foot of each page.</p>
+<p>PDF set made ${madeFrom}. ${index.length} documents: this fork's own
+notes, proposals and logs. The documents that come with Snap! itself, the
+notes for coding agents in <code>.agents/</code> and the vendored packages
+under <code>libraries/</code> are left out.</p>
+<p>"Last changed" is the day (UTC) of the last commit that touched the
+file, or the day the PDF was made if the file has changes that are not
+committed yet. The same date is in each file name, at the top of each
+document and at the foot of each page.</p>
 <table class="index"><thead><tr><th>Document</th><th>Source file</th>
 <th>Last changed</th></tr></thead>
 <tbody>

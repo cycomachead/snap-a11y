@@ -6,7 +6,7 @@ editable views of the same thing, and runs the Python in the browser.
 | If you want to… | Read |
 |---|---|
 | install it | `cd libraries/python && npm ci` — puts CPython (Pyodide), the editor (Monaco) and the Python packages into `libraries/python/vendor/`; the site then serves everything itself (D14 in [`DECISIONS.md`](DECISIONS.md)) |
-| use it | the manual: [`manual/index.md`](manual/index.md) and the chapters next to it — a MyST project (the format of the Snap<em>!</em> Manual, Jupyter Book 2); `npm ci && npm run build` in `manual/` builds it |
+| use it | the manual: [`manual/index.md`](manual/index.md) and the chapters next to it — a MyST project (the format of the Snap<em>!</em> Manual, Jupyter Book 2); `npm ci && npm run build` in `manual/` builds it, and the fork's PDF copies of its documents ([`../pdf/`](../pdf/)) have the chapters as that build makes them |
 | know what is planned and what is done | [`plans/00-roadmap.md`](plans/00-roadmap.md) and the per-step plans next to it |
 | know why it is built this way | [`DECISIONS.md`](DECISIONS.md) |
 | build on it (another language, another pane) | [`EXTENSION-API.md`](EXTENSION-API.md), and the example `libraries/codepane/lisp.js` |

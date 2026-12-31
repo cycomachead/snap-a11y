@@ -4,7 +4,9 @@
 // says today.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
 const { loadPython } = require('../helpers/python');
 const { buildReference } = require('../helpers/python-reference');
@@ -69,6 +71,57 @@ test.describe('python docs: the manual', () => {
         // (if this fails: npm run docs:reference)
         expect(read(path.join(MANUAL, 'reference.md')))
             .toBe(await buildReference(page));
+    });
+
+    test('its PDF copies are the pages as MyST compiles them', () => {
+        // The fork keeps PDF copies of its documents (docs/pdf, made by
+        // utilities/docs-to-pdf.js from Markdown). The chapters are MyST
+        // Markdown, which that tool does not compile a second time: it
+        // prints the pages of MyST's own compilation - with the figures,
+        // which plain Markdown does not have. Tried here on the chapters
+        // alone, into a folder that is thrown away.
+        test.skip(!fs.existsSync(path.join(MANUAL, 'node_modules', '.bin', 'myst')),
+            'the builder of the manual is not installed (cd docs/python/manual && npm ci)');
+        test.setTimeout(300000);
+        const out = fs.mkdtempSync(path.join(os.tmpdir(), 'snap-pdf-'));
+        try {
+            const run = spawnSync(process.execPath, [
+                path.join(ROOT, 'utilities', 'docs-to-pdf.js'), out, 'docs/python/manual'
+            ], { cwd: ROOT, encoding: 'utf8', timeout: 280000 });
+            expect(run.status, run.stdout + run.stderr).toBe(0);
+            const folder = path.join(out, 'docs', 'python', 'manual');
+            const made = fs.readdirSync(folder).sort();
+            const copy = chapter => made.find(name => new RegExp(
+                '^' + chapter.replace(/\.md$/, '') + '-\\d{4}-\\d\\d-\\d\\d\\.pdf$').test(name));
+            const pdf = chapter => fs.readFileSync(path.join(folder, copy(chapter)), 'latin1');
+            // one PDF for each chapter - named after it and the day it
+            // last changed -, each of them MyST's page, and an index
+            chapters().forEach(file => expect(copy(file), file).toBeTruthy());
+            expect(made).toHaveLength(chapters().length);
+            expect(run.stdout.match(/\(as MyST compiles it\)/g)).toHaveLength(chapters().length);
+            expect(fs.readdirSync(out).filter(name => /^INDEX-.*\.pdf$/.test(name))).toHaveLength(1);
+            chapters().forEach(file => {
+                const text = read(path.join(MANUAL, file)),
+                    printed = pdf(file);
+                // every figure is in it: a picture of the size of the file
+                for (const match of text.matchAll(/:::\{figure\} (\S+)\n/g)) {
+                    const png = fs.readFileSync(path.join(MANUAL, match[1]));
+                    expect(printed, `${match[1]} in ${copy(file)}`).toMatch(new RegExp(
+                        '/Width ' + png.readUInt32BE(16) + '\\s*/Height ' + png.readUInt32BE(20) + '\\b'));
+                }
+                // a link to another chapter leads to that chapter's PDF
+                for (const match of text.matchAll(/\]\(([^)#\s]+\.md)(#[^)]*)?\)/g)) {
+                    if (match[1] === file) { continue; } // (a place on this page)
+                    expect(printed, `${file} links to ${match[1]}`)
+                        .toContain('(' + copy(match[1]) + ')');
+                }
+                // ... and nothing points at the server the pages were
+                // printed from, or was left to be filled in
+                expect(printed, copy(file)).not.toMatch(/127\.0\.0\.1|localhost|pdfset\.invalid/);
+            });
+        } finally {
+            fs.rmSync(out, { recursive: true, force: true });
+        }
     });
 });
 

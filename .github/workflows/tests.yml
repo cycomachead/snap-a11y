@@ -32,6 +32,7 @@ jobs:
           cache-dependency-path: |
             tests/package-lock.json
             libraries/python/package-lock.json
+            docs/python/manual/package-lock.json
 
       - uses: actions/setup-python@v5
         with:
@@ -48,6 +49,13 @@ jobs:
 
       - name: Install the Python runtime and the editor
         working-directory: libraries/python
+        run: npm ci
+
+      # one test (88-python-docs) prints the manual's pages to PDF the way
+      # utilities/docs-to-pdf.js does for the set in docs/pdf: from MyST's
+      # own compilation of them, which the tool makes with this builder
+      - name: Install the builder of the manual
+        working-directory: docs/python/manual
         run: npm ci
 
       - name: Install dependencies
